@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="ChartedLife Charts — own live charting system, CLATS-ready. Charting only." />
+    <!--
+      Content Security Policy: no inline scripts, no eval, network only to
+      Binance public market-data endpoints (and same-origin). When the API
+      gateway is deployed, add its exact origin to connect-src.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://data-api.binance.vision wss://data-stream.binance.vision; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'none'"
+    />
+    <title>ChartedLife Charts — CLATS-ready</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
