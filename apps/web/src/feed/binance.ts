@@ -33,8 +33,13 @@ export const INTERVALS: Interval[] = ["1m", "5m", "15m", "1h", "4h", "1d"];
 const REST = "https://data-api.binance.vision/api/v3/klines";
 const WS = "wss://data-stream.binance.vision/ws";
 
-export async function fetchKlines(pair: string, interval: Interval): Promise<Candle[]> {
-  const res = await fetch(`${REST}?symbol=${pair}&interval=${interval}&limit=500`);
+export async function fetchKlines(
+  pair: string,
+  interval: Interval,
+  startTime?: number,
+): Promise<Candle[]> {
+  const start = startTime !== undefined ? `&startTime=${startTime}` : "";
+  const res = await fetch(`${REST}?symbol=${pair}&interval=${interval}&limit=500${start}`);
   if (!res.ok) {
     throw new Error(
       res.status === 451
@@ -45,13 +50,17 @@ export async function fetchKlines(pair: string, interval: Interval): Promise<Can
     );
   }
   const rows = (await res.json()) as unknown[][];
-  return rows.map((r) => ({
+  const now = Date.now();
+  return rows.map((r, i) => ({
     time: Number(r[0]),
     open: Number(r[1]),
     high: Number(r[2]),
     low: Number(r[3]),
     close: Number(r[4]),
     volume: Number(r[5]),
+    // r[6] is the candle close time. A REST candle is closed once its
+    // close time is in the past; the final candle may still be forming.
+    closed: Number.isFinite(Number(r[6])) ? Number(r[6]) < now : i < rows.length - 1,
   }));
 }
 
@@ -63,10 +72,12 @@ export function connectKlines(
   interval: Interval,
   onCandle: (c: Candle) => void,
   onStatus: (s: FeedStatus) => void,
+  onReconnect?: () => void,
 ): () => void {
   let closed = false;
   let ws: WebSocket | null = null;
   let retry = 0;
+  let connectedOnce = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const open = () => {
@@ -74,10 +85,16 @@ export function connectKlines(
     ws.onopen = () => {
       retry = 0;
       onStatus("live");
+      // Candles may have been missed while disconnected; the caller
+      // backfills from REST and merges (gaps are surfaced, not hidden).
+      if (connectedOnce) onReconnect?.();
+      connectedOnce = true;
     };
     ws.onmessage = (ev) => {
       try {
-        const msg = JSON.parse(String(ev.data)) as { k?: Record<string, string> };
+        const msg = JSON.parse(String(ev.data)) as {
+          k?: Record<string, string | boolean>;
+        };
         if (!msg.k) return;
         onCandle({
           time: Number(msg.k.t),
@@ -86,6 +103,7 @@ export function connectKlines(
           low: Number(msg.k.l),
           close: Number(msg.k.c),
           volume: Number(msg.k.v),
+          closed: msg.k.x === true,
         });
       } catch {
         /* ignore malformed frames */
