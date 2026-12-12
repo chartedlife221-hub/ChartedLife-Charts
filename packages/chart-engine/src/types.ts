@@ -6,6 +6,13 @@ export interface Candle {
   low: number;
   close: number;
   volume: number;
+  /**
+   * True once the candle's interval has ended (Binance kline `k.x`, or a
+   * REST candle whose close time is in the past). Absent on legacy data;
+   * treat absent as not-known-closed. CLATS logic must only consume
+   * closed, gap-free candles.
+   */
+  closed?: boolean;
 }
 
 export type Interval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
