@@ -25,7 +25,7 @@ export interface Anchor {
   price: number;
 }
 
-export type DrawingKind = "trendline" | "hline" | "rectangle" | "fib" | "text";
+export type DrawingKind = "trendline" | "hline" | "vline" | "rectangle" | "fib" | "text";
 
 export interface Drawing {
   id: string;
