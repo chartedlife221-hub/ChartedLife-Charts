@@ -4,7 +4,7 @@ Own live charting system, built so CLATS (Charted Life Advanced Trading
 System) can run on charts we own — no TradingView subscription gate.
 **Charting and research only: no order placement, no profitability claims.**
 
-## What works today (v0.3)
+## What works today (v0.3.1)
 
 - Live candlestick charts: **BTC/USDT, ETH/USDT** (Binance public feed),
   **GOLD via PAXG token proxy** (clearly labeled — *not* spot XAUUSD),
@@ -32,6 +32,12 @@ System) can run on charts we own — no TradingView subscription gate.
   Applies to the next drawing (default persisted) and live to the
   selected drawing; stored per drawing, legacy drawings load with defaults.
 - Dark, mobile-responsive; tool/style rows scroll horizontally on phones.
+- Hardening (v0.3.1): local-storage values are validated with per-item
+  fallback (corrupt/old data cannot crash the app); candles carry a
+  closed flag, WebSocket reconnect backfills missed candles from REST,
+  and any remaining gap is shown as a "data gap" indicator instead of
+  being hidden; CLATS `survives()` requires exactly one result per
+  challenge.
 
 ## Architecture
 
@@ -60,12 +66,22 @@ npm run build
 
 ## Deployment
 
-- **Web:** GitHub Pages via `.github/workflows/pages.yml` on push to
-  `main` (repo Settings → Pages → Source: GitHub Actions).
+- **Web:** GitHub Pages, deployed **manually by the owner only**:
+  Actions → "Deploy web to GitHub Pages" → Run workflow, branch `main`.
+  Pushes never deploy by themselves. The workflow refuses to release
+  anything except `main` and runs typecheck + all tests before upload.
+  Release procedure: (1) implementer reports the final commit SHA,
+  (2) owner confirms that commit is on `main`, (3) owner confirms the
+  CI `verify` check is green for it, (4) owner runs the deploy workflow
+  on `main`, (5) reviewers check the live site.
 - **API:** deploy `apps/api` to any Node host when provider feeds need
   keys; set secrets in that host's environment, never in this repo.
-- **CI:** typecheck + tests + build on every PR/push; CodeQL + Dependabot
-  included. Enable branch protection + signed commits (SECURITY.md).
+- **CI:** `.github/workflows/ci.yml` runs `npm ci`, typecheck, tests and
+  build on every push to `main` and every PR. CodeQL
+  (`.github/workflows/codeql.yml`) runs on push, PR and weekly.
+  Dependabot watches npm and Actions. All workflow actions are pinned
+  to full commit SHAs. Owner: enable branch protection on `main`
+  requiring the `verify` check and blocking force pushes (SECURITY.md).
 
 ## Data-source honesty
 
