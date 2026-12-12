@@ -15,10 +15,19 @@
 - **Transport encryption.** All market-data traffic is HTTPS/WSS (TLS).
   The web app ships a Content Security Policy with no inline scripts and
   network access limited to same-origin plus Binance public endpoints.
+  Note: the CSP is delivered via a `<meta>` tag (GitHub Pages cannot set
+  headers), and browsers ignore `frame-ancestors` in a meta CSP — so
+  there is currently no clickjacking protection from that directive.
+  Low impact while there are no accounts/actions; revisit when hosting
+  can send a real CSP header.
+- **CI/CD gates.** CI (typecheck + tests + build) and CodeQL run on
+  push/PR; workflow actions are pinned to full commit SHAs. Pages
+  deployment is manual and owner-triggered only, guarded to `main`,
+  and re-runs typecheck + tests before upload — pushes never deploy.
 
 ## Repository settings recommended for the owner
 
-- Branch protection on `main`: require pull requests, require CI to pass,
+- Branch protection on `main`: require the CI `verify` status check,
   require signed commits, block force pushes.
 - Enable secret scanning + push protection, Dependabot alerts, and CodeQL
   (workflow included).
