@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  atrSeries, distanceToSegment, emaSeries, fibPrices, indexToTime,
-  priceToY, rsiSeries, timeToIndex, yToPrice, type Candle,
+  atrSeries, candleTimeRemaining, distanceToSegment, emaSeries, fibPrices,
+  formatCountdown, indexToTime, priceToY, rsiSeries, timeToIndex, yToPrice,
+  zoomView, type Candle,
 } from "../src/index.js";
 
 function candles(closes: number[]): Candle[] {
@@ -56,5 +57,35 @@ describe("geometry / drawing anchors", () => {
     expect(distanceToSegment(5, 5, 0, 0, 10, 10)).toBeCloseTo(0);
     expect(distanceToSegment(5, 0, 0, 0, 10, 0)).toBeCloseTo(0);
     expect(distanceToSegment(5, 3, 0, 0, 10, 0)).toBeCloseTo(3);
+  });
+});
+
+describe("candle countdown", () => {
+  it("counts down to candle close", () => {
+    expect(candleTimeRemaining(0, "15m", 60_000)).toBe(840_000);
+    expect(candleTimeRemaining(0, "15m", 999_999_999)).toBe(0);
+  });
+  it("formats mm:ss and h:mm:ss", () => {
+    expect(formatCountdown(299_000)).toBe("04:59");
+    expect(formatCountdown(59_500)).toBe("01:00");
+    expect(formatCountdown(3_723_000)).toBe("1:02:03");
+    expect(formatCountdown(0)).toBe("00:00");
+  });
+});
+
+describe("zoomView anchor", () => {
+  it("keeps the anchored candle stationary", () => {
+    const view = { visible: 100, endOffset: 0 };
+    const total = 500;
+    const frac = 0.8;
+    const anchorBefore = total - view.endOffset - view.visible + frac * view.visible;
+    const zoomed = zoomView(view, 0.5, frac, total);
+    const anchorAfter = total - zoomed.endOffset - zoomed.visible + frac * zoomed.visible;
+    expect(zoomed.visible).toBe(50);
+    expect(anchorAfter).toBeCloseTo(anchorBefore);
+  });
+  it("clamps visible range", () => {
+    expect(zoomView({ visible: 20, endOffset: 0 }, 0.1, 0.5, 500).visible).toBe(10);
+    expect(zoomView({ visible: 400, endOffset: 0 }, 5, 0.5, 500).visible).toBe(500);
   });
 });
