@@ -1,0 +1,59 @@
+# Architecture
+
+## Layout
+
+```
+apps/web            React + TypeScript + Vite frontend (GitHub Pages)
+apps/api            Node + TypeScript market-data gateway (plain http)
+packages/chart-engine  Typed candle/indicator/drawing/geometry core + tests
+packages/clats-core    CLATS Decision OS typed skeleton (port in progress)
+docs/               Architecture and decisions
+.github/workflows   CI, Pages deploy, CodeQL
+```
+
+npm workspaces tie it together. The chart engine is framework-free so the
+same code can later power a multi-chart grid, a journal, or backtests.
+
+## Why plain Node http for the API?
+
+The gateway surface is three GET endpoints (`/health`, `/api/symbols`,
+allowlisted `/api/klines` proxy). A framework would add dependency and
+attack surface for no benefit today. If auth, accounts, or many routes
+arrive, adopt Fastify then — behind the same endpoint contract.
+
+## Data flow
+
+- Browser → Binance public REST/WebSocket directly for BTC/ETH/PAXG
+  (no key needed, nothing secret to leak).
+- Browser → API gateway (when deployed) for provider feeds that need keys:
+  real spot XAUUSD and DXY. Keys exist only in gateway environment
+  variables; the browser never sees them.
+- Drawings persist in `localStorage` per symbol+timeframe, anchored to
+  time+price (never pixels), so pan/zoom/reload keep them correct.
+
+## SHA-256 vs encryption (using the right tool)
+
+- **SHA-256 is hashing**: a one-way fingerprint. It proves integrity
+  (data unchanged), it does not hide data. Uses here: dependency integrity
+  hashes in `package-lock.json`, signed-commit verification, future
+  journal/record fingerprints.
+- **TLS (HTTPS/WSS) is encryption in transit**: it hides data on the wire.
+  All feeds use it.
+- **AES is encryption at rest**: for future stored secrets/layouts if the
+  API gains accounts. Passwords, if ever added, use Argon2/bcrypt —
+  never plain SHA, which is far too fast for password storage.
+
+## Security controls in place
+
+Strict TypeScript, CSP with no inline scripts, allowlisted API proxy,
+rate limiting, security headers, minimal Actions permissions, Dependabot,
+CodeQL, secret-free repo (`.env.example` documents names only).
+Owner-side: branch protection + signed commits (see SECURITY.md).
+
+## CLATS port plan
+
+`packages/clats-core` holds the stage/challenge/lifecycle types only.
+Port order: S0 facts → S1 context → S2 understanding → S3 hypotheses →
+11 challenges → lifecycle, journaling Stage 3 hypothetical plans from day
+one, validated in Shadow on 5m/15m before any authority switch. No signal
+is shown until that validation exists.
