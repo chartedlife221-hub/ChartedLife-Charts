@@ -127,3 +127,100 @@ describe("v0.3 shapes / style / symbols", () => {
     expect(normalizeSymbolInput("!!!")).toBeNull();
   });
 });
+
+import {
+  findGaps, mergeCandles, validateDrawings, validateDrawingStyle,
+  validateWatchlist, DEFAULT_DRAWING_STYLE,
+} from "../src/index.js";
+
+describe("mergeCandles / gaps (M3)", () => {
+  const M = 300_000;
+  const c = (i: number, close: number, closed = true): Candle => ({
+    time: i * M, open: close, high: close + 1, low: close - 1, close, volume: 10, closed,
+  });
+
+  it("updates the same candle in place", () => {
+    const { candles, gaps } = mergeCandles([c(0, 100, false)], [c(0, 101, false)], M);
+    expect(candles).toHaveLength(1);
+    expect(candles[0]!.close).toBe(101);
+    expect(gaps).toEqual([]);
+  });
+
+  it("appends the next candle", () => {
+    const { candles, gaps } = mergeCandles([c(0, 100)], [c(1, 102, false)], M);
+    expect(candles.map((x) => x.time)).toEqual([0, M]);
+    expect(gaps).toEqual([]);
+  });
+
+  it("backfills a gap", () => {
+    const { candles, gaps } = mergeCandles([c(0, 100), c(3, 103)], [c(1, 101), c(2, 102)], M);
+    expect(candles).toHaveLength(4);
+    expect(gaps).toEqual([]);
+  });
+
+  it("reports a gap that remains", () => {
+    const { gaps } = mergeCandles([c(0, 100)], [c(3, 103, false)], M);
+    expect(gaps).toEqual([M, 2 * M]);
+    expect(findGaps([c(0, 100), c(2, 102)], M)).toEqual([M]);
+  });
+
+  it("never overwrites a closed candle with a later partial", () => {
+    const { candles } = mergeCandles([c(0, 100, true)], [c(0, 999, false)], M);
+    expect(candles[0]!.close).toBe(100);
+    expect(candles[0]!.closed).toBe(true);
+    // A closed replacement for a partial is accepted.
+    const closed = mergeCandles([c(0, 100, false)], [c(0, 101, true)], M);
+    expect(closed.candles[0]!.close).toBe(101);
+    expect(closed.candles[0]!.closed).toBe(true);
+  });
+});
+
+describe("local-storage validators (m3)", () => {
+  const fallback = ["BTCUSDT", "ETHUSDT"];
+
+  it("watchlist keeps valid symbols, drops junk and duplicates", () => {
+    expect(validateWatchlist(["SOLUSDT", "solusdt", 42, "!!", null, "DXY"], fallback))
+      .toEqual(["SOLUSDT", "DXY"]);
+  });
+
+  it("watchlist falls back on non-array or all-invalid, keeps deliberate empty", () => {
+    expect(validateWatchlist("BTCUSDT", fallback)).toEqual(fallback);
+    expect(validateWatchlist([42, null, "!!"], fallback)).toEqual(fallback);
+    expect(validateWatchlist([], fallback)).toEqual([]);
+    expect(validateWatchlist(undefined, fallback)).toEqual(fallback);
+  });
+
+  it("drawing style falls back per field", () => {
+    expect(validateDrawingStyle({ color: "#00e5ff", width: 3, lineStyle: "dashed" }))
+      .toEqual({ color: "#00e5ff", width: 3, lineStyle: "dashed" });
+    expect(validateDrawingStyle({ color: "red", width: 9, lineStyle: "wavy" }))
+      .toEqual(DEFAULT_DRAWING_STYLE);
+    expect(validateDrawingStyle({ color: "#ff40ff" }))
+      .toEqual({ ...DEFAULT_DRAWING_STYLE, color: "#ff40ff" });
+    expect(validateDrawingStyle("junk")).toEqual(DEFAULT_DRAWING_STYLE);
+    expect(validateDrawingStyle(null)).toEqual(DEFAULT_DRAWING_STYLE);
+  });
+
+  it("drawings keep valid items, drop corrupt ones, default legacy style", () => {
+    const good = {
+      id: "1", kind: "trendline",
+      a: { time: 0, price: 100 }, b: { time: 10, price: 110 }, color: "#00e5ff",
+    };
+    const out = validateDrawings([
+      good,
+      { id: "2", kind: "spaceship", a: { time: 0, price: 1 }, b: { time: 1, price: 2 } },
+      { id: "3", kind: "hline", a: { time: "x", price: 1 }, b: { time: 1, price: 2 } },
+      { ...good }, // duplicate id
+      "garbage",
+      null,
+    ]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ id: "1", color: "#00e5ff", width: 2, lineStyle: "solid" });
+  });
+
+  it("drawings validator never throws on corrupt input", () => {
+    expect(validateDrawings(undefined)).toEqual([]);
+    expect(validateDrawings({ drawings: [] })).toEqual([]);
+    expect(validateDrawings([42, [], { id: 7 }])).toEqual([]);
+  });
+});
