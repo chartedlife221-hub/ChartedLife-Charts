@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_DRAWING_STYLE, drawingStyle, normalizeSymbolInput,
+  DEFAULT_DRAWING_STYLE, INTERVAL_MS, drawingStyle, findGaps, mergeCandles,
+  normalizeSymbolInput, validateDrawings, validateDrawingStyle, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle,
 } from "@chartedlife/chart-engine";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
@@ -50,23 +51,19 @@ const LINE_STYLES: { id: LineStyle; label: string }[] = [
 ];
 const DEFAULT_WATCHLIST = ["BTCUSDT", "ETHUSDT", "PAXGUSDT", "DXY"];
 
-function loadDrawings(key: string): Drawing[] {
+function loadStored(key: string): unknown {
   try {
     const raw = localStorage.getItem(key);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as Drawing[]) : [];
+    return raw ? (JSON.parse(raw) as unknown) : undefined;
   } catch {
-    return [];
+    return undefined;
   }
 }
 
-function loadJson<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
+// Stored values are untrusted (corrupt, hand-edited, old versions):
+// always validate with per-item fallback so they cannot crash the app.
+function loadDrawings(key: string): Drawing[] {
+  return validateDrawings(loadStored(key));
 }
 
 function saveJson(key: string, value: unknown) {
@@ -89,16 +86,18 @@ export function App() {
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [watchlist, setWatchlist] = useState<string[]>(() =>
-    loadJson("chartedlife.watchlist", DEFAULT_WATCHLIST));
+    validateWatchlist(loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST));
   const [watchlistOpen, setWatchlistOpen] = useState(false);
   const [style, setStyle] = useState<DrawingStyle>(() =>
-    loadJson("chartedlife.drawingStyle", DEFAULT_DRAWING_STYLE));
+    validateDrawingStyle(loadStored("chartedlife.drawingStyle"), DEFAULT_DRAWING_STYLE));
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchResults, setSearchResults] = useState<SymbolInfo[]>(SYMBOLS);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
   const seqRef = useRef(0);
+  const candlesRef = useRef<Candle[]>([]);
+  candlesRef.current = candles;
   const searchRef = useRef<HTMLInputElement>(null);
 
   const info = useMemo(() => symbolInfo(symbol), [symbol]);
@@ -142,14 +141,21 @@ export function App() {
         setCandles(history);
         closeWs = connectKlines(info.pair!, interval, (c) => {
           if (seqRef.current !== seq) return;
-          setCandles((prev) => {
-            const last = prev[prev.length - 1];
-            if (last && last.time === c.time) return [...prev.slice(0, -1), c];
-            if (last && c.time > last.time) return [...prev.slice(-499), c];
-            return prev;
-          });
+          setCandles((prev) =>
+            mergeCandles(prev, [c], INTERVAL_MS[interval]).candles.slice(-500));
         }, (s) => {
           if (seqRef.current === seq) setStatus(s);
+        }, () => {
+          // Reconnected: backfill anything missed while disconnected.
+          const lastCandle = candlesRef.current[candlesRef.current.length - 1];
+          if (!lastCandle || seqRef.current !== seq) return;
+          fetchKlines(info.pair!, interval, lastCandle.time)
+            .then((rows) => {
+              if (seqRef.current !== seq) return;
+              setCandles((prev) =>
+                mergeCandles(prev, rows, INTERVAL_MS[interval]).candles.slice(-500));
+            })
+            .catch(() => { /* gap indicator stays visible until backfill succeeds */ });
         });
       })
       .catch((e: unknown) => {
@@ -239,6 +245,10 @@ export function App() {
   }, [drawings, selected, updateDrawings]);
 
   const last = candles[candles.length - 1];
+  const gaps = useMemo(
+    () => findGaps(candles, INTERVAL_MS[interval]),
+    [candles, interval],
+  );
 
   return (
     <div className="app">
@@ -382,6 +392,11 @@ export function App() {
         <strong>{info.label}</strong> · {interval}
         {last && <> · last {last.close.toLocaleString()}</>}
         <span className="note">{info.note}</span>
+        {gaps.length > 0 && (
+          <span className="gap-note" role="status">
+            ⚠ data gap: {gaps.length} missing candle{gaps.length === 1 ? "" : "s"}
+          </span>
+        )}
         {!watchlist.includes(symbol) && (
           <button className="mini-btn" onClick={() => toggleWatchlist(symbol)}>☆ Add to watchlist</button>
         )}
