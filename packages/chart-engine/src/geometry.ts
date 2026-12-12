@@ -97,3 +97,75 @@ export function zoomView(
   const endOffset = Math.max(-visible * 0.25, Math.min(Math.max(0, totalCandles - MIN_VISIBLE), totalCandles - newEnd));
   return { visible, endOffset };
 }
+
+export interface Point { x: number; y: number }
+
+/** Ellipse inscribed in the bounding box of two pixel points. */
+export function ellipseParams(a: Point, b: Point): { cx: number; cy: number; rx: number; ry: number } {
+  return {
+    cx: (a.x + b.x) / 2,
+    cy: (a.y + b.y) / 2,
+    rx: Math.abs(b.x - a.x) / 2,
+    ry: Math.abs(b.y - a.y) / 2,
+  };
+}
+
+/** Triangle in a bounding box: apex top-center, base = bottom corners. */
+export function triangleVertices(a: Point, b: Point): [Point, Point, Point] {
+  const minX = Math.min(a.x, b.x);
+  const maxX = Math.max(a.x, b.x);
+  const minY = Math.min(a.y, b.y);
+  const maxY = Math.max(a.y, b.y);
+  return [
+    { x: (minX + maxX) / 2, y: minY },
+    { x: minX, y: maxY },
+    { x: maxX, y: maxY },
+  ];
+}
+
+/** Two arrowhead wing points at `b` for a line a->b. */
+export function arrowHeadPoints(a: Point, b: Point, size = 12): [Point, Point] {
+  const angle = Math.atan2(b.y - a.y, b.x - a.x);
+  const spread = Math.PI / 7;
+  return [
+    { x: b.x - size * Math.cos(angle - spread), y: b.y - size * Math.sin(angle - spread) },
+    { x: b.x - size * Math.cos(angle + spread), y: b.y - size * Math.sin(angle + spread) },
+  ];
+}
+
+/**
+ * Parallel channel: main line a->b, offset handle c sits on the parallel
+ * line; returns the parallel line's endpoints in anchor coordinates.
+ */
+export function channelParallel(a: Anchor, b: Anchor, c: Anchor): { a2: Anchor; b2: Anchor } {
+  const dt = c.time - a.time;
+  const dp = c.price - a.price;
+  return {
+    a2: { time: a.time + dt, price: a.price + dp },
+    b2: { time: b.time + dt, price: b.price + dp },
+  };
+}
+
+/** "#rrggbb" + alpha -> rgba() string for translucent shape fills. */
+export function hexToRgba(hex: string, alpha: number): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1]!, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/**
+ * Normalize user symbol search input to a Binance spot pair:
+ * "sol" -> "SOLUSDT", "sol/usdt" -> "SOLUSDT", "BTCUSDT" stays.
+ * Returns null for input that cannot be a pair.
+ */
+export function normalizeSymbolInput(raw: string): string | null {
+  const cleaned = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!cleaned) return null;
+  const quotes = ["USDT", "USDC", "BTC", "ETH", "BNB"];
+  for (const q of quotes) {
+    if (cleaned.endsWith(q) && cleaned.length > q.length) return cleaned;
+  }
+  if (/^[A-Z0-9]{2,10}$/.test(cleaned)) return `${cleaned}USDT`;
+  return null;
+}
