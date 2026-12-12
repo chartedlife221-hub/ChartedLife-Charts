@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  atrSeries, candleTimeRemaining, distanceToSegment, emaSeries, fibPrices,
-  formatCountdown, indexToTime, priceToY, rsiSeries, timeToIndex, yToPrice,
-  zoomView, type Candle,
+  arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
+  distanceToSegment, drawingStyle, ellipseParams, emaSeries, fibPrices,
+  formatCountdown, hexToRgba, indexToTime, normalizeSymbolInput, priceToY,
+  rsiSeries, timeToIndex, triangleVertices, yToPrice, zoomView, type Candle,
 } from "../src/index.js";
 
 function candles(closes: number[]): Candle[] {
@@ -87,5 +88,42 @@ describe("zoomView anchor", () => {
   it("clamps visible range", () => {
     expect(zoomView({ visible: 20, endOffset: 0 }, 0.1, 0.5, 500).visible).toBe(10);
     expect(zoomView({ visible: 400, endOffset: 0 }, 5, 0.5, 500).visible).toBe(500);
+  });
+});
+
+describe("v0.3 shapes / style / symbols", () => {
+  it("ellipse params from bounding box", () => {
+    expect(ellipseParams({ x: 0, y: 0 }, { x: 100, y: 60 }))
+      .toEqual({ cx: 50, cy: 30, rx: 50, ry: 30 });
+  });
+  it("triangle apex top-center, base bottom corners", () => {
+    expect(triangleVertices({ x: 10, y: 50 }, { x: 110, y: 10 })).toEqual([
+      { x: 60, y: 10 }, { x: 10, y: 50 }, { x: 110, y: 50 },
+    ]);
+  });
+  it("arrowhead wings point back from tip", () => {
+    const [w1, w2] = arrowHeadPoints({ x: 0, y: 0 }, { x: 100, y: 0 }, 12);
+    expect(w1.x).toBeLessThan(100);
+    expect(w2.x).toBeLessThan(100);
+    expect(Math.sign(w1.y)).not.toBe(Math.sign(w2.y));
+  });
+  it("channel parallel offsets both endpoints", () => {
+    const { a2, b2 } = channelParallel(
+      { time: 0, price: 100 }, { time: 10, price: 120 }, { time: 0, price: 90 });
+    expect(a2).toEqual({ time: 0, price: 90 });
+    expect(b2).toEqual({ time: 10, price: 110 });
+  });
+  it("legacy drawing style defaults; explicit style preserved", () => {
+    const legacy = { id: "1", kind: "trendline" as const, a: { time: 0, price: 1 }, b: { time: 1, price: 2 }, color: "#00e5ff" };
+    expect(drawingStyle(legacy)).toEqual({ color: "#00e5ff", width: 2, lineStyle: "solid" });
+    expect(drawingStyle({ ...legacy, width: 3, lineStyle: "dashed" }).width).toBe(3);
+  });
+  it("hexToRgba and symbol normalization", () => {
+    expect(hexToRgba("#f0b90b", 0.14)).toBe("rgba(240, 185, 11, 0.14)");
+    expect(normalizeSymbolInput("sol")).toBe("SOLUSDT");
+    expect(normalizeSymbolInput("sol/usdt")).toBe("SOLUSDT");
+    expect(normalizeSymbolInput(" XRPUSDT ")).toBe("XRPUSDT");
+    expect(normalizeSymbolInput("")).toBeNull();
+    expect(normalizeSymbolInput("!!!")).toBeNull();
   });
 });
