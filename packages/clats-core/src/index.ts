@@ -63,8 +63,18 @@ export interface Hypothesis {
   challenges: ChallengeResult[];
 }
 
-/** A hypothesis survives only if no challenge FAILs. No score overrides. */
+/**
+ * A hypothesis survives only if every one of the 11 challenges reported
+ * exactly once and none FAILed. Duplicates, missing challenges, or
+ * unknown ids never survive. No score overrides a FAIL.
+ */
 export function survives(h: Hypothesis): boolean {
-  return h.challenges.length === CHALLENGE_IDS.length &&
-    h.challenges.every((c) => c.verdict !== "FAIL");
+  if (h.challenges.length !== CHALLENGE_IDS.length) return false;
+  const seen = new Set<ChallengeId>();
+  for (const c of h.challenges) {
+    if (!CHALLENGE_IDS.includes(c.id) || seen.has(c.id)) return false;
+    seen.add(c.id);
+    if (c.verdict === "FAIL") return false;
+  }
+  return seen.size === CHALLENGE_IDS.length;
 }
