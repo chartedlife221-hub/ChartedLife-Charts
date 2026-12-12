@@ -4,7 +4,7 @@ Own live charting system, built so CLATS (Charted Life Advanced Trading
 System) can run on charts we own — no TradingView subscription gate.
 **Charting and research only: no order placement, no profitability claims.**
 
-## What works today (v0.2)
+## What works today (v0.3)
 
 - Live candlestick charts: **BTC/USDT, ETH/USDT** (Binance public feed),
   **GOLD via PAXG token proxy** (clearly labeled — *not* spot XAUUSD),
@@ -17,12 +17,21 @@ System) can run on charts we own — no TradingView subscription gate.
   EMA 20/50, RSI 14, ATR readout.
 - Live candle countdown (legend + price-axis chip), last-price line with
   tick flash, highlighted live candle, "go to realtime" button.
-- Drawing tools: trendline, horizontal/vertical line, rectangle,
-  ready-made Fibonacci (drag swing-to-swing, levels auto-drawn), text.
-  Drag-draw with live preview, auto-return to cursor after placing,
+- Symbol switching TradingView-style: top-bar symbol search (built-ins
+  plus any Binance spot pair — type `SOL` or `SOLUSDT`; validated against
+  Binance before switching, honest error for invalid tickers) and a
+  toggleable watchlist drawer (live price/24h %, add/remove, persisted).
+  No symbol tabs on the chart page.
+- Drawing tools: trendline, horizontal/vertical line, arrow, parallel
+  channel (draggable offset handle), rectangle, ellipse (Shift = circle),
+  triangle, ready-made Fibonacci (drag swing-to-swing, levels auto-drawn),
+  text. Drag-draw with live preview, auto-return to cursor after placing,
   drag endpoints/body to adjust, anchored to time+price, persisted
   per symbol+timeframe.
-- Watchlist with live prices/24h change; dark, mobile-responsive.
+- Drawing styles: 10-color palette, line width 1/2/3, solid/dashed/dotted.
+  Applies to the next drawing (default persisted) and live to the
+  selected drawing; stored per drawing, legacy drawings load with defaults.
+- Dark, mobile-responsive; tool/style rows scroll horizontally on phones.
 
 ## Architecture
 
