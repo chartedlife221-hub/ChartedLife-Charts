@@ -141,3 +141,4 @@ header { gap: 10px; flex-wrap: wrap; }
   .status { display: none; }
   .search-box { order: 3; flex-basis: 100%; }
 }
+.symbol-line .gap-note { margin-left: 10px; color: var(--down); font-weight: 600; }
