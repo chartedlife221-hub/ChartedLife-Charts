@@ -10,6 +10,7 @@ const TOOLS: { id: Tool; label: string }[] = [
   { id: "cursor", label: "Cursor" },
   { id: "trendline", label: "Trendline" },
   { id: "hline", label: "H-Line" },
+  { id: "vline", label: "V-Line" },
   { id: "rectangle", label: "Rectangle" },
   { id: "fib", label: "Fibonacci" },
   { id: "text", label: "Text" },
@@ -183,6 +184,7 @@ export function App() {
             candles={candles}
             interval={interval}
             tool={tool}
+            onToolChange={setTool}
             drawings={drawings}
             onDrawingsChange={updateDrawings}
             selectedId={selectedId}
