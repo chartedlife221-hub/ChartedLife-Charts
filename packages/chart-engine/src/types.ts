@@ -25,7 +25,24 @@ export interface Anchor {
   price: number;
 }
 
-export type DrawingKind = "trendline" | "hline" | "vline" | "rectangle" | "fib" | "text";
+export type DrawingKind =
+  | "trendline" | "hline" | "vline" | "rectangle" | "fib" | "text"
+  | "ellipse" | "triangle" | "arrow" | "channel";
+
+export type LineStyle = "solid" | "dashed" | "dotted";
+
+/** Per-drawing style. Optional fields keep pre-v0.3 saved drawings loading. */
+export interface DrawingStyle {
+  color: string;
+  width: 1 | 2 | 3;
+  lineStyle: LineStyle;
+}
+
+export const DEFAULT_DRAWING_STYLE: DrawingStyle = {
+  color: "#f0b90b",
+  width: 2,
+  lineStyle: "solid",
+};
 
 export interface Drawing {
   id: string;
@@ -35,4 +52,17 @@ export interface Drawing {
   b: Anchor;
   text?: string;
   color: string;
+  width?: 1 | 2 | 3;
+  lineStyle?: LineStyle;
+  /** Channel only: point on the parallel line (offset handle). */
+  c?: Anchor;
+}
+
+/** Resolve a drawing's effective style, defaulting legacy drawings. */
+export function drawingStyle(d: Drawing): DrawingStyle {
+  return {
+    color: d.color || DEFAULT_DRAWING_STYLE.color,
+    width: d.width ?? DEFAULT_DRAWING_STYLE.width,
+    lineStyle: d.lineStyle ?? DEFAULT_DRAWING_STYLE.lineStyle,
+  };
 }
