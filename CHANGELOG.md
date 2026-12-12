@@ -1,0 +1,61 @@
+# Changelog
+
+## v0.3.1 — hardening (2026-12-12)
+
+Scope approved by the owner in ChartedLife-Exchange
+(`20261212-charts-review`, proposal revision 3, `claude-b6da` approved).
+No new features; no API gateway changes.
+
+### Part A — CI/CD (owner-uploaded workflows)
+
+- Added `ci.yml`: `npm ci`, typecheck, tests, build on push to `main`
+  and on pull requests.
+- Added `codeql.yml`: CodeQL for JavaScript/TypeScript on push, PR and
+  weekly.
+- Replaced `pages.yml`: deployment is manual and owner-triggered only
+  (`workflow_dispatch`), guarded to `main` in both jobs, and runs
+  typecheck + all tests before upload. Pushes never deploy.
+- All workflow actions pinned to full commit SHAs.
+
+### Part B — code hardening
+
+- **clats-core (m5):** `survives()` now requires exactly one result per
+  `ChallengeId` — duplicates, missing challenges, or unknown ids never
+  survive; any FAIL still kills the hypothesis. Added vitest to
+  clats-core with tests (11 distinct PASS survive; duplicates fail;
+  missing fails; any FAIL fails; WARN permits survival).
+- **Safe local storage (m3):** pure validators in chart-engine for the
+  watchlist, drawing style, and drawings, with per-item/per-field
+  fallback to defaults. The app validates everything it reads from
+  localStorage; corrupt or old-format values cannot crash the app.
+- **Feed correctness (M3):** candles carry a `closed` flag (WebSocket
+  `k.x`; REST candles whose close time is in the past). Pure
+  `mergeCandles(prev, incoming, intervalMs)` merges by open time and
+  never overwrites a closed candle with a later partial. On WebSocket
+  reconnect, missed candles are refetched from REST and merged.
+  Remaining gaps are detected and shown as a "data gap" indicator.
+- **Honest documents:** README, SECURITY.md and docs/ARCHITECTURE.md
+  now describe the CI/CodeQL setup and the manual Pages release
+  procedure, and note that `frame-ancestors` has no effect in a
+  meta-delivered CSP.
+
+## v0.3 — symbol search, watchlist, drawing styles and shapes (2026-12-12)
+
+- Top-bar symbol search (built-ins plus any Binance spot pair, validated
+  before switching) and a toggleable watchlist drawer; no symbol tabs.
+- Drawing colors/widths/line styles, per drawing and persisted.
+- New tools: ellipse/circle, triangle, arrow, parallel channel.
+
+## v0.2 — TradingView-style interaction (2026-12-12)
+
+- Candle countdown, anchored pinch/wheel zoom, axis drag scaling,
+  last-price line with tick flash, go-to-realtime.
+- Drag-draw ready-made tools incl. vertical line and auto Fibonacci;
+  tools return to cursor after placing (text included); handles render
+  above price labels.
+
+## v0.1 — modern monorepo (2026-12-12)
+
+- React + strict TypeScript web app, typed chart-engine and clats-core
+  packages, Node API gateway, CSP, security docs, Dependabot.
+- Live BTC/ETH, GOLD via labeled PAXG proxy, DXY honestly not connected.
