@@ -1,2 +1,68 @@
-# ChartedLife-Charts
-Use this one:  **ChartedLife Charts — own live charting system, CLATS-ready.
+# ChartedLife Charts
+
+Own live charting system, built so CLATS (Charted Life Advanced Trading
+System) can run on charts we own — no TradingView subscription gate.
+**Charting and research only: no order placement, no profitability claims.**
+
+## What works today (v0.1)
+
+- Live candlestick charts: **BTC/USDT, ETH/USDT** (Binance public feed),
+  **GOLD via PAXG token proxy** (clearly labeled — *not* spot XAUUSD),
+  **DXY** in the watchlist with an honest "feed not connected" state.
+- Timeframes 1m / 5m / 15m / 1h / 4h / 1d, 500 candles + live updates,
+  reconnect with backoff, connection status, visible error states.
+- Own canvas chart engine: pan, wheel/pinch zoom, crosshair + OHLC,
+  volume, EMA 20/50, RSI 14, ATR readout.
+- Drawing tools: trendline, horizontal line, rectangle, Fibonacci, text;
+  anchored to time+price, persisted per symbol+timeframe.
+- Watchlist with live prices/24h change; dark, mobile-responsive.
+
+## Architecture
+
+npm-workspaces monorepo — see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+and [SECURITY.md](SECURITY.md).
+
+| Path | What |
+| --- | --- |
+| `apps/web` | React + TypeScript + Vite frontend |
+| `apps/api` | Node + TypeScript market-data gateway (plain http, allowlisted proxy) |
+| `packages/chart-engine` | Typed indicators/drawing/geometry core + unit tests |
+| `packages/clats-core` | CLATS stage/challenge types — port in progress, no signals |
+
+## Local development
+
+Requires Node 20+.
+
+```bash
+npm install
+npm run dev        # web on http://localhost:5173
+npm run dev:api    # API gateway on http://localhost:8787 (optional)
+npm run typecheck
+npm test
+npm run build
+```
+
+## Deployment
+
+- **Web:** GitHub Pages via `.github/workflows/pages.yml` on push to
+  `main` (repo Settings → Pages → Source: GitHub Actions).
+- **API:** deploy `apps/api` to any Node host when provider feeds need
+  keys; set secrets in that host's environment, never in this repo.
+- **CI:** typecheck + tests + build on every PR/push; CodeQL + Dependabot
+  included. Enable branch protection + signed commits (SECURITY.md).
+
+## Data-source honesty
+
+BTC/ETH are real live Binance prices. Gold is the PAXG token, a proxy that
+tracks gold but is not spot XAUUSD. DXY has no connected feed yet and the
+UI says so instead of faking data. Feeds may be delayed or interrupted
+(e.g. regional HTTP 451); the UI surfaces that.
+
+## Roadmap
+
+1. Real XAUUSD + DXY feed through the API gateway (provider key server-side).
+2. Multi-chart grid (1/2/4) reusing the chart engine.
+3. Port CLATS engines into `packages/clats-core` in stages, journaling
+   Stage 3 hypothetical plans from day one; Shadow validation on 5m/15m
+   before any authority switch.
+4. Alerts, saved layouts/accounts, trade journal.
