@@ -20,6 +20,14 @@ export const SYMBOLS: SymbolInfo[] = [
   { symbol: "DXY", label: "US Dollar Index", pair: null, note: "Feed not connected yet" },
 ];
 
+/** Built-in info, or a dynamic Binance pair discovered via search. */
+export function symbolInfo(symbol: string): SymbolInfo {
+  const builtin = SYMBOLS.find((s) => s.symbol === symbol);
+  if (builtin) return builtin;
+  const base = symbol.endsWith("USDT") ? symbol.slice(0, -4) : symbol;
+  return { symbol, label: `${base} / USDT`, pair: symbol, note: "Binance live" };
+}
+
 export const INTERVALS: Interval[] = ["1m", "5m", "15m", "1h", "4h", "1d"];
 
 const REST = "https://data-api.binance.vision/api/v3/klines";
@@ -31,7 +39,9 @@ export async function fetchKlines(pair: string, interval: Interval): Promise<Can
     throw new Error(
       res.status === 451
         ? "Binance market data is unavailable in this region (HTTP 451)."
-        : `Market data request failed (HTTP ${res.status}).`,
+        : res.status === 400
+          ? `Symbol ${pair} was not found on Binance spot. Check the ticker and try again.`
+          : `Market data request failed (HTTP ${res.status}).`,
     );
   }
   const rows = (await res.json()) as unknown[][];
@@ -102,9 +112,32 @@ export interface Ticker {
   changePct: number;
 }
 
-/** Watchlist mini-tickers for all Binance symbols. Returns a closer. */
-export function connectWatchlist(onTick: (pair: string, t: Ticker) => void): () => void {
-  const pairs = SYMBOLS.filter((s) => s.pair).map((s) => s.pair!.toLowerCase());
+/**
+ * Validate a searched pair against Binance before switching to it, so an
+ * invalid ticker shows an honest error instead of a broken chart.
+ */
+export async function validateSymbol(pair: string): Promise<void> {
+  const res = await fetch(`${REST}?symbol=${pair}&interval=1m&limit=1`);
+  if (!res.ok) {
+    throw new Error(
+      res.status === 451
+        ? "Binance market data is unavailable in this region (HTTP 451)."
+        : `Symbol ${pair} was not found on Binance spot. Check the ticker and try again.`,
+    );
+  }
+  const rows = (await res.json()) as unknown[];
+  if (!Array.isArray(rows) || rows.length === 0) {
+    throw new Error(`Symbol ${pair} has no market data on Binance spot.`);
+  }
+}
+
+/** Watchlist mini-tickers for the given Binance pairs. Returns a closer. */
+export function connectWatchlist(
+  pairsIn: string[],
+  onTick: (pair: string, t: Ticker) => void,
+): () => void {
+  const pairs = [...new Set(pairsIn)].map((p) => p.toLowerCase());
+  if (pairs.length === 0) return () => {};
   const streams = pairs.map((p) => `${p}@miniTicker`).join("/");
   let closed = false;
   let ws: WebSocket | null = null;
