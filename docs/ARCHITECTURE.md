@@ -30,6 +30,15 @@ arrive, adopt Fastify then — behind the same endpoint contract.
   variables; the browser never sees them.
 - Drawings persist in `localStorage` per symbol+timeframe, anchored to
   time+price (never pixels), so pan/zoom/reload keep them correct.
+  Stored watchlist/style/drawings are validated on load with per-item
+  fallback (`packages/chart-engine/src/validate.ts`); corrupt or
+  old-format values degrade to defaults instead of crashing the app.
+- Candles carry a `closed` flag (WebSocket `k.x`; REST close time in
+  the past). On WebSocket reconnect the app refetches from the last
+  candle and merges by open time (`mergeCandles`); a closed candle is
+  never overwritten by a partial, and remaining gaps are surfaced in
+  the UI as a "data gap" indicator. CLATS logic must only consume
+  closed, gap-free candles.
 
 ## SHA-256 vs encryption (using the right tool)
 
@@ -45,10 +54,14 @@ arrive, adopt Fastify then — behind the same endpoint contract.
 
 ## Security controls in place
 
-Strict TypeScript, CSP with no inline scripts, allowlisted API proxy,
-rate limiting, security headers, minimal Actions permissions, Dependabot,
-CodeQL, secret-free repo (`.env.example` documents names only).
-Owner-side: branch protection + signed commits (see SECURITY.md).
+Strict TypeScript, CSP with no inline scripts (meta-delivered, so
+`frame-ancestors` has no effect — see SECURITY.md), allowlisted API
+proxy, rate limiting, security headers, minimal Actions permissions
+with actions pinned to full commit SHAs, Dependabot, CI + CodeQL on
+push/PR, secret-free repo (`.env.example` documents names only).
+Pages deployment is manual, owner-triggered, `main`-only, and gated on
+typecheck + tests; pushes never deploy. Owner-side: branch protection
+requiring the CI `verify` check + signed commits (see SECURITY.md).
 
 ## CLATS port plan
 
