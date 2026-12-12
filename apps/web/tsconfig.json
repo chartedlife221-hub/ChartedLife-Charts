@@ -1,0 +1,1 @@
+{"compilerOptions":{"jsx":"react-jsx","noEmit":true,"paths":{"@chartedlife/chart-engine":["../../packages/chart-engine/src/index.ts"],"@chartedlife/clats-core":["../../packages/clats-core/src/index.ts"]},"types":["vite/client"]},"extends":"../../tsconfig.base.json","include":["src","vite.config.ts"]}
