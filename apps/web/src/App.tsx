@@ -50,6 +50,7 @@ const LINE_STYLES: { id: LineStyle; label: string }[] = [
   { id: "dotted", label: "Dotted" },
 ];
 const DEFAULT_WATCHLIST = ["BTCUSDT", "ETHUSDT", "PAXGUSDT", "DXY"];
+const FAVORITE_INTERVALS: Interval[] = ["5m", "15m", "1h", "4h", "1d"];
 
 function loadStored(key: string): unknown {
   try {
@@ -95,7 +96,7 @@ export function App() {
   const [searchResults, setSearchResults] = useState<SymbolInfo[]>(SYMBOLS);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
-  const [openPanel, setOpenPanel] = useState<"timeframe" | "indicators" | "tools" | "style" | null>(null);
+  const [openPanel, setOpenPanel] = useState<"timeframe" | "indicators" | "tools" | "style" | "plan" | null>(null);
   const seqRef = useRef(0);
   const candlesRef = useRef<Candle[]>([]);
   candlesRef.current = candles;
@@ -332,6 +333,9 @@ export function App() {
         >
           ★ Watchlist
         </button>
+        <button className="plan-btn" data-panel-root onClick={() => togglePanel("plan")} aria-expanded={openPanel === "plan"}>
+          Plan
+        </button>
         <div className={`status status-${status}`}>
           <span className="dot" /> {status}
         </div>
@@ -445,6 +449,20 @@ export function App() {
             </div>
           </div>
         )}
+        {openPanel === "plan" && (
+          <div className="panel panel-plan" role="menu" aria-label="Decision Desk plan">
+            <h3>Decision Desk</h3>
+            <p className="plan-note">
+              Plan-first trading is approved (specification revision 8) and
+              implementation is parked until the owner says start. No plan
+              tool is active yet — this button reserves its place.
+            </p>
+            <p className="plan-note">
+              Shadow outcomes are hypothetical and may differ materially from
+              executable broker fills. The assumptions used are shown.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="symbol-line">
@@ -487,9 +505,17 @@ export function App() {
               </p>
             </div>
           )}
-          <div className="tool-fabs" data-panel-root>
+          <div className="tool-rail" data-panel-root aria-label="Drawing rail">
             <button
-              className={tool !== "cursor" ? "fab on" : "fab"}
+              className={tool === "cursor" ? "rail-btn on" : "rail-btn"}
+              onClick={() => { setTool("cursor"); setOpenPanel(null); }}
+              aria-label="Cursor"
+              title="Cursor"
+            >
+              ⌖
+            </button>
+            <button
+              className={tool !== "cursor" ? "rail-btn on" : "rail-btn"}
               onClick={() => togglePanel("tools")}
               aria-expanded={openPanel === "tools"}
               aria-haspopup="true"
@@ -499,12 +525,28 @@ export function App() {
               ╱
             </button>
             <button
-              className={tool === "cursor" ? "fab on" : "fab"}
-              onClick={() => { setTool("cursor"); setOpenPanel(null); }}
-              aria-label="Cursor"
-              title="Cursor"
+              className={tool === "fib" ? "rail-btn on" : "rail-btn"}
+              onClick={() => { setTool("fib"); setOpenPanel(null); }}
+              aria-label="Fibonacci"
+              title="Fibonacci"
             >
-              ⌖
+              ≡
+            </button>
+            <button
+              className={tool === "hline" ? "rail-btn on" : "rail-btn"}
+              onClick={() => { setTool("hline"); setOpenPanel(null); }}
+              aria-label="Horizontal line"
+              title="Horizontal line"
+            >
+              —
+            </button>
+            <button
+              className={tool === "text" ? "rail-btn on" : "rail-btn"}
+              onClick={() => { setTool("text"); setOpenPanel(null); }}
+              aria-label="Text"
+              title="Text"
+            >
+              T
             </button>
             {openPanel === "tools" && (
               <div className="panel tools-sheet" role="menu" aria-label="Drawing tools">
@@ -592,6 +634,22 @@ export function App() {
           </aside>
         )}
       </div>
+
+      <nav className="tf-bar" aria-label="Favorite timeframes">
+        {FAVORITE_INTERVALS.map((i) => (
+          <button
+            key={i}
+            className={i === interval ? "tf-fav selected" : "tf-fav"}
+            onClick={() => setInterval(i)}
+            aria-pressed={i === interval}
+          >
+            {i}
+          </button>
+        ))}
+        <button className="tf-all" data-panel-root onClick={() => togglePanel("timeframe")}>
+          All ▾
+        </button>
+      </nav>
 
       <footer>
         Charting and research only — no order placement, no profitability claims.

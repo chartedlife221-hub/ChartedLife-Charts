@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.3.3 — premium shell (2026-12-13)
+
+TradingView-inspired, ChartedLife-modified. Owner-approved from an
+interactive mockup. No feed, drawing, or data behaviour changes.
+
+- Slim left drawing rail (cursor, tools, Fibonacci, horizontal line,
+  text) with grouped sheet on tap, replacing floating buttons.
+- Bottom favorite-timeframe bar (5m, 15m, 1h, 4h, 1d one tap) with
+  All menu for the full interval list.
+- Plan button reserves the Decision Desk place in the header; its
+  panel states honestly that implementation is parked until the owner
+  says start, with the neutral Shadow disclosure.
+
 ## v0.3.2 — collapsed premium controls (2026-12-13)
 
 Owner-approved UI polish from an interactive mockup. No feed, drawing,

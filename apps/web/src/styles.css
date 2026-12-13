@@ -220,3 +220,37 @@ header { gap: 10px; flex-wrap: wrap; }
   .panel { animation: none; }
   .pill, .toggle::after { transition: none; }
 }
+
+/* v0.3.3: TradingView-inspired premium shell, ChartedLife modified */
+.plan-btn { background: var(--accent); color: #0b0e13; font-weight: 700; border-color: var(--accent); border-radius: 999px; }
+.panel-plan { right: 14px; left: auto; }
+.plan-note { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0 0 8px; }
+.tool-rail {
+  position: absolute; left: 0; top: 0; bottom: 0; z-index: 35; width: 48px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0;
+  background: rgba(14,18,25,.88); border-right: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+}
+.rail-btn {
+  width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 11px;
+  background: transparent; border-color: transparent; font-size: 16px; color: var(--muted);
+}
+.rail-btn:hover { background: rgba(255,255,255,.06); color: var(--text); }
+.rail-btn.on { background: rgba(240,185,11,.16); border-color: var(--accent); color: var(--accent); }
+.tool-rail .tools-sheet { left: 56px; bottom: auto; top: 10px; }
+.tf-bar {
+  display: flex; gap: 6px; align-items: center; justify-content: center;
+  padding: 8px 14px 2px;
+}
+.tf-fav {
+  min-height: 38px; padding: 0 14px; border-radius: 999px; font-weight: 650;
+  background: transparent; border-color: transparent; color: var(--muted);
+}
+.tf-fav.selected { background: rgba(240,185,11,.16); border-color: var(--accent); color: var(--accent); }
+.tf-all { min-height: 38px; border: 0; background: transparent; color: var(--accent); font-weight: 700; }
+@media (max-width: 640px) {
+  .tool-rail { width: 44px; }
+  .tool-rail .tools-sheet { left: 50px; width: min(320px, calc(100vw - 64px)); }
+  .tf-bar { padding-left: 8px; padding-right: 8px; }
+  .tf-fav { padding: 0 10px; }
+}
