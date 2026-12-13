@@ -50,7 +50,6 @@ const LINE_STYLES: { id: LineStyle; label: string }[] = [
   { id: "dotted", label: "Dotted" },
 ];
 const DEFAULT_WATCHLIST = ["BTCUSDT", "ETHUSDT", "PAXGUSDT", "DXY"];
-const FAVORITE_INTERVALS: Interval[] = ["5m", "15m", "1h", "4h", "1d"];
 
 function loadStored(key: string): unknown {
   try {
@@ -646,22 +645,6 @@ export function App() {
           </aside>
         )}
       </div>
-
-      <nav className="tf-bar" aria-label="Favorite timeframes">
-        {FAVORITE_INTERVALS.map((i) => (
-          <button
-            key={i}
-            className={i === interval ? "tf-fav selected" : "tf-fav"}
-            onClick={() => setInterval(i)}
-            aria-pressed={i === interval}
-          >
-            {i}
-          </button>
-        ))}
-        <button className="tf-all" data-panel-root onClick={() => togglePanel("timeframe")}>
-          All ▾
-        </button>
-      </nav>
 
       <footer>
         Charting and research only — no order placement, no profitability claims.

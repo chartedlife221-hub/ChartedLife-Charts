@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.5 — glassmorphism premium background (2026-12-13)
+
+Owner feedback from live phone photo. No feed, drawing, or data
+behaviour changes.
+
+- Bottom favorite-timeframe bar removed: timeframe lives only in the
+  collapsed top pill, options appear on tap, nothing stays idle.
+- Realistic natural premium background: deep layered gradients with
+  warm gold, teal, and blue ambient light; glassmorphism header,
+  chart frame, pills, panels, drawer, and drawing rail with blur,
+  saturation, hairline borders, and soft shadows.
+
 ## v0.3.4 — expanding search, overlap fix (2026-12-13)
 
 Owner feedback from live laptop photos plus animated search-bar

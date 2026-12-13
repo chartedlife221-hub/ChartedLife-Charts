@@ -281,3 +281,44 @@ header { position: relative; z-index: 70; }
 @media (prefers-reduced-motion: reduce) {
   .search-box, .search-box input, .search-icon-btn { transition: none; }
 }
+
+/* v0.3.5: glassmorphism premium background, bottom timeframe bar removed */
+body {
+  background:
+    radial-gradient(900px 520px at 12% -8%, rgba(240,185,11,.14), transparent 60%),
+    radial-gradient(820px 560px at 92% 0%, rgba(38,166,154,.12), transparent 58%),
+    radial-gradient(760px 620px at 50% 112%, rgba(66,165,245,.10), transparent 60%),
+    linear-gradient(165deg, #0d1219 0%, #090d12 46%, #0b1017 100%);
+  background-attachment: fixed;
+}
+header, .control-bar, .tf-bar, footer { background: transparent; }
+header {
+  background: rgba(16,21,29,.62); backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-bottom: 1px solid rgba(255,255,255,.07);
+}
+main {
+  background: rgba(13,18,25,.55); backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  border: 1px solid rgba(255,255,255,.08); border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05);
+}
+.pill, .symbol-btn, .search-icon-btn, button {
+  background: rgba(24,31,42,.58); backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  border-color: rgba(255,255,255,.10);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 8px 22px rgba(0,0,0,.28);
+}
+.plan-btn { background: linear-gradient(145deg, #ffd54a, #f0b90b); }
+.panel, .search-results, .watchlist-drawer {
+  background: rgba(22,29,39,.72); backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border-color: rgba(255,255,255,.12);
+}
+.tool-rail {
+  background: rgba(15,20,27,.58); backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border-right-color: rgba(255,255,255,.07);
+}
+.ohlc { background: rgba(13,18,25,.58); backdrop-filter: blur(8px); }
+.tf-bar { display: none; }
