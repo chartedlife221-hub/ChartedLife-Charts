@@ -142,3 +142,81 @@ header { gap: 10px; flex-wrap: wrap; }
   .search-box { order: 3; flex-basis: 100%; }
 }
 .symbol-line .gap-note { margin-left: 10px; color: var(--down); font-weight: 600; }
+
+/* v0.3.2: collapsed premium controls — options appear only on tap */
+.control-bar {
+  position: relative; z-index: 30; display: flex; gap: 8px; align-items: center;
+  padding: 8px 14px 4px;
+}
+.pill {
+  min-height: 42px; padding: 0 15px; border-radius: 999px; font-weight: 650;
+  background: rgba(21, 27, 37, 0.92); border-color: #2a3442;
+  display: inline-flex; align-items: center; gap: 6px;
+  transition: transform .15s ease, border-color .15s ease;
+}
+.pill:active { transform: scale(.97); }
+.pill .chev { color: var(--accent); font-size: 12px; }
+.active-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.style-dot { width: 13px; height: 13px; border-radius: 50%; border: 1px solid rgba(255,255,255,.45); }
+.panel {
+  position: absolute; top: calc(100% + 6px); left: 14px; z-index: 40;
+  width: min(340px, calc(100vw - 28px)); padding: 14px;
+  background: rgba(23, 29, 39, 0.97); border: 1px solid #334052; border-radius: 20px;
+  box-shadow: 0 20px 55px rgba(0,0,0,.55); backdrop-filter: blur(14px);
+  animation: panel-in .18s ease-out;
+}
+.panel h3 { margin: 0 0 10px; font-size: 13px; color: #fff; }
+.panel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.option {
+  min-height: 46px; border-radius: 12px; background: var(--bg);
+  border-color: #2a3442; font-weight: 650; padding: 6px 8px;
+}
+.option.selected { border-color: var(--accent); color: var(--accent); background: rgba(240,185,11,.12); }
+.panel-group-label {
+  color: var(--muted); font-size: 11px; text-transform: uppercase;
+  letter-spacing: .08em; margin: 12px 0 7px;
+}
+.toggle-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 9px 2px; border-top: 1px solid var(--border);
+}
+.toggle-row:first-of-type { border-top: 0; }
+.toggle {
+  width: 50px; height: 28px; min-height: 28px; border-radius: 999px; padding: 0;
+  position: relative; background: var(--bg);
+}
+.toggle::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+  border-radius: 50%; background: var(--muted); transition: left .2s ease, background .2s ease;
+}
+.toggle.on { background: rgba(240,185,11,.25); border-color: var(--accent); }
+.toggle.on::after { left: 25px; background: var(--accent); }
+.panel .swatches { display: flex; gap: 9px; flex-wrap: wrap; }
+.panel .swatch { width: 38px; height: 38px; min-height: 38px; }
+.tool-fabs {
+  position: absolute; left: 12px; bottom: 38px; z-index: 35;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.fab {
+  width: 46px; height: 46px; min-height: 46px; padding: 0; border-radius: 50%;
+  background: rgba(21,27,37,.94); border-color: #334052; font-size: 17px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.4);
+}
+.fab.on { border-color: var(--accent); color: var(--accent); }
+.tools-sheet {
+  left: 0; right: auto; top: auto; bottom: calc(100% + 10px);
+  width: min(340px, calc(100vw - 48px)); max-height: 62dvh; overflow-y: auto;
+}
+.sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.99); }
+  to { opacity: 1; transform: none; }
+}
+@media (max-width: 640px) {
+  .control-bar { padding-left: 8px; padding-right: 8px; }
+  .panel { left: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel { animation: none; }
+  .pill, .toggle::after { transition: none; }
+}

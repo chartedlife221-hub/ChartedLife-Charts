@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.3.2 — collapsed premium controls (2026-12-13)
+
+Owner-approved UI polish from an interactive mockup. No feed, drawing,
+or data behaviour changes.
+
+- Timeframe, indicators, and drawing style collapse into compact pills;
+  options appear only when the current control is tapped, and selecting
+  a timeframe or tool closes its panel immediately.
+- Drawing tools move to floating chart buttons (tools + cursor) with a
+  grouped bottom sheet; Delete selected / Clear all live in that sheet.
+- Glass panels, soft shadows, active-state dots, and reduced-motion
+  support; the chart gains the height the three toolbar rows used.
+- Panels close on outside tap or Escape and expose expanded/pressed
+  state to assistive technology.
+
 ## v0.3.1 — hardening (2026-12-12)
 
 Scope approved by the owner in ChartedLife-Exchange

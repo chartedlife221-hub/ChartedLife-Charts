@@ -95,6 +95,7 @@ export function App() {
   const [searchResults, setSearchResults] = useState<SymbolInfo[]>(SYMBOLS);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
+  const [openPanel, setOpenPanel] = useState<"timeframe" | "indicators" | "tools" | "style" | null>(null);
   const seqRef = useRef(0);
   const candlesRef = useRef<Candle[]>([]);
   candlesRef.current = candles;
@@ -249,6 +250,28 @@ export function App() {
     () => findGaps(candles, INTERVAL_MS[interval]),
     [candles, interval],
   );
+  const currentToolLabel =
+    TOOL_GROUPS.flatMap((g) => g.tools).find((t) => t.id === tool)?.label ?? "Cursor";
+  const togglePanel = (panel: NonNullable<typeof openPanel>) =>
+    setOpenPanel((prev) => (prev === panel ? null : panel));
+
+  // Collapsed controls: panels close on outside tap or Escape, like a
+  // native trading app. Selection handlers close their own panel.
+  useEffect(() => {
+    if (!openPanel) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest("[data-panel-root]")) setOpenPanel(null);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenPanel(null);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openPanel]);
 
   return (
     <div className="app">
@@ -314,78 +337,114 @@ export function App() {
         </div>
       </header>
 
-      <div className="toolbar">
-        <div className="group" aria-label="Timeframe">
-          {INTERVALS.map((i) => (
-            <button key={i} className={i === interval ? "active" : ""} onClick={() => setInterval(i)}>
-              {i}
-            </button>
-          ))}
-        </div>
-        <div className="group" aria-label="Indicators">
-          <button className={showEma ? "active" : ""} onClick={() => setShowEma(!showEma)}>EMA</button>
-          <button className={showRsi ? "active" : ""} onClick={() => setShowRsi(!showRsi)}>RSI</button>
-        </div>
-      </div>
+      <div className="control-bar" data-panel-root>
+        <button
+          className="pill"
+          onClick={() => togglePanel("timeframe")}
+          aria-expanded={openPanel === "timeframe"}
+          aria-haspopup="true"
+        >
+          {interval}<span className="chev">▾</span>
+        </button>
+        <button
+          className="pill"
+          onClick={() => togglePanel("indicators")}
+          aria-expanded={openPanel === "indicators"}
+          aria-haspopup="true"
+        >
+          Indicators{(showEma || showRsi) && <span className="active-dot" />}
+        </button>
+        <button
+          className="pill"
+          onClick={() => togglePanel("style")}
+          aria-expanded={openPanel === "style"}
+          aria-haspopup="true"
+        >
+          <span className="style-dot" style={{ background: activeStyle.color }} />
+          Style
+        </button>
 
-      <div className="toolbar tools-row" aria-label="Drawing tools">
-        {TOOL_GROUPS.map((g) => (
-          <div className="group tool-group" key={g.label} aria-label={g.label}>
-            <span className="group-label">{g.label}</span>
-            {g.tools.map((t) => (
-              <button key={t.id} className={t.id === tool ? "active" : ""} onClick={() => setTool(t.id)}>
-                {t.label}
-              </button>
-            ))}
+        {openPanel === "timeframe" && (
+          <div className="panel panel-timeframe" role="menu" aria-label="Timeframe">
+            <h3>Timeframe</h3>
+            <div className="panel-grid">
+              {INTERVALS.map((i) => (
+                <button
+                  key={i}
+                  className={i === interval ? "option selected" : "option"}
+                  onClick={() => { setInterval(i); setOpenPanel(null); }}
+                >
+                  {i}
+                </button>
+              ))}
+            </div>
           </div>
-        ))}
-        <div className="group">
-          <button
-            onClick={() => {
-              if (selectedId) updateDrawings(drawings.filter((d) => d.id !== selectedId));
-              setSelectedId(null);
-            }}
-            disabled={!selectedId}
-          >
-            Delete
-          </button>
-          <button onClick={() => { updateDrawings([]); setSelectedId(null); }} disabled={drawings.length === 0}>
-            Clear
-          </button>
-        </div>
-      </div>
+        )}
 
-      <div className="toolbar style-row" aria-label="Drawing style">
-        <span className="group-label">{selected ? "Selected style" : "Style"}</span>
-        <div className="group swatches">
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              className={`swatch${activeStyle.color === c ? " active" : ""}`}
-              style={{ background: c }}
-              aria-label={`Color ${c}`}
-              onClick={() => applyStyle({ color: c })}
-            />
-          ))}
-        </div>
-        <div className="group" aria-label="Line width">
-          {WIDTHS.map((w) => (
-            <button key={w} className={activeStyle.width === w ? "active" : ""} onClick={() => applyStyle({ width: w })}>
-              {w}px
-            </button>
-          ))}
-        </div>
-        <div className="group" aria-label="Line style">
-          {LINE_STYLES.map((ls) => (
-            <button
-              key={ls.id}
-              className={activeStyle.lineStyle === ls.id ? "active" : ""}
-              onClick={() => applyStyle({ lineStyle: ls.id })}
-            >
-              {ls.label}
-            </button>
-          ))}
-        </div>
+        {openPanel === "indicators" && (
+          <div className="panel" role="menu" aria-label="Indicators">
+            <h3>Indicators</h3>
+            <div className="toggle-row">
+              <span>EMA</span>
+              <button
+                className={showEma ? "toggle on" : "toggle"}
+                onClick={() => setShowEma(!showEma)}
+                aria-label="Toggle EMA"
+                aria-pressed={showEma}
+              />
+            </div>
+            <div className="toggle-row">
+              <span>RSI</span>
+              <button
+                className={showRsi ? "toggle on" : "toggle"}
+                onClick={() => setShowRsi(!showRsi)}
+                aria-label="Toggle RSI"
+                aria-pressed={showRsi}
+              />
+            </div>
+          </div>
+        )}
+
+        {openPanel === "style" && (
+          <div className="panel panel-style" role="menu" aria-label="Drawing style">
+            <h3>{selected ? "Selected drawing style" : "Drawing style"}</h3>
+            <div className="swatches">
+              {COLORS.map((c) => (
+                <button
+                  key={c}
+                  className={`swatch${activeStyle.color === c ? " active" : ""}`}
+                  style={{ background: c }}
+                  aria-label={`Color ${c}`}
+                  onClick={() => applyStyle({ color: c })}
+                />
+              ))}
+            </div>
+            <div className="panel-group-label">Width</div>
+            <div className="panel-grid">
+              {WIDTHS.map((w) => (
+                <button
+                  key={w}
+                  className={activeStyle.width === w ? "option selected" : "option"}
+                  onClick={() => applyStyle({ width: w })}
+                >
+                  {w}px
+                </button>
+              ))}
+            </div>
+            <div className="panel-group-label">Line</div>
+            <div className="panel-grid">
+              {LINE_STYLES.map((ls) => (
+                <button
+                  key={ls.id}
+                  className={activeStyle.lineStyle === ls.id ? "option selected" : "option"}
+                  onClick={() => applyStyle({ lineStyle: ls.id })}
+                >
+                  {ls.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="symbol-line">
@@ -428,6 +487,67 @@ export function App() {
               </p>
             </div>
           )}
+          <div className="tool-fabs" data-panel-root>
+            <button
+              className={tool !== "cursor" ? "fab on" : "fab"}
+              onClick={() => togglePanel("tools")}
+              aria-expanded={openPanel === "tools"}
+              aria-haspopup="true"
+              aria-label={`Drawing tools, current: ${currentToolLabel}`}
+              title={currentToolLabel}
+            >
+              ╱
+            </button>
+            <button
+              className={tool === "cursor" ? "fab on" : "fab"}
+              onClick={() => { setTool("cursor"); setOpenPanel(null); }}
+              aria-label="Cursor"
+              title="Cursor"
+            >
+              ⌖
+            </button>
+            {openPanel === "tools" && (
+              <div className="panel tools-sheet" role="menu" aria-label="Drawing tools">
+                <h3>Drawing tools</h3>
+                {TOOL_GROUPS.map((g) => (
+                  <div key={g.label}>
+                    <div className="panel-group-label">{g.label}</div>
+                    <div className="panel-grid">
+                      {g.tools.map((t) => (
+                        <button
+                          key={t.id}
+                          className={t.id === tool ? "option selected" : "option"}
+                          onClick={() => { setTool(t.id); setOpenPanel(null); }}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <div className="sheet-actions">
+                  <button
+                    className="option"
+                    onClick={() => {
+                      if (selectedId) updateDrawings(drawings.filter((d) => d.id !== selectedId));
+                      setSelectedId(null);
+                      setOpenPanel(null);
+                    }}
+                    disabled={!selectedId}
+                  >
+                    Delete selected
+                  </button>
+                  <button
+                    className="option"
+                    onClick={() => { updateDrawings([]); setSelectedId(null); setOpenPanel(null); }}
+                    disabled={drawings.length === 0}
+                  >
+                    Clear all
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
           {error && (
             <div className="overlay" role="alert">
               <h2>Market data unavailable</h2>
