@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.4 — expanding search, overlap fix (2026-12-13)
+
+Owner feedback from live laptop photos plus animated search-bar
+reference. No feed, drawing, or data behaviour changes.
+
+- Symbol search collapses to a circular search icon and expands with
+  a smooth animation on tap; Escape or selection collapses it again.
+  Header stays clean: symbol, search icon, watchlist, Plan.
+- Timeframe/indicators/style panels render above the drawing rail
+  with correct stacking and offset, fixing the overlap seen live.
+- Duplicate symbol line removed; chart gains the space.
+
 ## v0.3.3 — premium shell (2026-12-13)
 
 TradingView-inspired, ChartedLife-modified. Owner-approved from an

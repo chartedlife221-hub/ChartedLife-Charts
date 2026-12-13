@@ -93,6 +93,7 @@ export function App() {
     validateDrawingStyle(loadStored("chartedlife.drawingStyle"), DEFAULT_DRAWING_STYLE));
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [searchExpanded, setSearchExpanded] = useState(false);
   const [searchResults, setSearchResults] = useState<SymbolInfo[]>(SYMBOLS);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
@@ -214,6 +215,7 @@ export function App() {
     }
     setSymbol(target.symbol);
     setSearchOpen(false);
+    setSearchExpanded(false);
     setQuery("");
     setWatchlistOpen(false);
   }, []);
@@ -279,22 +281,32 @@ export function App() {
       <header>
         <button
           className="symbol-btn"
-          onClick={() => { setSearchOpen(true); searchRef.current?.focus(); }}
+          onClick={() => { setSearchExpanded(true); setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 60); }}
           title="Search symbol"
         >
           <strong>{info.label}</strong>
           <span>{interval}{last ? ` · ${last.close.toLocaleString()}` : ""}</span>
         </button>
-        <div className="search-box">
+        <div className={searchExpanded ? "search-box expanded" : "search-box collapsed"}>
+          {!searchExpanded && (
+            <button
+              className="search-icon-btn"
+              aria-label="Search symbol"
+              title="Search symbol"
+              onClick={() => { setSearchExpanded(true); setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 60); }}
+            >
+              ⌕
+            </button>
+          )}
           <input
             ref={searchRef}
             value={query}
-            placeholder="Search symbol — BTC, SOL, XRPUSDT…"
+            placeholder="Search symbol…"
             aria-label="Symbol search"
-            onFocus={() => setSearchOpen(true)}
+            onFocus={() => { setSearchExpanded(true); setSearchOpen(true); }}
             onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); setSearchError(null); }}
             onKeyDown={(e) => {
-              if (e.key === "Escape") { setSearchOpen(false); setQuery(""); }
+              if (e.key === "Escape") { setSearchOpen(false); setSearchExpanded(false); setQuery(""); }
               if (e.key === "Enter" && searchResults[0]) void switchSymbol(searchResults[0]);
             }}
           />
