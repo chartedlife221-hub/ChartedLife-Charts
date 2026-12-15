@@ -100,11 +100,34 @@ export function App() {
     const { data } = supabase.auth.onAuthStateChange((_e, session) => setCloudUser(session?.user ?? null));
     return () => data.subscription.unsubscribe();
   }, []);
-  const watchlistKey = profile
-    ? `chartedlife.watchlist.${profile.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
-    : "chartedlife.watchlist";
-  const [watchlist, setWatchlist] = useState<string[]>(() =>
-    validateWatchlist(loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST));
+  const watchlistKey = cloudUser
+    ? `chartedlife.watchlist.cloud.${cloudUser.id}`
+    : profile
+      ? `chartedlife.watchlist.${profile.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
+      : "chartedlife.watchlist";
+  const [watchlist, setWatchlist] = useState<string[]>(() => {
+    const v = loadStored("chartedlife.profile");
+    const name = typeof v === "string" ? v.slice(0, 40) : "";
+    const key = name
+      ? `chartedlife.watchlist.${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
+      : "chartedlife.watchlist";
+    return validateWatchlist(loadStored(key) ?? loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST);
+  });
+  const watchlistKeyRef = useRef(watchlistKey);
+  // On identity change (Google sign-in/out, local profile), load that
+  // identity's saved watchlist; first time, carry current list over.
+  useEffect(() => {
+    if (watchlistKeyRef.current === watchlistKey) return;
+    watchlistKeyRef.current = watchlistKey;
+    const saved = loadStored(watchlistKey);
+    if (saved !== undefined) {
+      setWatchlist(validateWatchlist(saved, DEFAULT_WATCHLIST));
+    } else {
+      setWatchlist((cur) => { saveJson(watchlistKey, cur); return cur; });
+    }
+  }, [watchlistKey]);
+  // Persist every change under current identity key.
+  useEffect(() => { saveJson(watchlistKey, watchlist); }, [watchlist, watchlistKey]);
   const [watchlistOpen, setWatchlistOpen] = useState(false);
   const [style, setStyle] = useState<DrawingStyle>(() =>
     validateDrawingStyle(loadStored("chartedlife.drawingStyle"), DEFAULT_DRAWING_STYLE));
@@ -793,7 +816,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.5.1
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.5.2
       </footer>
     </div>
   );

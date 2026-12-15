@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.2 — Watchlist persistence fix (2026-12-16)
+
+- Reload now loads the saved watchlist for the active identity
+  (guest, local profile, or Google user) instead of always guest.
+- Identity change carries current list over first time, then
+  each identity keeps its own saved list on this device.
+- Cloud sync across devices remains L2.
+
 ## v0.5.1 — L1 cloud auth UI (2026-12-16)
 
 - Continue with Google + email magic link via Supabase Auth,
