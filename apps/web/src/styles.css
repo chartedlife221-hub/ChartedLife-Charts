@@ -515,3 +515,57 @@ header > button { position: relative; z-index: 5; pointer-events: auto; }
   header { padding-right: 8px; }
   .realtime-btn { bottom: 178px; }
 }
+
+/* v0.4.0: lively premium background + local profile sign-in */
+body {
+  background:
+    radial-gradient(820px 480px at 6% -14%, rgba(232,200,119,.22), transparent 62%),
+    radial-gradient(760px 520px at 102% -8%, rgba(38,190,170,.20), transparent 60%),
+    radial-gradient(680px 560px at 88% 112%, rgba(90,140,235,.16), transparent 62%),
+    radial-gradient(560px 420px at 12% 108%, rgba(201,162,75,.12), transparent 60%),
+    linear-gradient(168deg, #111a26 0%, #080c12 50%, #0a121c 100%);
+  background-attachment: fixed;
+}
+main {
+  background: linear-gradient(180deg, rgba(16,24,36,.92), rgba(8,12,18,.96));
+  border-color: rgba(255,255,255,.13);
+  box-shadow: 0 30px 80px rgba(0,0,0,.58), inset 0 1px 0 rgba(255,255,255,.07), 0 0 0 1px rgba(201,162,75,.05);
+}
+header {
+  grid-template-columns: minmax(116px,1fr) auto auto auto auto;
+  background: linear-gradient(180deg, rgba(20,29,42,.92), rgba(12,17,24,.90));
+}
+.profile-btn {
+  min-width: 42px; height: 42px; min-height: 42px; padding: 0 12px;
+  border-radius: 999px; color: #e8c877; border-color: rgba(201,162,75,.55);
+  font-weight: 700; white-space: nowrap;
+}
+.profile-panel {
+  position: fixed; top: 64px; right: 10px; z-index: 150;
+  width: min(340px, calc(100vw - 20px)); padding: 18px;
+  background: #10151d; border: 1px solid rgba(255,255,255,.14);
+  border-radius: 20px; box-shadow: 0 28px 70px rgba(0,0,0,.65);
+}
+.profile-panel h3 { margin: 0 40px 8px 0; color: #fff; }
+.profile-panel p { color: #a7b4c4; font-size: 13px; line-height: 1.55; }
+.profile-panel input {
+  width: 100%; min-height: 46px; padding: 10px 14px; margin: 6px 0 10px;
+  border-radius: 12px; border: 1px solid rgba(255,255,255,.16);
+  background: #0a0f16; color: #fff; font: inherit;
+}
+.profile-panel .option { width: 100%; }
+.profile-panel .drawer-close { position: absolute; top: 10px; right: 10px; }
+@media (max-width: 640px) {
+  header { grid-template-columns: minmax(104px,1fr) 40px auto auto auto; gap: 5px; }
+  header > button { padding: 7px 8px; font-size: 12px; }
+  .profile-btn { min-width: 40px; padding: 0 9px; }
+  .symbol-btn { min-width: 104px; }
+}
+.search-box.expanded { display: flex; align-items: center; gap: 6px; }
+.search-box.expanded input { flex: 1; min-width: 0; }
+.search-cancel {
+  width: 42px; height: 42px; min-height: 42px; padding: 0; border-radius: 50%;
+  flex-shrink: 0; color: #c9d6e4;
+}
+.chg-up { color: #2ebd9f !important; }
+.chg-down { color: #f06a68 !important; }

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.0 — lively premium background, local profile (2026-12-15)
+
+Owner direction. No feed/drawing/data behaviour changes.
+
+- Background: richer layered gold/teal/blue ambient grading over
+  deep charcoal-navy; chart frame with soft depth and gold hairline.
+  Catchy, premium, natural, lively — panels stay solid for contrast.
+- Sign-in option: local profile by name on this device; watchlist
+  saved per profile and restored on sign-in; sign-out returns to
+  the guest watchlist. Clearly labelled local-only: no password
+  stored, cloud sign-in/sync needs a later backend decision.
+
 ## v0.3.10 — header tap-open fix (2026-12-15)
 
 Live phone audit of v0.3.9. No feed/drawing/data changes.

@@ -85,6 +85,15 @@ export function App() {
   const [showRsi, setShowRsi] = useState(false);
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [profile, setProfile] = useState<string>(() => {
+    const v = loadStored("chartedlife.profile");
+    return typeof v === "string" ? v.slice(0, 40) : "";
+  });
+  const [profileDraft, setProfileDraft] = useState("");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const watchlistKey = profile
+    ? `chartedlife.watchlist.${profile.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
+    : "chartedlife.watchlist";
   const [watchlist, setWatchlist] = useState<string[]>(() =>
     validateWatchlist(loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST));
   const [watchlistOpen, setWatchlistOpen] = useState(false);
@@ -222,10 +231,28 @@ export function App() {
   const toggleWatchlist = useCallback((sym: string) => {
     setWatchlist((prev) => {
       const next = prev.includes(sym) ? prev.filter((s) => s !== sym) : [...prev, sym];
-      saveJson("chartedlife.watchlist", next);
+      saveJson(watchlistKey, next);
       return next;
     });
-  }, []);
+  }, [watchlistKey]);
+
+  const signInLocal = useCallback(() => {
+    const name = profileDraft.trim().slice(0, 40);
+    if (!name) return;
+    const key = `chartedlife.watchlist.${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+    setProfile(name);
+    saveJson("chartedlife.profile", name);
+    setWatchlist(validateWatchlist(loadStored(key) ?? loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST));
+    setProfileOpen(false);
+    setProfileDraft("");
+  }, [profileDraft]);
+  const signOutLocal = useCallback(() => {
+    saveJson(watchlistKey, watchlist);
+    setProfile("");
+    saveJson("chartedlife.profile", "");
+    setWatchlist(validateWatchlist(loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST));
+    setProfileOpen(false);
+  }, [watchlist, watchlistKey]);
 
   const selected = drawings.find((d) => d.id === selectedId);
   const activeStyle = selected ? drawingStyle(selected) : style;
@@ -327,6 +354,9 @@ export function App() {
               if (e.key === "Enter" && searchResults[0]) void switchSymbol(searchResults[0]);
             }}
           />
+          {searchExpanded && (
+            <button className="search-cancel" aria-label="Close search" onClick={closeSearch}>✕</button>
+          )}
           {searchOpen && (
             <div className="search-results" role="listbox">
               {searchBusy && <div className="search-note">Checking symbol on Binance…</div>}
@@ -337,7 +367,7 @@ export function App() {
                   <div key={s.symbol} className="search-row">
                     <button className="search-main" onClick={() => void switchSymbol(s)}>
                       <span>{s.label}</span>
-                      <small>{t ? `${t.price.toLocaleString()} (${t.changePct >= 0 ? "+" : ""}${t.changePct.toFixed(2)}%)` : s.note}</small>
+                      <small className={t ? (t.changePct >= 0 ? "chg-up" : "chg-down") : ""}>{t ? `${t.price.toLocaleString()} (${t.changePct >= 0 ? "+" : ""}${t.changePct.toFixed(2)}%)` : s.note}</small>
                     </button>
                     <button
                       className="icon-btn"
@@ -365,10 +395,44 @@ export function App() {
         <button className="plan-btn" data-panel-root onClick={() => togglePanel("plan")} aria-expanded={openPanel === "plan"}>
           Plan
         </button>
+        <button
+          className="profile-btn"
+          aria-label={profile ? `Profile ${profile}` : "Sign in"}
+          aria-expanded={profileOpen}
+          onClick={() => setProfileOpen(!profileOpen)}
+        >
+          {profile ? profile.slice(0, 1).toUpperCase() : "Sign in"}
+        </button>
         <div className={`status status-${status}`}>
           <span className="dot" /> {status}
         </div>
       </header>
+      {profileOpen && (
+        <div className="profile-panel" role="dialog" aria-label="Profile">
+          {profile ? (
+            <>
+              <h3>{profile}</h3>
+              <p>Your watchlist and settings are saved for this profile on this device. Cloud sign-in and sync come later.</p>
+              <button className="option" onClick={signOutLocal}>Sign out</button>
+            </>
+          ) : (
+            <>
+              <h3>Sign in</h3>
+              <p>Save your watchlist and settings under your name on this device. Cloud sign-in and sync come later — no password is stored.</p>
+              <input
+                value={profileDraft}
+                placeholder="Your name"
+                aria-label="Your name"
+                maxLength={40}
+                onChange={(e) => setProfileDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") signInLocal(); }}
+              />
+              <button className="option selected" onClick={signInLocal}>Save profile</button>
+            </>
+          )}
+          <button className="icon-btn drawer-close" aria-label="Close profile" onClick={() => setProfileOpen(false)}>✕</button>
+        </div>
+      )}
 
       <div className="control-bar" data-panel-root>
         <button
@@ -668,7 +732,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.3.10
+        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.4.0
       </footer>
     </div>
   );
