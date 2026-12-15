@@ -706,7 +706,7 @@ export function App() {
                 <div key={sym} className={`watch-row${sym === symbol ? " active" : ""}`}>
                   <button className="search-main" onClick={() => void switchSymbol(s)}>
                     <span>{s.label}</span>
-                    <small>
+                    <small className={t ? (t.changePct >= 0 ? "chg-up" : "chg-down") : ""}>
                       {t
                         ? `${t.price.toLocaleString()} (${t.changePct >= 0 ? "+" : ""}${t.changePct.toFixed(2)}%)`
                         : s.note}
@@ -732,7 +732,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.4.0
+        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.4.1
       </footer>
     </div>
   );

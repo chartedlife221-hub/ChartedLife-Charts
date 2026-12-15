@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.4.1 — best-site inspired polish (2026-12-15)
+
+Inspiration: TradingView fixed chart centre/permanent tool edges,
+Binance color discipline (red/green only for direction, one gold
+accent, near-monochrome dark, tabular numbers, 150ms motion).
+Adapted, not copied. No feed/drawing/data changes.
+
+- Motion: panels rise/fade, drawer slides, backdrop fades,
+  buttons press-scale, live dot pulses; reduced-motion respected.
+- Icons: rail icons brighter with clear gold active state.
+- Color: single muted-gold accent system, direction colors reserved.
+
 ## v0.4.0 — lively premium background, local profile (2026-12-15)
 
 Owner direction. No feed/drawing/data behaviour changes.
