@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.8 — search tap fix and background contrast (2026-12-15)
+
+Owner feedback after v0.3.7 deploy. No feed/drawing/data changes.
+
+- Fixed search result tap not loading the chart: empty-search
+  auto-close no longer fires on input blur before the tap lands;
+  outside-tap/Escape auto-close remains.
+- Expanded search owns its header row on phone; Watchlist/Plan
+  step aside instead of crowding the right side or overlapping.
+- Search results panel wider, more opaque, higher contrast.
+- Background design: deeper charcoal-navy with stronger warm
+  gold/teal ambient light; brighter text, borders, and glass
+  surfaces for best contrast and readability.
+
 ## v0.3.7 — search and watchlist overlap fixes (2026-12-15)
 
 Owner phone feedback after v0.3.6 went live. No feed, drawing, or

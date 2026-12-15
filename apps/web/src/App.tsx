@@ -321,7 +321,6 @@ export function App() {
             placeholder="Search symbol…"
             aria-label="Symbol search"
             onFocus={() => { setSearchExpanded(true); setSearchOpen(true); }}
-            onBlur={() => { if (!query.trim()) closeSearch(); }}
             onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); setSearchError(null); }}
             onKeyDown={(e) => {
               if (e.key === "Escape") closeSearch();
