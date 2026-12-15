@@ -622,7 +622,7 @@ export function App() {
               aria-label="Fibonacci"
               title="Fibonacci"
             >
-              ≡
+              Fib
             </button>
             <button
               className={tool === "hline" ? "rail-btn on" : "rail-btn"}
@@ -688,7 +688,7 @@ export function App() {
               <p>{error}</p>
             </div>
           )}
-          {status === "loading" && info.pair && <div className="overlay"><p>Loading candles…</p></div>}
+          {status === "loading" && info.pair && candles.length === 0 && <div className="overlay"><p>Loading candles…</p></div>}
         </main>
 
         {watchlistOpen && (
@@ -732,7 +732,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.4.1
+        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.4.2
       </footer>
     </div>
   );

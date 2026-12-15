@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.2 — lively chart area (2026-12-15)
+
+- Chart frame: gold/teal/blue ambient gradient inside chart area,
+  premium-calm to lively; candles/axes unchanged.
+- Panels offset clear of drawing rail.
+- Fibonacci rail button labelled Fib instead of ambiguous glyph.
+- Loading text only before first candles paint.
+
 ## v0.4.1 — best-site inspired polish (2026-12-15)
 
 Inspiration: TradingView fixed chart centre/permanent tool edges,
