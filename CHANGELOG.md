@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.6 — overlap fixes from live visitor check (2026-12-15)
+
+Live browser check at phone size found clipping/overlap. No feed,
+drawing, or data behaviour changes.
+
+- Chart info line (price, countdown, ATR) moved clear of the drawing
+  rail into a glass pill with ellipsis instead of being clipped.
+- Time-axis labels spaced by available width, never under the rail
+  or clipped at the price axis.
+- Zoom/reset controls smaller and glassy, covering less chart.
+- Header tightened on phone: no wrap, no large empty area, symbol
+  text ellipsizes instead of pushing controls off.
+- Chart frame more translucent so the glass background reads through.
+
 ## v0.3.5 — glassmorphism premium background (2026-12-13)
 
 Owner feedback from live phone photo. No feed, drawing, or data

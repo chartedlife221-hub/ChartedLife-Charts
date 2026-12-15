@@ -368,8 +368,11 @@ export function ChartCanvas(p: Props) {
         ctx.fillText(String(level), g.plotW + 6, top + g.rsiH - (level / 100) * g.rsiH + 4);
       }
     }
-    // Time axis labels
-    const labelEvery = Math.max(1, Math.floor(view.visible / 6));
+    // Time axis labels: spaced by available width, never under the
+    // drawing rail (left) or clipped at the price axis (right).
+    const maxLabels = Math.max(3, Math.floor(g.plotW / 92));
+    const labelEvery = Math.max(1, Math.ceil(view.visible / maxLabels));
+    let lastLabelX = -Infinity;
     for (let i = g.start; i < g.end; i += labelEvery) {
       const c = p.candles[i];
       if (!c) continue;
@@ -377,8 +380,11 @@ export function ChartCanvas(p: Props) {
       const label = p.interval === "1d"
         ? d.toLocaleDateString([], { month: "short", day: "numeric" })
         : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const x = Math.max(54, Math.min(g.xForIndex(i) - 16, g.plotW - 42));
+      if (x - lastLabelX < 76) continue;
+      lastLabelX = x;
       ctx.fillStyle = TEXT;
-      ctx.fillText(label, Math.min(g.xForIndex(i) - 16, g.plotW - 34), size.h - 6);
+      ctx.fillText(label, x, size.h - 6);
     }
 
     // Last-price label + countdown chip on the axis (flash on tick)
