@@ -320,6 +320,16 @@ export function App() {
     };
   }, [openPanel]);
 
+  const pulseRows = watchlist
+    .map((sym) => ({ sym, info: symbolInfo(sym), ticker: symbolInfo(sym).pair ? tickers[symbolInfo(sym).pair!] : undefined }))
+    .filter((r) => r.ticker);
+  const pulseAvg = pulseRows.length
+    ? pulseRows.reduce((a, r) => a + r.ticker!.changePct, 0) / pulseRows.length
+    : null;
+  const pulseBest = pulseRows.length ? [...pulseRows].sort((a, b) => b.ticker!.changePct - a.ticker!.changePct)[0] : null;
+  const pulseWorst = pulseRows.length ? [...pulseRows].sort((a, b) => a.ticker!.changePct - b.ticker!.changePct)[0] : null;
+  const pulseMood = pulseAvg === null ? "Waiting for live data" : pulseAvg > 0.5 ? "Risk-on" : pulseAvg < -0.5 ? "Risk-off" : "Balanced";
+
   return (
     <div className="app">
       <header>
@@ -407,6 +417,29 @@ export function App() {
           <span className="dot" /> {status}
         </div>
       </header>
+      <section className="pulse-strip" aria-label="Charted Pulse">
+        <div className="pulse-hero">
+          <small>Charted Pulse</small>
+          <strong>{last ? last.close.toLocaleString() : "—"}</strong>
+          <span className={pulseAvg !== null && pulseAvg >= 0 ? "chg-up" : "chg-down"}>
+            {pulseAvg === null ? pulseMood : `${pulseMood} · watchlist ${pulseAvg >= 0 ? "+" : ""}${pulseAvg.toFixed(2)}%`}
+          </span>
+        </div>
+        {pulseBest && (
+          <button className="pulse-chip" onClick={() => void switchSymbol(pulseBest.info)}>
+            <small>Strongest</small>
+            <b>{pulseBest.info.label}</b>
+            <span className="chg-up">{pulseBest.ticker!.changePct >= 0 ? "+" : ""}{pulseBest.ticker!.changePct.toFixed(2)}%</span>
+          </button>
+        )}
+        {pulseWorst && pulseWorst.sym !== pulseBest?.sym && (
+          <button className="pulse-chip" onClick={() => void switchSymbol(pulseWorst.info)}>
+            <small>Weakest</small>
+            <b>{pulseWorst.info.label}</b>
+            <span className="chg-down">{pulseWorst.ticker!.changePct >= 0 ? "+" : ""}{pulseWorst.ticker!.changePct.toFixed(2)}%</span>
+          </button>
+        )}
+      </section>
       {profileOpen && (
         <div className="profile-panel" role="dialog" aria-label="Profile">
           {profile ? (
@@ -732,7 +765,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.4.3
+        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.4.4
       </footer>
     </div>
   );

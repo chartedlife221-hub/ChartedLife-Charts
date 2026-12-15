@@ -625,3 +625,20 @@ footer { font-size: 11px; opacity: .85; }
 .panel-plan { left: auto; right: 14px; }
 .rail-btn { font-size: 15px; font-weight: 700; letter-spacing: .01em; }
 .chart-controls { right: 76px; }
+
+/* v0.4.4 Charted Pulse — signature one-glance strip */
+.pulse-strip {
+  display: flex; gap: 8px; align-items: stretch; margin: 8px 10px 0;
+}
+.pulse-hero, .pulse-chip {
+  border: 1px solid rgba(201,162,75,.35); border-radius: 16px;
+  background: linear-gradient(135deg, rgba(201,162,75,.16), rgba(38,190,170,.10) 55%, rgba(16,21,29,.92));
+  padding: 8px 12px; text-align: left;
+}
+.pulse-hero { flex: 1.4; display: flex; flex-direction: column; gap: 1px; }
+.pulse-hero small, .pulse-chip small { color: var(--gold-soft); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; font-weight: 800; }
+.pulse-hero strong { font-size: 22px; line-height: 1.1; color: #fff; font-variant-numeric: tabular-nums; }
+.pulse-hero span { font-size: 12px; font-weight: 700; }
+.pulse-chip { flex: 1; display: flex; flex-direction: column; gap: 1px; color: #fff; }
+.pulse-chip b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pulse-chip span { font-size: 12px; font-weight: 800; }

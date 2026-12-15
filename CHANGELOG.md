@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.4 — Charted Pulse (2026-12-15)
+
+TradingView-inspired (adapted, not copied): chart as hero, quiet
+chrome, semantic color, live numbers. Our signature: Charted Pulse
+one-glance strip — hero price, watchlist mood (Risk-on/Balanced/
+Risk-off from live 24h changes), strongest/weakest watchlist chips
+tap-to-switch. Honest live data only; no prediction claim.
+
 ## v0.4.3 — lively canvas background (2026-12-15)
 
 - Chart canvas itself paints deep-navy gradient with gold/teal/blue
