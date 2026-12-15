@@ -697,7 +697,7 @@ export function ChartCanvas(p: Props) {
       </div>
       {awayFromRealtime && (
         <button className="realtime-btn" onClick={() => setView((v) => ({ ...v, endOffset: 0 }))}>
-          Go to realtime ⏩
+          Go to realtime ››
         </button>
       )}
     </div>

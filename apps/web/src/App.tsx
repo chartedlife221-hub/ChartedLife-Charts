@@ -40,7 +40,7 @@ const TOOL_GROUPS: { label: string; tools: { id: Tool; label: string }[] }[] = [
 ];
 
 const COLORS = [
-  "#f0b90b", "#ffffff", "#ffeb3b", "#00e5ff", "#ff40ff",
+  "#c9a24b", "#ffffff", "#e8c877", "#5aa7e8", "#b388d9",
   "#26a69a", "#ef5350", "#ff9800", "#42a5f5", "#ab47bc",
 ];
 const WIDTHS: DrawingStyle["width"][] = [1, 2, 3];
@@ -668,7 +668,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted.
+        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.3.10
       </footer>
     </div>
   );

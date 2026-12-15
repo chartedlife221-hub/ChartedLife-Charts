@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.3.10 — header tap-open fix (2026-12-15)
+
+Live phone audit of v0.3.9. No feed/drawing/data changes.
+
+- Watchlist/Plan tap-open unblocked: header controls sit above
+  neighbouring layers with explicit pointer events; collapsed
+  search container no longer intercepts taps.
+- Bright-yellow leftovers removed: premium muted-gold swatch
+  palette, toggle knob, and realtime label.
+- Go-to-realtime pill moved clear of the zoom stack.
+- Version shown in footer for live verification.
+
 ## v0.3.9 — solid premium dark redesign (2026-12-15)
 
 Full phone-size UI/UX audit. Glassmorphism verdict: translucency
