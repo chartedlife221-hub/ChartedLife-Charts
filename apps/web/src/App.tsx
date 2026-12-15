@@ -9,6 +9,7 @@ import {
   INTERVALS, SYMBOLS, connectKlines, connectWatchlist, fetchKlines, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
+import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
 
 const TOOL_GROUPS: { label: string; tools: { id: Tool; label: string }[] }[] = [
   {
@@ -91,6 +92,14 @@ export function App() {
   });
   const [profileDraft, setProfileDraft] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [authEmail, setAuthEmail] = useState("");
+  const [authMsg, setAuthMsg] = useState<string | null>(null);
+  useEffect(() => {
+    void supabase.auth.getSession().then(({ data }) => setCloudUser(data.session?.user ?? null));
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => setCloudUser(session?.user ?? null));
+    return () => data.subscription.unsubscribe();
+  }, []);
   const watchlistKey = profile
     ? `chartedlife.watchlist.${profile.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
     : "chartedlife.watchlist";
@@ -407,11 +416,11 @@ export function App() {
         </button>
         <button
           className="profile-btn"
-          aria-label={profile ? `Profile ${profile}` : "Sign in"}
+          aria-label={cloudUser ? `Profile ${cloudUser.email ?? "signed in"}` : profile ? `Profile ${profile}` : "Sign in"}
           aria-expanded={profileOpen}
           onClick={() => setProfileOpen(!profileOpen)}
         >
-          {profile ? profile.slice(0, 1).toUpperCase() : "Sign in"}
+          {cloudUser ? (cloudUser.email ?? "C").slice(0, 1).toUpperCase() : profile ? profile.slice(0, 1).toUpperCase() : "Sign in"}
         </button>
         <div className={`status status-${status}`}>
           <span className="dot" /> {status}
@@ -442,16 +451,34 @@ export function App() {
       </section>
       {profileOpen && (
         <div className="profile-panel" role="dialog" aria-label="Profile">
-          {profile ? (
+          {cloudUser ? (
             <>
-              <h3>{profile}</h3>
-              <p>Your watchlist and settings are saved for this profile on this device. Cloud sign-in and sync come later.</p>
-              <button className="option" onClick={signOutLocal}>Sign out</button>
+              <h3>{cloudUser.email ?? "Signed in"}</h3>
+              <p>Signed in with Google/email. Cloud sync of watchlist, drawings and layouts comes in the next phase — this device copy stays safe.</p>
+              <button className="option" onClick={() => { void signOutCloud(); setProfileOpen(false); }}>Sign out</button>
             </>
           ) : (
             <>
               <h3>Sign in</h3>
-              <p>Save your watchlist and settings under your name on this device. Cloud sign-in and sync come later — no password is stored.</p>
+              <p>Keep your watchlist, drawings and layouts when you change device. Guest use stays free, no account wall.</p>
+              <button className="option selected" onClick={() => { void signInWithGoogle().then((e) => setAuthMsg(e)); }}>
+                Continue with Google
+              </button>
+              <input
+                value={authEmail}
+                placeholder="Email for magic link"
+                aria-label="Email for magic link"
+                type="email"
+                onChange={(e) => setAuthEmail(e.target.value)}
+              />
+              <button className="option" onClick={() => {
+                if (!authEmail.trim()) { setAuthMsg("Enter your email first."); return; }
+                void signInWithEmail(authEmail.trim()).then((e) => setAuthMsg(e ?? "Magic link sent — check your email."));
+              }}>
+                Email me a magic link
+              </button>
+              {authMsg && <p role="status">{authMsg}</p>}
+              <p>Or save a local profile on this device only:</p>
               <input
                 value={profileDraft}
                 placeholder="Your name"
@@ -460,7 +487,8 @@ export function App() {
                 onChange={(e) => setProfileDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") signInLocal(); }}
               />
-              <button className="option selected" onClick={signInLocal}>Save profile</button>
+              <button className="option" onClick={signInLocal}>Save local profile</button>
+              {profile && <button className="option" onClick={signOutLocal}>Sign out local profile ({profile})</button>}
             </>
           )}
           <button className="icon-btn drawer-close" aria-label="Close profile" onClick={() => setProfileOpen(false)}>✕</button>
@@ -765,7 +793,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.5.0
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.5.1
       </footer>
     </div>
   );

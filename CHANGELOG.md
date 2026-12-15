@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.1 — L1 cloud auth UI (2026-12-16)
+
+- Continue with Google + email magic link via Supabase Auth,
+  session restore, sign out. Guest/local profile unchanged.
+- Publishable key only; RLS protects data in L2 sync phase.
+- CSP allows exact Supabase origin + Google accounts form action.
+- Sync of watchlist/drawings/layouts is L2, not claimed yet.
+
 ## v0.5.0 — real gold market feed (2026-12-16)
 
 - GOLD now uses Binance's XAUUSDT perpetual (USD-M futures, launched
