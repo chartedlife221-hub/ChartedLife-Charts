@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.5.0 — real gold market feed (2026-12-16)
+
+- GOLD now uses Binance's XAUUSDT perpetual (USD-M futures, launched
+  Jan 2026) instead of the PAXG token. It tracks gold closely but is a
+  perpetual contract, not spot XAUUSD, and trades 24/7 incl. weekends;
+  labelled as such everywhere.
+- Futures REST (fapi) and /market routed streams (fstream) for klines
+  and watchlist tickers; spot pairs unchanged. CSP connect-src updated.
+- Default watchlist: XAUUSDT replaces PAXGUSDT. PAXG stays available.
+  Search "gold", "xau" or "xauusd" finds both.
+- Drawings are stored per symbol, so PAXG drawings stay on PAXG.
+- DXY still not connected: no free feed licensed for public display.
+
 ## v0.4.5 — Pulse strip fits portrait (2026-12-15)
 
 - Pulse cards shrink (min-width:0, flex-basis:0), hero price scales

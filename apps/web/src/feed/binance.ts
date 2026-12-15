@@ -6,16 +6,27 @@ export interface SymbolInfo {
   /** Binance pair, or null when no feed is connected (DXY). */
   pair: string | null;
   note: string;
+  /** Which Binance market the pair lives on. Absent means spot. */
+  market?: Market;
 }
+
+export type Market = "spot" | "futures";
 
 export const SYMBOLS: SymbolInfo[] = [
   { symbol: "BTCUSDT", label: "BTC / USDT", pair: "BTCUSDT", note: "Binance live" },
   { symbol: "ETHUSDT", label: "ETH / USDT", pair: "ETHUSDT", note: "Binance live" },
   {
+    symbol: "XAUUSDT",
+    label: "GOLD (XAUUSDT perp)",
+    pair: "XAUUSDT",
+    market: "futures",
+    note: "Binance gold perpetual — tracks gold closely, not spot XAUUSD; trades 24/7",
+  },
+  {
     symbol: "PAXGUSDT",
-    label: "GOLD (PAXG proxy)",
+    label: "PAXG (gold token)",
     pair: "PAXGUSDT",
-    note: "PAXG token proxy — not spot XAUUSD",
+    note: "PAXG token — tracks gold, not spot XAUUSD",
   },
   { symbol: "DXY", label: "US Dollar Index", pair: null, note: "Feed not connected yet" },
 ];
@@ -32,6 +43,16 @@ export const INTERVALS: Interval[] = ["1m", "5m", "15m", "1h", "4h", "1d"];
 
 const REST = "https://data-api.binance.vision/api/v3/klines";
 const WS = "wss://data-stream.binance.vision/ws";
+// USD-M futures (gold perpetual). Klines and mini-tickers are "market"
+// streams, which must use the /market routed path (Binance 2026 split).
+const FUTURES_REST = "https://fapi.binance.com/fapi/v1/klines";
+const FUTURES_WS = "wss://fstream.binance.com/market/ws";
+const FUTURES_STREAM = "wss://fstream.binance.com/market/stream";
+
+/** Market for a pair: built-in futures pairs, everything else spot. */
+export function marketOf(pair: string): Market {
+  return SYMBOLS.find((s) => s.pair === pair)?.market ?? "spot";
+}
 
 export async function fetchKlines(
   pair: string,
@@ -39,12 +60,15 @@ export async function fetchKlines(
   startTime?: number,
 ): Promise<Candle[]> {
   const start = startTime !== undefined ? `&startTime=${startTime}` : "";
-  const res = await fetch(`${REST}?symbol=${pair}&interval=${interval}&limit=500${start}`);
+  const base = marketOf(pair) === "futures" ? FUTURES_REST : REST;
+  const res = await fetch(`${base}?symbol=${pair}&interval=${interval}&limit=500${start}`);
   if (!res.ok) {
     throw new Error(
       res.status === 451
         ? "Binance market data is unavailable in this region (HTTP 451)."
-        : res.status === 400
+        : res.status === 400 && marketOf(pair) === "futures"
+          ? `Binance futures returned no data for ${pair}.`
+          : res.status === 400
           ? `Symbol ${pair} was not found on Binance spot. Check the ticker and try again.`
           : `Market data request failed (HTTP ${res.status}).`,
     );
@@ -81,7 +105,8 @@ export function connectKlines(
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const open = () => {
-    ws = new WebSocket(`${WS}/${pair.toLowerCase()}@kline_${interval}`);
+    const wsBase = marketOf(pair) === "futures" ? FUTURES_WS : WS;
+    ws = new WebSocket(`${wsBase}/${pair.toLowerCase()}@kline_${interval}`);
     ws.onopen = () => {
       retry = 0;
       onStatus("live");
@@ -154,14 +179,35 @@ export function connectWatchlist(
   pairsIn: string[],
   onTick: (pair: string, t: Ticker) => void,
 ): () => void {
-  const pairs = [...new Set(pairsIn)].map((p) => p.toLowerCase());
+  const unique = [...new Set(pairsIn)];
+  const closers = [
+    openTickerStream(
+      unique.filter((p) => marketOf(p) === "spot"),
+      "wss://data-stream.binance.vision/stream",
+      onTick,
+    ),
+    openTickerStream(
+      unique.filter((p) => marketOf(p) === "futures"),
+      FUTURES_STREAM,
+      onTick,
+    ),
+  ];
+  return () => closers.forEach((close) => close());
+}
+
+function openTickerStream(
+  pairsIn: string[],
+  baseUrl: string,
+  onTick: (pair: string, t: Ticker) => void,
+): () => void {
+  const pairs = pairsIn.map((p) => p.toLowerCase());
   if (pairs.length === 0) return () => {};
   const streams = pairs.map((p) => `${p}@miniTicker`).join("/");
   let closed = false;
   let ws: WebSocket | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const open = () => {
-    ws = new WebSocket(`wss://data-stream.binance.vision/stream?streams=${streams}`);
+    ws = new WebSocket(`${baseUrl}?streams=${streams}`);
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(String(ev.data)) as {

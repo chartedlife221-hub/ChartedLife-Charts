@@ -7,7 +7,8 @@ System) can run on charts we own — no TradingView subscription gate.
 ## What works today (v0.3.1)
 
 - Live candlestick charts: **BTC/USDT, ETH/USDT** (Binance public feed),
-  **GOLD via PAXG token proxy** (clearly labeled — *not* spot XAUUSD),
+  **GOLD via Binance XAUUSDT perpetual** (clearly labeled — tracks gold,
+  *not* spot XAUUSD, trades 24/7), PAXG token still available,
   **DXY** in the watchlist with an honest "feed not connected" state.
 - Timeframes 1m / 5m / 15m / 1h / 4h / 1d, 500 candles + live updates,
   reconnect with backoff, connection status, visible error states.
@@ -85,14 +86,17 @@ npm run build
 
 ## Data-source honesty
 
-BTC/ETH are real live Binance prices. Gold is the PAXG token, a proxy that
-tracks gold but is not spot XAUUSD. DXY has no connected feed yet and the
+BTC/ETH are real live Binance prices. Gold is Binance's XAUUSDT perpetual
+contract: it tracks the gold price closely but is not spot XAUUSD, can
+differ by a small basis, and keeps trading on weekends when spot is closed. DXY has no connected feed yet and the
 UI says so instead of faking data. Feeds may be delayed or interrupted
 (e.g. regional HTTP 451); the UI surfaces that.
 
 ## Roadmap
 
-1. Real XAUUSD + DXY feed through the API gateway (provider key server-side).
+1. Spot XAUUSD + DXY through the API gateway (provider key server-side).
+   Free provider tiers do not allow public display; this needs a paid
+   display licence (owner decision).
 2. Multi-chart grid (1/2/4) reusing the chart engine.
 3. Port CLATS engines into `packages/clats-core` in stages, journaling
    Stage 3 hypothetical plans from day one; Shadow validation on 5m/15m
