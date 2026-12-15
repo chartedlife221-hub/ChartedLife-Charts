@@ -49,7 +49,7 @@ const LINE_STYLES: { id: LineStyle; label: string }[] = [
   { id: "dashed", label: "Dashed" },
   { id: "dotted", label: "Dotted" },
 ];
-const DEFAULT_WATCHLIST = ["BTCUSDT", "ETHUSDT", "PAXGUSDT", "DXY"];
+const DEFAULT_WATCHLIST = ["BTCUSDT", "ETHUSDT", "XAUUSDT", "DXY"];
 
 function loadStored(key: string): unknown {
   try {
@@ -196,7 +196,7 @@ export function App() {
       const q = query.trim().toUpperCase();
       const builtins = SYMBOLS.filter(
         (s) => !q || s.symbol.includes(q) || s.label.toUpperCase().includes(q) ||
-          (q === "GOLD" && s.symbol === "PAXGUSDT"),
+          ((q === "GOLD" || q === "XAU" || q === "XAUUSD") && (s.symbol === "XAUUSDT" || s.symbol === "PAXGUSDT")),
       );
       const normalized = normalizeSymbolInput(query);
       const results = [...builtins];
@@ -625,7 +625,7 @@ export function App() {
             <div className="empty">
               <h2>{info.label} feed not connected yet</h2>
               <p>
-                No fake data here. DXY and spot XAUUSD need a provider feed through the
+                No fake data here. DXY needs a licensed provider feed through the
                 API gateway (keys stay server-side). See the README roadmap.
               </p>
             </div>
@@ -765,7 +765,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.4.5
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.5.0
       </footer>
     </div>
   );
