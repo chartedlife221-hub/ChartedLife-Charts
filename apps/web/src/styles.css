@@ -352,3 +352,39 @@ header { flex-wrap: nowrap; }
   .chart-controls { right: 72px; }
   .realtime-btn { right: 72px; }
 }
+
+/* v0.3.7: search/watchlist overlap fixes, owner phone feedback */
+/* Collapsed search is only the icon: hidden input takes no space,
+   so it can never overlap the symbol/price text. */
+.search-box.collapsed { flex: 0 0 46px; width: 46px; }
+.search-box.collapsed input { display: none; }
+.search-box.expanded input { display: block; }
+.search-results { z-index: 130; }
+/* Watchlist drawer above header/control-bar, with backdrop and a
+   large sticky close button that is always tappable. */
+.drawer-backdrop {
+  position: fixed; inset: 0; z-index: 110; border: 0; border-radius: 0;
+  background: rgba(4,7,11,.55); backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px); cursor: pointer;
+}
+.watchlist-drawer { position: relative; z-index: 120; }
+.drawer-head {
+  position: sticky; top: 0; z-index: 2; padding: 10px 4px;
+  background: rgba(22,29,39,.92); backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.drawer-close {
+  width: 46px; height: 46px; min-height: 46px; border-radius: 50%;
+  font-size: 19px; flex-shrink: 0;
+}
+@media (max-width: 640px) {
+  .watchlist-drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 120;
+    width: min(86vw, 330px); padding: 12px;
+    border-radius: 22px 0 0 22px;
+  }
+  .search-box.expanded { flex-basis: 100%; order: 3; }
+}
+/* Zoom/reset smaller still, glassy. */
+.chart-controls button { width: 34px; height: 34px; min-height: 34px; font-size: 15px; }
+.realtime-btn { bottom: 150px; }

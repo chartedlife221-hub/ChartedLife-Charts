@@ -257,6 +257,24 @@ export function App() {
   const togglePanel = (panel: NonNullable<typeof openPanel>) =>
     setOpenPanel((prev) => (prev === panel ? null : panel));
 
+  // Search closes itself when nothing was typed: outside tap, blur,
+  // or Escape collapses it back to the icon and stays on this page.
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setSearchExpanded(false);
+    setQuery("");
+    setSearchError(null);
+    searchRef.current?.blur();
+  }, []);
+  useEffect(() => {
+    if (!searchExpanded) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest("[data-search-root]")) closeSearch();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [searchExpanded, closeSearch]);
+
   // Collapsed controls: panels close on outside tap or Escape, like a
   // native trading app. Selection handlers close their own panel.
   useEffect(() => {
@@ -286,7 +304,7 @@ export function App() {
           <strong>{info.label}</strong>
           <span>{interval}{last ? ` · ${last.close.toLocaleString()}` : ""}</span>
         </button>
-        <div className={searchExpanded ? "search-box expanded" : "search-box collapsed"}>
+        <div data-search-root className={searchExpanded ? "search-box expanded" : "search-box collapsed"}>
           {!searchExpanded && (
             <button
               className="search-icon-btn"
@@ -303,9 +321,10 @@ export function App() {
             placeholder="Search symbol…"
             aria-label="Symbol search"
             onFocus={() => { setSearchExpanded(true); setSearchOpen(true); }}
+            onBlur={() => { if (!query.trim()) closeSearch(); }}
             onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); setSearchError(null); }}
             onKeyDown={(e) => {
-              if (e.key === "Escape") { setSearchOpen(false); setSearchExpanded(false); setQuery(""); }
+              if (e.key === "Escape") closeSearch();
               if (e.key === "Enter" && searchResults[0]) void switchSymbol(searchResults[0]);
             }}
           />
@@ -611,10 +630,12 @@ export function App() {
         </main>
 
         {watchlistOpen && (
+          <>
+          <button className="drawer-backdrop" aria-label="Close watchlist" onClick={() => setWatchlistOpen(false)} />
           <aside className="watchlist-drawer" aria-label="Watchlist">
             <div className="drawer-head">
               <strong>Watchlist</strong>
-              <button className="icon-btn" aria-label="Close watchlist" onClick={() => setWatchlistOpen(false)}>✕</button>
+              <button className="icon-btn drawer-close" aria-label="Close watchlist" onClick={() => setWatchlistOpen(false)}>✕</button>
             </div>
             {watchlist.map((sym) => {
               const s = symbolInfo(sym);
@@ -643,6 +664,7 @@ export function App() {
               <p className="search-note">Watchlist is empty — search a symbol and tap ☆ to add it.</p>
             )}
           </aside>
+          </>
         )}
       </div>
 

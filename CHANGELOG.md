@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.7 — search and watchlist overlap fixes (2026-12-15)
+
+Owner phone feedback after v0.3.6 went live. No feed, drawing, or
+data behaviour changes.
+
+- Collapsed search is only its icon; the hidden input takes no
+  space and no longer overlaps symbol/price text.
+- Search auto-closes when nothing was typed: outside tap, blur, or
+  Escape collapses it back to the icon on the same page.
+- Watchlist drawer renders above header and controls with a
+  backdrop; sticky header with a large always-tappable close ✕;
+  tapping the backdrop also closes it.
+- Zoom/reset controls smaller and glassy.
+
 ## v0.3.6 — overlap fixes from live visitor check (2026-12-15)
 
 Live browser check at phone size found clipping/overlap. No feed,
