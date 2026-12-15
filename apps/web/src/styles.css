@@ -442,3 +442,59 @@ header {
 }
 /* OHLC pill wraps instead of truncating on hover. */
 .ohlc { white-space: normal; line-height: 1.35; }
+
+/* v0.3.9: solid premium dark (glass only on header/drawer scrim) */
+body {
+  background:
+    radial-gradient(900px 520px at 10% -12%, rgba(201,162,75,.10), transparent 60%),
+    radial-gradient(860px 560px at 98% -6%, rgba(38,166,154,.08), transparent 58%),
+    linear-gradient(170deg, #0c1118 0%, #070a0f 52%, #090e14 100%);
+}
+header { background: rgba(12,17,24,.88); }
+main { background: #0a0f16; border-color: rgba(255,255,255,.10); }
+.panel, .search-results, .watchlist-drawer, .tools-sheet {
+  background: #10151d; backdrop-filter: none; -webkit-backdrop-filter: none;
+  border: 1px solid rgba(255,255,255,.12);
+  box-shadow: 0 24px 60px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.05);
+}
+.pill, .symbol-btn, .search-icon-btn, button {
+  background: #141b26; backdrop-filter: none; -webkit-backdrop-filter: none;
+  border-color: rgba(255,255,255,.12); box-shadow: none;
+}
+button.active, .option.selected { background: rgba(201,162,75,.16); border-color: #c9a24b; color: #e8c877; }
+.plan-btn {
+  background: #141b26; color: #e8c877; border: 1px solid rgba(201,162,75,.55);
+  font-weight: 700; border-radius: 999px;
+}
+.realtime-btn {
+  background: #141b26; color: #e8c877; border: 1px solid rgba(201,162,75,.6);
+  box-shadow: 0 12px 30px rgba(0,0,0,.5);
+}
+.active-dot { background: #c9a24b; }
+.pill .chev { color: #c9a24b; }
+/* Symbol pill never collapses: guaranteed column + min width */
+header { grid-template-columns: minmax(124px,1fr) auto auto auto; }
+.symbol-btn { min-width: 124px; }
+.symbol-btn strong { font-size: 15px; letter-spacing: .01em; }
+.symbol-btn span { color: #a7b4c4; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  header { grid-template-columns: minmax(116px,1fr) 42px auto auto; gap: 6px; padding: 8px; }
+  header > button { padding: 8px 9px; font-size: 12.5px; }
+  .search-icon-btn { width: 42px; height: 42px; min-height: 42px; }
+  /* Search dropdown fixed inside viewport, stars always tappable */
+  .search-results {
+    position: fixed; left: 10px; right: 10px; top: 118px; width: auto;
+    max-height: 58dvh; z-index: 140;
+  }
+}
+/* Tap targets: rail + zoom at least 40px */
+.tool-rail { width: 52px; }
+.rail-btn { width: 42px; height: 42px; min-height: 42px; }
+.chart-controls button { width: 40px; height: 40px; min-height: 40px; background: #141b26; }
+.ohlc { left: 62px; background: rgba(10,15,22,.92); color: #c9d6e4; }
+@media (max-width: 640px) { .ohlc { left: 58px; } .tool-rail { width: 48px; } }
+/* Watchlist % colors + calmer remove buttons */
+.watch-row small { font-variant-numeric: tabular-nums; }
+.watch-row .icon-btn { min-width: 40px; color: #8fa0b3; }
+.drawer-head { background: #10151d; }
+footer { font-size: 11.5px; line-height: 1.45; }

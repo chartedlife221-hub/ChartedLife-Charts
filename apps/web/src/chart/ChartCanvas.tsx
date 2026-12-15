@@ -27,8 +27,8 @@ interface Props {
 
 const UP = "#26a69a";
 const DOWN = "#ef5350";
-const GRID = "#1e2530";
-const TEXT = "#8b98a9";
+const GRID = "rgba(148,163,184,.14)";
+const TEXT = "#b9c6d6";
 const DRAW_COLOR = "#f0b90b"; // legacy default / handle accent
 const AXIS_W = 72;
 const TIME_AXIS_H = 22;
@@ -209,7 +209,7 @@ export function ChartCanvas(p: Props) {
     }
     // EMA
     if (p.showEma) {
-      for (const [period, color] of [[20, "#42a5f5"], [50, "#ab47bc"]] as const) {
+      for (const [period, color] of [[20, "#5aa7e8"], [50, "#c9a24b"]] as const) {
         const ema = emaSeries(p.candles, period);
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.4;

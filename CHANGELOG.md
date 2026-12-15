@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.3.9 — solid premium dark redesign (2026-12-15)
+
+Full phone-size UI/UX audit. Glassmorphism verdict: translucency
+without separation read as washed-out, not premium. No feed,
+drawing, or data behaviour changes.
+
+- Solid premium dark: near-opaque charcoal panels/sheets/drawer
+  with hairline borders and soft shadows; no data bleed-through.
+  Glass reserved for header and drawer scrim. One muted gold
+  accent; bright yellow Plan/realtime states removed.
+- Symbol pill can no longer collapse to blank: guaranteed header
+  column and minimum width.
+- Search dropdown fixed inside the viewport on phone; result
+  stars always visible and tappable.
+- Rail and zoom tap targets raised to 40-42px.
+- Axis/info text contrast raised; EMA colors harmonised to
+  blue/gold; background grading unified with chart.
+- Plan panel copy is user-facing and honest about parked state.
+
 ## v0.3.8 — search tap fix and background contrast (2026-12-15)
 
 Owner feedback after v0.3.7 deploy. No feed/drawing/data changes.

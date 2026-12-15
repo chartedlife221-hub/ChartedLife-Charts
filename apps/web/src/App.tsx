@@ -482,9 +482,8 @@ export function App() {
           <div className="panel panel-plan" role="menu" aria-label="Decision Desk plan">
             <h3>Decision Desk</h3>
             <p className="plan-note">
-              Plan-first trading is approved (specification revision 8) and
-              implementation is parked until the owner says start. No plan
-              tool is active yet — this button reserves its place.
+              Plan-first trading is coming to ChartedLife. The plan tool
+              is not active yet — this space is reserved for it.
             </p>
             <p className="plan-note">
               Shadow outcomes are hypothetical and may differ materially from
