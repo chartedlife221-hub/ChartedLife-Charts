@@ -642,3 +642,13 @@ footer { font-size: 11px; opacity: .85; }
 .pulse-chip { flex: 1; display: flex; flex-direction: column; gap: 1px; color: #fff; }
 .pulse-chip b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pulse-chip span { font-size: 12px; font-weight: 800; }
+
+/* v0.4.5 Pulse strip never overflows portrait */
+.pulse-strip { max-width: calc(100vw - 20px); box-sizing: border-box; }
+.pulse-hero, .pulse-chip { min-width: 0; flex-basis: 0; box-sizing: border-box; }
+.pulse-hero strong { font-size: clamp(17px, 5.2vw, 22px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pulse-hero span, .pulse-chip b, .pulse-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 480px) {
+  .pulse-strip { gap: 6px; margin: 8px 8px 0; }
+  .pulse-hero, .pulse-chip { padding: 7px 9px; border-radius: 14px; }
+}

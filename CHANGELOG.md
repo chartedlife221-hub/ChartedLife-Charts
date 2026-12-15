@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.5 — Pulse strip fits portrait (2026-12-15)
+
+- Pulse cards shrink (min-width:0, flex-basis:0), hero price scales
+  with viewport, labels ellipsis instead of overflowing right edge.
+
 ## v0.4.4 — Charted Pulse (2026-12-15)
 
 TradingView-inspired (adapted, not copied): chart as hero, quiet
