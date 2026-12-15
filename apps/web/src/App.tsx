@@ -732,7 +732,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.4.2
+        Gold is a PAXG token proxy, not spot XAUUSD. Data may be delayed or interrupted. · v0.4.3
       </footer>
     </div>
   );

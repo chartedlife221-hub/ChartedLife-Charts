@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.3 — lively canvas background (2026-12-15)
+
+- Chart canvas itself paints deep-navy gradient with gold/teal/blue
+  ambient glows (v0.4.2 frame gradient was covered by opaque canvas).
+- Candles, axes, drawings unchanged.
+
 ## v0.4.2 — lively chart area (2026-12-15)
 
 - Chart frame: gold/teal/blue ambient gradient inside chart area,

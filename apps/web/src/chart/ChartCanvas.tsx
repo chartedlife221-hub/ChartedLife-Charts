@@ -156,8 +156,23 @@ export function ChartCanvas(p: Props) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = "#0b0e13";
+    // Lively premium chart background: deep navy with gold/teal/blue ambience.
+    const bg = ctx.createLinearGradient(0, 0, size.w, size.h);
+    bg.addColorStop(0, "#14202f");
+    bg.addColorStop(0.52, "#080c12");
+    bg.addColorStop(1, "#0d1828");
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, size.w, size.h);
+    const glow = (x: number, y: number, r: number, color: string) => {
+      const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+      rg.addColorStop(0, color);
+      rg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = rg;
+      ctx.fillRect(0, 0, size.w, size.h);
+    };
+    glow(size.w * 0.08, 0, size.w * 0.75, "rgba(232,200,119,0.20)");
+    glow(size.w * 0.98, size.h * 0.06, size.w * 0.72, "rgba(38,190,170,0.20)");
+    glow(size.w * 0.9, size.h * 1.02, size.w * 0.68, "rgba(90,140,235,0.16)");
     const g = geom();
     const last = p.candles.at(-1)!;
     const lastY = priceToY(g.scale, last.close);
