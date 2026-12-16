@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
-  distanceToSegment, drawingStyle, ellipseParams, emaSeries, fibPrices,
+  cloneDrawing, distanceToSegment, drawingStyle, ellipseParams, emaSeries, fibPrices,
   formatCountdown, hexToRgba, indexToTime, normalizeSymbolInput, priceToY,
   rsiSeries, timeToIndex, triangleVertices, yToPrice, zoomView, type Candle,
 } from "../src/index.js";
@@ -218,20 +218,34 @@ describe("local-storage validators (m3)", () => {
     expect(out[0]).toMatchObject({ id: "1", color: "#00e5ff", width: 2, lineStyle: "solid" });
   });
 
-  it("stored drawings stay user drawings: CLATS marks dropped, lock not restored", () => {
+  it("stored drawings stay user drawings: CLATS dropped, lock/hide restored", () => {
     const base = { kind: "rectangle", a: { time: 0, price: 100 }, b: { time: 10, price: 90 }, color: "#26a69a" };
     const out = validateDrawings([
       { ...base, id: "u", extendRight: true },
       { ...base, id: "legacy" },
-      { ...base, id: "u2", source: "user", locked: true },
+      { ...base, id: "u2", source: "user", locked: true, hidden: true },
       { ...base, id: "c", source: "clats" },
       { ...base, id: "x", source: "robot" },
     ]);
     expect(out.map((d) => d.id)).toEqual(["u", "legacy", "u2"]);
     expect(out[0]!.extendRight).toBe(true);
     expect(out[1]!.extendRight).toBeUndefined();
-    expect(out[2]!.locked).toBeUndefined();
+    expect(out[2]!.locked).toBe(true);
+    expect(out[2]!.hidden).toBe(true);
     expect(out[2]!.source).toBeUndefined();
+  });
+
+  it("clone offsets time/price, drops lock/hide, hline/vline single-axis", () => {
+    const base = { id: "a", kind: "trendline" as const, a: { time: 0, price: 100 }, b: { time: 900_000, price: 110 }, color: "#fff", locked: true, hidden: true };
+    const c = cloneDrawing(base, "b", "15m");
+    expect(c.id).toBe("b");
+    expect(c.a).toEqual({ time: 5 * 900_000, price: 100.5 });
+    expect(c.locked).toBeUndefined();
+    expect(c.hidden).toBeUndefined();
+    const h = cloneDrawing({ ...base, kind: "hline" as const }, "h", "15m");
+    expect(h.a.time).toBe(0);
+    const v = cloneDrawing({ ...base, kind: "vline" as const }, "v", "15m");
+    expect(v.a.price).toBe(100);
   });
 
   it("drawings validator never throws on corrupt input", () => {

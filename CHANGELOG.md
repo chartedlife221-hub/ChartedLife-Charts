@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.9.0 — drawing toolbar + phone patch (2026-12-16)
+
+- Tap a drawing: floating toolbar appears near it — color, width,
+  line style, clone (offset copy), lock, hide (recover in Tools),
+  extend-right, edit text, delete ✕ with Undo toast. Style edits the
+  selected drawing only; top Style pill with nothing selected edits
+  the next-drawing default and says so. Locked drawings cannot move
+  or reshape; lock/hide survive reload and sync. Handles show on the
+  selected drawing only. Ctrl/Cmd+D clones, Esc deselects.
+- Phone patch: Indicators panel stays inside the viewport with fully
+  tappable toggles; every panel has a ✕; Ask CLATS collapses after
+  every answer (including no-marks); off-screen CLATS marks show a
+  tap-to-fit chip; legend sits clear of the Ask bar, wraps instead of
+  truncating, and matches the current mark type; drawing hint says
+  tap vs drag per tool; unverified search pairs cannot be starred
+  before checking; CLATS labels deconflict further (same-label dedupe).
+- CLATS marks keep their reason card only — no toolbar, still
+  analysis only, no direction/entry/target.
+
 ## v0.8.2 — CLATS/search hardening (2026-12-16)
 
 - CLATS labels stagger both ways below the OHLC pill with legibility

@@ -1,4 +1,4 @@
-import { INTERVAL_MS, type Anchor, type Candle, type Interval } from "./types.js";
+import { INTERVAL_MS, type Anchor, type Candle, type Drawing, type Interval } from "./types.js";
 
 /**
  * Fractional candle index for a timestamp. Anchoring drawings to time
@@ -168,4 +168,21 @@ export function normalizeSymbolInput(raw: string): string | null {
   }
   if (/^[A-Z0-9]{2,10}$/.test(cleaned)) return `${cleaned}USDT`;
   return null;
+}
+
+/**
+ * Offset copy of a user drawing for Clone: +5 candles in time and
+ * +0.5% in price (hline price-only, vline time-only). New id supplied
+ * by caller; lock/hide are not carried to the clone.
+ */
+export function cloneDrawing(d: Drawing, id: string, interval: Interval): Drawing {
+  const dt = d.kind === "hline" ? 0 : 5 * INTERVAL_MS[interval];
+  const dp = d.kind === "vline" ? 0 : Math.abs(d.a.price) * 0.005;
+  const shift = (a: Anchor): Anchor => ({ time: a.time + dt, price: a.price + dp });
+  const copy: Drawing = { ...d, id, a: shift(d.a), b: shift(d.b) };
+  if (d.c) copy.c = shift(d.c);
+  delete copy.locked;
+  delete copy.hidden;
+  delete copy.source;
+  return copy;
 }

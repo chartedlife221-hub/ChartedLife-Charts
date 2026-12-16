@@ -8,6 +8,7 @@ import {
   type DrawingStyle, type Interval,
 } from "@chartedlife/chart-engine";
 import type { LayerDrawing } from "./clatsLayer.js";
+import type { SelectedBounds } from "./DrawingToolbar.js";
 
 export type Tool = "cursor" | DrawingKind;
 
@@ -30,6 +31,10 @@ interface Props {
   feedStatus?: string;
   /** Increment to reset the price scale to auto (e.g. marks cleared). */
   scaleResetSignal?: number;
+  /** Screen bounds of selected user drawing, for the floating toolbar. */
+  onSelectedBounds?: (b: SelectedBounds | null) => void;
+  /** True while dragging a drawing body/endpoint (toolbar hides). */
+  onDraggingChange?: (dragging: boolean) => void;
 }
 
 const UP = "#26a69a";
@@ -289,15 +294,17 @@ export function ChartCanvas(p: Props) {
     ctx.globalAlpha = 1;
 
     // CLATS label collision guard: nudge labels apart, cap drawn labels.
-    const clatsLabelYs: number[] = [];
-    const placeLabelY = (y: number): number | null => {
-      if (clatsLabelYs.length >= 12) return null;
+    const placedLabels: { y: number; text: string }[] = [];
+    const placeLabelY = (y: number, text = ""): number | null => {
+      if (placedLabels.length >= 10) return null;
+      // Same label repeated nearby (dense FVG/OB) is noise: skip it.
+      if (text && placedLabels.some((o) => o.text === text && Math.abs(o.y - y) < 44)) return null;
       // Stagger both ways, clamped below the OHLC pill and inside the plot.
-      for (const off of [0, 13, -13, 26, -26, 39, -39, 52, -52]) {
+      for (const off of [0, 15, -15, 30, -30, 45, -45, 60, -60]) {
         const yy = y + off;
-        if (yy < 36 || yy > g.priceH - 6) continue;
-        if (clatsLabelYs.some((o) => Math.abs(o - yy) < 13)) continue;
-        clatsLabelYs.push(yy);
+        if (yy < 40 || yy > g.priceH - 6) continue;
+        if (placedLabels.some((o) => Math.abs(o.y - yy) < 15)) continue;
+        placedLabels.push({ y: yy, text });
         return yy;
       }
       return null;
@@ -362,7 +369,7 @@ export function ChartCanvas(p: Props) {
         ctx.beginPath(); ctx.moveTo(0, A.y); ctx.lineTo(g.plotW, A.y); ctx.stroke();
         if (clatsLabel) {
           const label = `${clatsLabel} · ${fmt(d.a.price)}`;
-          const ly = placeLabelY(A.y - 4);
+          const ly = placeLabelY(A.y - 4, clatsLabel);
           // Keep clear of the right price tag / zoom controls.
           if (ly !== null) {
             const lx = Math.max(4, g.plotW - ctx.measureText(label).width - 52);
@@ -411,7 +418,7 @@ export function ChartCanvas(p: Props) {
       if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline" || d.kind === "channel")) {
         ctx.save(); ctx.setLineDash([]);
         ctx.font = "600 10px system-ui, sans-serif";
-        const ly = placeLabelY(d.kind === "rectangle" ? Math.min(A.y, B.y) + 11 : Math.min(A.y, rawB.y) - 4);
+        const ly = placeLabelY(d.kind === "rectangle" ? Math.min(A.y, B.y) + 11 : Math.min(A.y, rawB.y) - 4, clatsLabel);
         if (ly !== null) {
           const w = ctx.measureText(clatsLabel).width;
           const lx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : (A.x + rawB.x) / 2 - w / 2;
@@ -430,7 +437,7 @@ export function ChartCanvas(p: Props) {
       drawOne(d, false);
       ctx.globalAlpha = 1;
     }
-    for (const d of p.drawings) drawOne(d, false);
+    for (const d of p.drawings) if (!d.hidden) drawOne(d, false);
     if (draft) drawOne(draft, true);
 
     // Crosshair
@@ -519,6 +526,7 @@ export function ChartCanvas(p: Props) {
       ctx.lineWidth = 1;
     };
     for (const d of p.drawings) {
+      if (d.hidden || d.id !== p.selectedId) continue; // handles: selected only
       if (d.kind === "hline" || d.kind === "vline" || d.kind === "text") {
         const A = xyOf(g, d.a);
         handle(Math.min(A.x, g.plotW - 10), A.y, d.id === p.selectedId);
@@ -551,6 +559,7 @@ export function ChartCanvas(p: Props) {
     const g = geom();
     for (let i = p.drawings.length - 1; i >= 0; i--) {
       const d = p.drawings[i]!;
+      if (d.hidden) continue;
       const A = xyOf(g, d.a);
       if (Math.hypot(x - A.x, y - A.y) <= HANDLE_HIT) return { id: d.id, which: "a" };
       if (d.kind !== "hline" && d.kind !== "vline" && d.kind !== "text") {
@@ -572,6 +581,7 @@ export function ChartCanvas(p: Props) {
     const g = geom();
     for (let i = list.length - 1; i >= 0; i--) {
       const d = list[i]!;
+      if (d.hidden) continue;
       const A = xyOf(g, d.a);
       const rawB = xyOf(g, d.b);
       const B = !d.extendRight ? rawB
@@ -664,13 +674,20 @@ export function ChartCanvas(p: Props) {
     const hit = hitEndpoint(x, y);
     if (hit) {
       p.onSelect(hit.id);
-      dragRef.current = { type: "endpoint", ...hit };
+      const hitDrawing = p.drawings.find((d) => d.id === hit.id);
+      if (hitDrawing?.locked) {
+        dragRef.current = { type: "pan", x, y, view, moved: false };
+      } else {
+        dragRef.current = { type: "endpoint", ...hit };
+        p.onDraggingChange?.(true);
+      }
       return;
     }
     const picked = pickDrawing(x, y);
     p.onSelect(picked?.id ?? null);
-    if (picked && !picked.locked) {
+    if (picked && !picked.locked && picked.source !== "clats") {
       dragRef.current = { type: "body", id: picked.id, start: anchorAt(x, y), orig: picked };
+      p.onDraggingChange?.(true);
     } else {
       dragRef.current = { type: "pan", x, y, view, moved: false };
     }
@@ -765,6 +782,7 @@ export function ChartCanvas(p: Props) {
 
     const drag = dragRef.current;
     dragRef.current = null;
+    p.onDraggingChange?.(false);
     // Double-tap / double-click reset (tap = pan drag that didn't move).
     if (drag?.type === "pan" && !drag.moved) {
       const t = Date.now();
@@ -776,6 +794,47 @@ export function ChartCanvas(p: Props) {
         lastTapRef.current = { t, x, y };
       }
     }
+  };
+
+  // Report selected user-drawing bounds for the floating toolbar.
+  // Deps exclude live ticks so the bar does not jitter every candle update.
+  const selectedDrawing = p.drawings.find((d) => d.id === p.selectedId && !d.hidden);
+  const boundsRef = useRef<string>("");
+  useEffect(() => {
+    if (!selectedDrawing || p.candles.length === 0) {
+      if (boundsRef.current !== "null") { boundsRef.current = "null"; p.onSelectedBounds?.(null); }
+      return;
+    }
+    const g = geom();
+    const pts = [selectedDrawing.a, selectedDrawing.b, ...(selectedDrawing.c ? [selectedDrawing.c] : [])]
+      .map((a) => xyOf(g, a));
+    if (selectedDrawing.kind === "hline") pts.push({ x: 60, y: pts[0]!.y }, { x: g.plotW - 90, y: pts[0]!.y });
+    if (selectedDrawing.kind === "vline") pts.push({ x: pts[0]!.x, y: 60 }, { x: pts[0]!.x, y: g.priceH - 40 });
+    const xs = pts.map((q) => q.x); const ys = pts.map((q) => q.y);
+    const b: SelectedBounds = {
+      x: Math.min(...xs), y: Math.min(...ys),
+      w: Math.max(1, Math.max(...xs) - Math.min(...xs)),
+      h: Math.max(1, Math.max(...ys) - Math.min(...ys)),
+      wrapW: size.w, wrapH: size.h,
+    };
+    const key = [b.x, b.y, b.w, b.h, b.wrapW, b.wrapH].map((n) => Math.round(n)).join(",");
+    if (key !== boundsRef.current) { boundsRef.current = key; p.onSelectedBounds?.(b); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDrawing, view, size, manualRange]);
+
+  // CLATS marks outside the visible price range: offer tap-to-fit.
+  const offscreenMarks = (() => {
+    if (!p.overlay?.length || p.candles.length === 0) return 0;
+    const g = geom();
+    return p.overlay.filter((d) => d.a.price > g.scale.max || d.a.price < g.scale.min).length;
+  })();
+  const fitMarks = () => {
+    if (!p.overlay?.length) return;
+    const g = geom();
+    let min = g.scale.min; let max = g.scale.max;
+    for (const d of p.overlay) { min = Math.min(min, d.a.price, d.b.price); max = Math.max(max, d.a.price, d.b.price); }
+    const pad = (max - min) * 0.06 || 1;
+    setManualRange({ min: min - pad, max: max + pad });
   };
 
   const hoverCandle = hover ? p.candles[hover.index] : undefined;
@@ -792,7 +851,7 @@ export function ChartCanvas(p: Props) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endPointer}
-        onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); pinchRef.current = null; dragRef.current = null; setDraft(null); }}
+        onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); pinchRef.current = null; dragRef.current = null; setDraft(null); p.onDraggingChange?.(false); }}
         onPointerLeave={() => setHover(null)}
         onWheel={(e) => {
           const { x } = localPos(e as unknown as React.PointerEvent);
@@ -807,7 +866,19 @@ export function ChartCanvas(p: Props) {
           : last ? `${fmt(last.close)} · closes in ${countdown}` : ""}
         {atr != null && `  ·  ATR14 ${atr.toFixed(2)}`}
       </div>
-      {draft && <div className="draw-hint">Drag to the end point, release to place</div>}
+      {p.tool !== "cursor" && (
+        <div className="draw-hint">
+          {draft ? "Drag to the end point, release to place"
+            : p.tool === "hline" || p.tool === "vline" || p.tool === "text"
+              ? "Tap the chart to place"
+              : "Press and drag on the chart, release to place"}
+        </div>
+      )}
+      {offscreenMarks > 0 && (
+        <button className="offscreen-marks" onClick={fitMarks}>
+          {offscreenMarks} mark{offscreenMarks === 1 ? "" : "s"} off-screen · tap to fit
+        </button>
+      )}
       <div className="chart-controls">
         <button aria-label="Zoom in" onClick={() => zoomBy(0.7)}>+</button>
         <button aria-label="Zoom out" onClick={() => zoomBy(1.43)}>−</button>

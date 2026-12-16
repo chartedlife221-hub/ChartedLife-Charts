@@ -1,0 +1,135 @@
+import { useEffect, useState } from "react";
+import { drawingStyle, type Drawing, type DrawingStyle, type LineStyle } from "@chartedlife/chart-engine";
+
+export interface SelectedBounds {
+  x: number; y: number; w: number; h: number;
+  wrapW: number; wrapH: number;
+}
+
+interface Props {
+  drawing: Drawing;
+  bounds: SelectedBounds;
+  colors: string[];
+  onPatch: (patch: Partial<Drawing>) => void;
+  onClone: () => void;
+  onDelete: () => void;
+}
+
+const WIDTHS: DrawingStyle["width"][] = [1, 2, 3];
+const LINE_STYLES: { id: LineStyle; label: string; glyph: string }[] = [
+  { id: "solid", label: "Solid line", glyph: "—" },
+  { id: "dashed", label: "Dashed line", glyph: "╌" },
+  { id: "dotted", label: "Dotted line", glyph: "┄" },
+];
+const EXTENDABLE = new Set(["trendline", "rectangle", "channel"]);
+
+/**
+ * Floating toolbar anchored near the selected user drawing.
+ * Style edits apply to this drawing only, never next-drawing defaults.
+ * CLATS marks never render this — they keep their reason card.
+ */
+export function DrawingToolbar(p: Props) {
+  const [open, setOpen] = useState<"color" | "width" | "line" | "text" | null>(null);
+  const [textDraft, setTextDraft] = useState(p.drawing.text ?? "");
+  useEffect(() => { setOpen(null); setTextDraft(p.drawing.text ?? ""); }, [p.drawing.id, p.drawing.text]);
+  const st = drawingStyle(p.drawing);
+  const barW = Math.min(372, p.bounds.wrapW - 16);
+  const cx = p.bounds.x + p.bounds.w / 2;
+  const left = Math.max(8, Math.min(cx - barW / 2, p.bounds.wrapW - barW - 8));
+  const expanded = open !== null;
+  const barH = expanded ? 112 : 56;
+  let top = p.bounds.y - barH - 10;
+  if (top < 44) top = p.bounds.y + p.bounds.h + 10;
+  top = Math.max(8, Math.min(top, Math.max(8, p.bounds.wrapH - barH - 30)));
+  const toggle = (v: typeof open) => setOpen((o) => (o === v ? null : v));
+
+  return (
+    <div
+      className="drawing-toolbar"
+      role="toolbar"
+      aria-label={`Selected ${p.drawing.kind} options`}
+      data-panel-root
+      style={{ left, top, width: barW }}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <div className="dt-row">
+        <button className="dt-btn" aria-label="Color" aria-expanded={open === "color"} onClick={() => toggle("color")}>
+          <span className="dt-dot" style={{ background: st.color }} />
+        </button>
+        <button className="dt-btn" aria-label="Line width" aria-expanded={open === "width"} onClick={() => toggle("width")}>
+          {st.width}px
+        </button>
+        <button className="dt-btn" aria-label="Line style" aria-expanded={open === "line"} onClick={() => toggle("line")}>
+          {LINE_STYLES.find((l) => l.id === st.lineStyle)?.glyph}
+        </button>
+        <button className="dt-btn" aria-label="Clone drawing" title="Clone" onClick={p.onClone}>⧉</button>
+        <button
+          className={p.drawing.locked ? "dt-btn on" : "dt-btn"}
+          aria-label={p.drawing.locked ? "Unlock drawing" : "Lock drawing"}
+          aria-pressed={!!p.drawing.locked}
+          title={p.drawing.locked ? "Locked — tap to unlock" : "Lock"}
+          onClick={() => p.onPatch({ locked: !p.drawing.locked })}
+        >{p.drawing.locked ? "🔒" : "🔓"}</button>
+        <button className="dt-btn" aria-label="Hide drawing" title="Hide (recover in Tools)" onClick={() => p.onPatch({ hidden: true })}>👁</button>
+        {EXTENDABLE.has(p.drawing.kind) && (
+          <button
+            className={p.drawing.extendRight ? "dt-btn on" : "dt-btn"}
+            aria-label="Extend to right edge"
+            aria-pressed={!!p.drawing.extendRight}
+            title="Extend right"
+            onClick={() => p.onPatch({ extendRight: !p.drawing.extendRight })}
+          >→</button>
+        )}
+        {p.drawing.kind === "text" && (
+          <button className="dt-btn" aria-label="Edit text" aria-expanded={open === "text"} onClick={() => toggle("text")}>T</button>
+        )}
+        <button className="dt-btn dt-delete" aria-label="Delete drawing" title="Delete" onClick={p.onDelete}>✕</button>
+      </div>
+      {open === "color" && (
+        <div className="dt-expand dt-swatches">
+          {p.colors.map((c) => (
+            <button
+              key={c}
+              className={`dt-swatch${st.color === c ? " active" : ""}`}
+              style={{ background: c }}
+              aria-label={`Color ${c}`}
+              aria-pressed={st.color === c}
+              onClick={() => p.onPatch({ color: c })}
+            />
+          ))}
+        </div>
+      )}
+      {open === "width" && (
+        <div className="dt-expand">
+          {WIDTHS.map((w) => (
+            <button key={w} className={st.width === w ? "dt-chip on" : "dt-chip"} aria-pressed={st.width === w} onClick={() => p.onPatch({ width: w })}>
+              {w}px
+            </button>
+          ))}
+        </div>
+      )}
+      {open === "line" && (
+        <div className="dt-expand">
+          {LINE_STYLES.map((ls) => (
+            <button key={ls.id} className={st.lineStyle === ls.id ? "dt-chip on" : "dt-chip"} aria-pressed={st.lineStyle === ls.id} onClick={() => p.onPatch({ lineStyle: ls.id })}>
+              {ls.glyph} {ls.label.replace(" line", "")}
+            </button>
+          ))}
+        </div>
+      )}
+      {open === "text" && (
+        <form
+          className="dt-expand dt-text"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const t = textDraft.trim().slice(0, 500);
+            if (t) { p.onPatch({ text: t }); setOpen(null); }
+          }}
+        >
+          <input value={textDraft} maxLength={500} aria-label="Drawing text" onChange={(e) => setTextDraft(e.target.value)} />
+          <button className="dt-chip on" type="submit">Save</button>
+        </form>
+      )}
+    </div>
+  );
+}

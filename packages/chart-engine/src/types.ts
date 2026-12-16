@@ -70,6 +70,8 @@ export interface Drawing {
   source?: DrawingSource;
   /** Locked drawings can be selected but not moved or reshaped. */
   locked?: boolean;
+  /** Hidden drawings are not rendered or picked; recover via Tools list. */
+  hidden?: boolean;
   /** Rectangle/trendline: keep drawing to the right edge of the chart. */
   extendRight?: boolean;
 }

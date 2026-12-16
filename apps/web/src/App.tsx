@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_DRAWING_STYLE, INTERVAL_MS, drawingStyle, findGaps, mergeCandles,
+  DEFAULT_DRAWING_STYLE, INTERVAL_MS, cloneDrawing, drawingStyle, findGaps, mergeCandles,
   normalizeSymbolInput, validateDrawings, validateDrawingStyle, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
+import { DrawingToolbar, type SelectedBounds } from "./chart/DrawingToolbar.js";
 import { CLATS_ID_PREFIX, copyAsUserDrawing, marksToDrawings } from "./chart/clatsLayer.js";
 import { AskPanel, type ChatMessage } from "./chat/AskPanel.js";
 import { askClats } from "./chat/askData.js";
@@ -104,6 +105,10 @@ export function App() {
   const askSeq = useRef(0);
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedBounds, setSelectedBounds] = useState<SelectedBounds | null>(null);
+  const [draggingDrawing, setDraggingDrawing] = useState(false);
+  const [undo, setUndo] = useState<{ drawings: Drawing[]; selectedId: string | null; label: string } | null>(null);
+  const undoTimer = useRef<number | undefined>(undefined);
   const [profile, setProfile] = useState<string>(() => {
     const v = loadStored("chartedlife.profile");
     return typeof v === "string" ? v.slice(0, 40) : "";
@@ -284,14 +289,28 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
-      if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
+      if (e.key === "Escape") { setSelectedId(null); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && selectedId && !selectedId.startsWith(CLATS_ID_PREFIX)) {
+        e.preventDefault();
+        const src = drawings.find((d) => d.id === selectedId);
+        if (src) {
+          const copy = cloneDrawing(src, crypto.randomUUID(), interval);
+          updateDrawings([...drawings, copy]);
+          setSelectedId(copy.id);
+        }
+        return;
+      }
+      if ((e.key === "Delete" || e.key === "Backspace") && selectedId && !selectedId.startsWith(CLATS_ID_PREFIX)) {
+        window.clearTimeout(undoTimer.current);
+        setUndo({ drawings, selectedId, label: "Drawing deleted" });
+        undoTimer.current = window.setTimeout(() => setUndo(null), 6000);
         updateDrawings(drawings.filter((d) => d.id !== selectedId));
         setSelectedId(null);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawings, selectedId, updateDrawings]);
+  }, [drawings, selectedId, updateDrawings, interval]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -361,23 +380,45 @@ export function App() {
   const selected = drawings.find((d) => d.id === selectedId);
   const activeStyle = selected ? drawingStyle(selected) : style;
 
+  // Selected drawing: style edits that drawing only. Nothing selected:
+  // edits the default for the next drawing. Never silently both.
   const applyStyle = useCallback((patch: Partial<DrawingStyle>) => {
-    setStyle((prev) => {
-      const next = { ...(selected ? drawingStyle(selected) : prev), ...patch };
-      saveJson("chartedlife.drawingStyle", next);
-      return next;
-    });
     if (selected) {
-      updateDrawings(drawings.map((d) =>
-        d.id === selected.id
-          ? { ...d,
-              ...(patch.color ? { color: patch.color } : {}),
-              ...(patch.width ? { width: patch.width } : {}),
-              ...(patch.lineStyle ? { lineStyle: patch.lineStyle } : {}) }
-          : d));
+      updateDrawings(drawings.map((d) => (d.id === selected.id ? { ...d, ...patch } : d)));
+    } else {
+      setStyle((prev) => {
+        const next = { ...prev, ...patch };
+        saveJson("chartedlife.drawingStyle", next);
+        return next;
+      });
     }
   }, [drawings, selected, updateDrawings]);
 
+  const patchSelected = useCallback((patch: Partial<Drawing>) => {
+    if (!selected) return;
+    updateDrawings(drawings.map((d) => (d.id === selected.id ? { ...d, ...patch } : d)));
+    if (patch.hidden) setSelectedId(null);
+  }, [drawings, selected, updateDrawings]);
+
+  const offerUndo = useCallback((label: string) => {
+    window.clearTimeout(undoTimer.current);
+    setUndo({ drawings, selectedId, label });
+    undoTimer.current = window.setTimeout(() => setUndo(null), 6000);
+  }, [drawings, selectedId]);
+
+  const deleteSelected = useCallback(() => {
+    if (!selectedId || selectedId.startsWith(CLATS_ID_PREFIX)) return;
+    offerUndo("Drawing deleted");
+    updateDrawings(drawings.filter((d) => d.id !== selectedId));
+    setSelectedId(null);
+  }, [drawings, selectedId, updateDrawings, offerUndo]);
+
+  const cloneSelected = useCallback(() => {
+    if (!selected) return;
+    const copy = cloneDrawing(selected, crypto.randomUUID(), interval);
+    updateDrawings([...drawings, copy]);
+    setSelectedId(copy.id);
+  }, [drawings, selected, interval, updateDrawings]);
   // CLATS Phase 1 marks: recomputed only when a candle closes, never saved.
   let closedCount = 0;
   let lastClosedTime = 0;
@@ -428,11 +469,14 @@ export function App() {
         // across questions/timeframes, header provenance stays exact.
         setAskMarks(reply.marks.slice(-60));
         setAskMeta(reply.meta ?? `${info.label} · ${interval}`);
-        setAskMinimized(true); // collapse so drawn marks are visible
+      } else if (!reply.clear) {
+        setAskMarks([]);
+        setAskMeta(null);
       }
+      setAskMinimized(true); // collapse after every answer, marks or not
       add("clats", reply.lines);
     } catch {
-      if (token === askToken.current) add("clats", ["Something went wrong reading the chart. Try again in a moment."]);
+      if (token === askToken.current) { setAskMinimized(true); add("clats", ["Something went wrong reading the chart. Try again in a moment."]); }
     } finally {
       if (token === askToken.current) setAskBusy(false);
     }
@@ -576,7 +620,13 @@ export function App() {
                     </button>
                     <button
                       className="icon-btn"
-                      aria-label={watchlist.includes(s.symbol) ? `Remove ${s.label} from watchlist` : `Add ${s.label} to watchlist`}
+                      disabled={s.verified === false && !validated.has(s.symbol) && !watchlist.includes(s.symbol)}
+                      title={s.verified === false && !validated.has(s.symbol) && !watchlist.includes(s.symbol)
+                        ? "Tap the result to verify this pair first" : undefined}
+                      aria-label={watchlist.includes(s.symbol) ? `Remove ${s.label} from watchlist`
+                        : s.verified === false && !validated.has(s.symbol)
+                          ? `${s.label} not verified — tap the result to check it before adding`
+                          : `Add ${s.label} to watchlist`}
                       onClick={() => toggleWatchlist(s.symbol)}
                     >
                       {watchlist.includes(s.symbol) ? "★" : "☆"}
@@ -719,7 +769,7 @@ export function App() {
 
         {openPanel === "timeframe" && (
           <div className="panel panel-timeframe" role="menu" aria-label="Timeframe">
-            <h3>Timeframe</h3>
+            <div className="panel-head"><h3>Timeframe</h3><button className="panel-close" aria-label="Close Timeframe panel" onClick={() => setOpenPanel(null)}>✕</button></div>
             <div className="panel-grid">
               {INTERVALS.map((i) => (
                 <button
@@ -736,7 +786,7 @@ export function App() {
 
         {openPanel === "indicators" && (
           <div className="panel" role="menu" aria-label="Indicators">
-            <h3>Indicators</h3>
+            <div className="panel-head"><h3>Indicators</h3><button className="panel-close" aria-label="Close Indicators panel" onClick={() => setOpenPanel(null)}>✕</button></div>
             <div className="toggle-row">
               <span>EMA</span>
               <button
@@ -772,7 +822,7 @@ export function App() {
 
         {openPanel === "style" && (
           <div className="panel panel-style" role="menu" aria-label="Drawing style">
-            <h3>{selected ? "Selected drawing style" : "Drawing style"}</h3>
+            <div className="panel-head"><h3>{selected ? "Selected drawing style (this drawing only)" : "Next drawing style"}</h3><button className="panel-close" aria-label="Close style panel" onClick={() => setOpenPanel(null)}>✕</button></div>
             <div className="swatches">
               {COLORS.map((c) => (
                 <button
@@ -812,7 +862,7 @@ export function App() {
         )}
         {openPanel === "plan" && (
           <div className="panel panel-plan" role="menu" aria-label="Decision Desk plan">
-            <h3>Decision Desk</h3>
+            <div className="panel-head"><h3>Decision Desk</h3><button className="panel-close" aria-label="Close Decision Desk panel" onClick={() => setOpenPanel(null)}>✕</button></div>
             <p className="plan-note">
               Plan-first trading is coming to ChartedLife. The plan tool
               is not active yet — this space is reserved for it.
@@ -865,6 +915,8 @@ export function App() {
               overlay={overlay}
               feedStatus={status}
               scaleResetSignal={scaleReset}
+              onSelectedBounds={setSelectedBounds}
+              onDraggingChange={setDraggingDrawing}
             />
           ) : (
             <div className="empty">
@@ -875,8 +927,37 @@ export function App() {
               </p>
             </div>
           )}
-          {overlay.length > 0 && (
-            <div className="clats-legend" aria-label="CLATS legend">R resistance · S support · dashed = nearest</div>
+          {overlay.length > 0 && (() => {
+            const labels = overlay.map((d) => d.text ?? "");
+            const hasRS = labels.some((t) => /^[RS] /.test(t) || t.includes("zone"));
+            const hasTrend = overlay.some((d) => d.kind === "trendline" || d.kind === "channel");
+            const text = hasRS
+              ? "R resistance · S support · dashed = nearest"
+              : hasTrend ? "CLATS trendlines / channel · tap a mark for why"
+              : "CLATS marks · tap a mark for why";
+            return <div className="clats-legend" aria-label="CLATS legend">{text}</div>;
+          })()}
+          {selected && selectedBounds && !draggingDrawing && tool === "cursor" && !askOpen && !openPanel && (
+            <DrawingToolbar
+              drawing={selected}
+              bounds={selectedBounds}
+              colors={COLORS}
+              onPatch={patchSelected}
+              onClone={cloneSelected}
+              onDelete={deleteSelected}
+            />
+          )}
+          {undo && (
+            <div className="undo-toast" role="status">
+              <span>{undo.label}</span>
+              <button onClick={() => {
+                window.clearTimeout(undoTimer.current);
+                updateDrawings(undo.drawings);
+                setSelectedId(undo.selectedId);
+                setUndo(null);
+              }}>Undo</button>
+              <button aria-label="Dismiss" onClick={() => setUndo(null)}>✕</button>
+            </div>
           )}
           {askOpen && (
             <AskPanel
@@ -950,7 +1031,7 @@ export function App() {
             </button>
             {openPanel === "tools" && (
               <div className="panel tools-sheet" role="menu" aria-label="Drawing tools">
-                <h3>Drawing tools</h3>
+                <div className="panel-head"><h3>Drawing tools</h3><button className="panel-close" aria-label="Close Drawing tools panel" onClick={() => setOpenPanel(null)}>✕</button></div>
                 {TOOL_GROUPS.map((g) => (
                   <div key={g.label}>
                     <div className="panel-group-label">{g.label}</div>
@@ -967,21 +1048,32 @@ export function App() {
                     </div>
                   </div>
                 ))}
+                {drawings.some((d) => d.hidden) && (
+                  <>
+                    <div className="panel-group-label">Hidden drawings ({drawings.filter((d) => d.hidden).length})</div>
+                    {drawings.filter((d) => d.hidden).map((d) => (
+                      <div key={d.id} className="hidden-row">
+                        <span>{d.kind}{d.text ? `: ${d.text}` : ""}</span>
+                        <button className="mini-btn" onClick={() => {
+                          updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: false } : x)));
+                          setSelectedId(d.id);
+                          setOpenPanel(null);
+                        }}>Show</button>
+                      </div>
+                    ))}
+                  </>
+                )}
                 <div className="sheet-actions">
                   <button
                     className="option"
-                    onClick={() => {
-                      if (selectedId) updateDrawings(drawings.filter((d) => d.id !== selectedId));
-                      setSelectedId(null);
-                      setOpenPanel(null);
-                    }}
-                    disabled={!selectedId}
+                    onClick={() => { deleteSelected(); setOpenPanel(null); }}
+                    disabled={!selected || !!selectedMark}
                   >
                     Delete selected
                   </button>
                   <button
                     className="option"
-                    onClick={() => { updateDrawings([]); setSelectedId(null); setOpenPanel(null); }}
+                    onClick={() => { offerUndo("All drawings cleared"); updateDrawings([]); setSelectedId(null); setOpenPanel(null); }}
                     disabled={drawings.length === 0}
                   >
                     Clear all
@@ -1040,7 +1132,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.8.2
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.9.0
       </footer>
     </div>
   );

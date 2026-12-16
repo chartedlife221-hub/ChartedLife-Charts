@@ -105,6 +105,8 @@ function validateDrawing(input: unknown): Drawing | null {
   const c = validAnchor(input.c);
   if (c) drawing.c = c;
   if (input.extendRight === true) drawing.extendRight = true;
+  if (input.locked === true) drawing.locked = true;
+  if (input.hidden === true) drawing.hidden = true;
   return drawing;
 }
 
