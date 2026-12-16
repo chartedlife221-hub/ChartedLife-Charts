@@ -10,6 +10,7 @@ import {
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
+import { applyDrawings, collectDrawings, fetchCloudState, pushCloudState } from "./auth/sync.js";
 
 const TOOL_GROUPS: { label: string; tools: { id: Tool; label: string }[] }[] = [
   {
@@ -156,6 +157,58 @@ export function App() {
     setDrawings(d);
     saveJson(drawingKey, d);
   }, [drawingKey]);
+
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const syncReadyRef = useRef<string | null>(null);
+  const stateRef = useRef({ watchlist, style, showEma, showRsi });
+  stateRef.current = { watchlist, style, showEma, showRsi };
+  // L2: on sign-in, cloud wins if present; first time, import this device.
+  useEffect(() => {
+    if (!cloudUser) { syncReadyRef.current = null; return; }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const cloud = await fetchCloudState(cloudUser.id);
+        if (cancelled) return;
+        if (cloud && (cloud.watchlist !== undefined || cloud.drawings)) {
+          if (cloud.watchlist !== undefined) {
+            setWatchlist(validateWatchlist(cloud.watchlist, DEFAULT_WATCHLIST));
+          }
+          if (cloud.drawings) { applyDrawings(cloud.drawings); setDrawings(loadDrawings(drawingKey)); }
+          const st = cloud.settings;
+          if (st) {
+            if (typeof st.showEma === "boolean") setShowEma(st.showEma);
+            if (typeof st.showRsi === "boolean") setShowRsi(st.showRsi);
+            if (st.style) setStyle(validateDrawingStyle(st.style, DEFAULT_DRAWING_STYLE));
+          }
+          setSyncMsg("Synced from your account.");
+        } else {
+          const cur = stateRef.current;
+          await pushCloudState(cloudUser.id, {
+            watchlist: cur.watchlist, drawings: collectDrawings(),
+            settings: { style: cur.style, showEma: cur.showEma, showRsi: cur.showRsi },
+          });
+          if (!cancelled) setSyncMsg("This device imported to your account.");
+        }
+        syncReadyRef.current = cloudUser.id;
+      } catch (e) {
+        if (!cancelled) setSyncMsg(`Sync unavailable: ${e instanceof Error ? e.message : "error"}`);
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloudUser]);
+  // L2: debounced push on change.
+  useEffect(() => {
+    if (!cloudUser || syncReadyRef.current !== cloudUser.id) return;
+    const t = setTimeout(() => {
+      void pushCloudState(cloudUser.id, {
+        watchlist, drawings: collectDrawings(),
+        settings: { style, showEma, showRsi },
+      }).then(() => setSyncMsg("Synced.")).catch(() => setSyncMsg("Sync failed — will retry on next change."));
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [cloudUser, watchlist, drawings, style, showEma, showRsi]);
 
   const watchPairs = useMemo(
     () => watchlist.map((s) => symbolInfo(s).pair).filter((p): p is string => !!p),
@@ -477,7 +530,8 @@ export function App() {
           {cloudUser ? (
             <>
               <h3>{cloudUser.email ?? "Signed in"}</h3>
-              <p>Signed in with Google/email. Cloud sync of watchlist, drawings and layouts comes in the next phase — this device copy stays safe.</p>
+              <p>Signed in. Watchlist, drawings and settings sync to your account and follow you across devices.</p>
+              {syncMsg && <p role="status">{syncMsg}</p>}
               <button className="option" onClick={() => { void signOutCloud(); setProfileOpen(false); }}>Sign out</button>
             </>
           ) : (
@@ -816,7 +870,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.5.2
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.6.0
       </footer>
     </div>
   );

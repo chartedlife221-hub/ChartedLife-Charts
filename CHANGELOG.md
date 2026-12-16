@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.6.0 — L2 sync core (2026-12-16)
+
+- Supabase `user_state` table with row-level security: each user
+  can only read/write their own row; anon has no access.
+- On sign-in: cloud state loads, or first time this device's
+  watchlist/drawings/settings import to the account.
+- Changes sync debounced; guest/local use unchanged offline-first.
+- SQL: `supabase/l2-sync.sql` (run once in SQL Editor).
+
 ## v0.5.2 — Watchlist persistence fix (2026-12-16)
 
 - Reload now loads the saved watchlist for the active identity
