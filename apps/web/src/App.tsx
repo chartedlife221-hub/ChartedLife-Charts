@@ -96,6 +96,8 @@ export function App() {
   const [askBusy, setAskBusy] = useState(false);
   const [askMessages, setAskMessages] = useState<ChatMessage[]>([]);
   const [askMarks, setAskMarks] = useState<ClatsMark[]>([]);
+  const [askMeta, setAskMeta] = useState<string | null>(null);
+  const askToken = useRef(0);
   const askSeq = useRef(0);
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -381,7 +383,13 @@ export function App() {
     [showClats, info.pair, interval, closedCount, lastClosedTime],
   );
   const clatsDrawings = useMemo(() => (clats ? marksToDrawings(clats.marks) : []), [clats]);
-  const askDrawings = useMemo(() => marksToDrawings(askMarks), [askMarks]);
+  const dedupedAskMarks = useMemo(() => {
+    const toggleIds = new Set((clats?.marks ?? []).map((m) => m.id));
+    const toggleGeo = new Set((clats?.marks ?? []).map((m) => `${m.type}|${m.a.price.toFixed(6)}|${m.b.price.toFixed(6)}`));
+    return askMarks.filter((m) => !toggleIds.has(m.id.replace(/^[a-z0-9]+:/, "")) &&
+      !toggleGeo.has(`${m.type}|${m.a.price.toFixed(6)}|${m.b.price.toFixed(6)}`));
+  }, [clats, askMarks]);
+  const askDrawings = useMemo(() => marksToDrawings(dedupedAskMarks), [dedupedAskMarks]);
   const overlay = useMemo(() => [...clatsDrawings, ...askDrawings], [clatsDrawings, askDrawings]);
   const selectedMark = selectedId?.startsWith(CLATS_ID_PREFIX)
     ? [...(clats?.marks ?? []), ...askMarks].find((m) => CLATS_ID_PREFIX + m.id === selectedId)
@@ -389,19 +397,25 @@ export function App() {
 
   // Marks drawn by Ask CLATS belong to one symbol: drop them when it changes.
   useEffect(() => {
+    askToken.current++;
     setAskMarks([]);
+    setAskMeta(null);
+    setAskBusy(false);
     setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
-  }, [symbol]);
+  }, [symbol, interval]);
 
   const ask = useCallback(async (text: string) => {
     const add = (from: ChatMessage["from"], lines: string[]) =>
       setAskMessages((prev) => [...prev.slice(-40), { id: ++askSeq.current, from, lines }]);
     add("you", [text]);
+    const token = ++askToken.current;
     setAskBusy(true);
     try {
       const reply = await askClats(text, { symbol, pair: info.pair, interval, candles });
+      if (token !== askToken.current) return; // symbol/timeframe changed mid-flight
       if (reply.clear) {
         setAskMarks([]);
+        setAskMeta(null);
         setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
       } else if (reply.marks.length > 0) {
         // New marks replace older ones with the same id; keep the chart readable.
@@ -410,15 +424,18 @@ export function App() {
           return [...prev.filter((m) => !ids.has(m.id)), ...reply.marks].slice(-60);
         });
       }
+      if (reply.marks.length > 0) setAskMeta(`${info.label} · ${interval} · as of ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
       add("clats", reply.lines);
     } catch {
-      add("clats", ["Something went wrong reading the chart. Try again in a moment."]);
+      if (token === askToken.current) add("clats", ["Something went wrong reading the chart. Try again in a moment."]);
     } finally {
-      setAskBusy(false);
+      if (token === askToken.current) setAskBusy(false);
     }
   }, [symbol, info.pair, interval, candles]);
   const clearAsk = useCallback(() => {
+    askToken.current++;
     setAskMarks([]);
+    setAskMeta(null);
     setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
   }, []);
   const toggleClats = useCallback(() => {
@@ -583,8 +600,9 @@ export function App() {
         <div className="pulse-hero">
           <small>Charted Pulse</small>
           <strong>{last ? last.close.toLocaleString() : "—"}</strong>
+          <span className="pulse-live">{status === "live" ? "● Live · Binance" : status === "not-connected" ? "Feed not connected" : `Feed ${status} · may be delayed`}</span>
           <span className={pulseAvg !== null && pulseAvg >= 0 ? "chg-up" : "chg-down"}>
-            {pulseAvg === null ? pulseMood : `${pulseMood} · watchlist ${pulseAvg >= 0 ? "+" : ""}${pulseAvg.toFixed(2)}%`}
+            {pulseAvg === null ? pulseMood : `${pulseMood} ${pulseAvg >= 0 ? "+" : ""}${pulseAvg.toFixed(2)}%`}
           </span>
         </div>
         {pulseBest && (
@@ -724,7 +742,7 @@ export function App() {
             <div className="toggle-row">
               <span>
                 CLATS marks
-                <small className="toggle-sub">Zones, levels and structure. Analysis only, not advice.</small>
+                <small className="toggle-sub">Zones, levels and structure. Analysis only, not advice. S/R = support/resistance (×touches), EQH/EQL = equal highs/lows, FVG = fair value gap, OB = order block, BOS = break of structure, CHoCH = change of character.</small>
               </span>
               <button
                 className={showClats ? "toggle on" : "toggle"}
@@ -844,6 +862,7 @@ export function App() {
               messages={askMessages}
               busy={askBusy}
               marksShown={askMarks.length}
+              meta={askMeta}
               onAsk={(t) => { void ask(t); }}
               onClear={clearAsk}
               onClose={() => setAskOpen(false)}
@@ -998,7 +1017,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.8.0
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.8.1
       </footer>
     </div>
   );

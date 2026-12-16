@@ -70,7 +70,8 @@ export async function askClats(
     }),
   );
   const answer = answerAsk(req, results, chartTf);
-  const lines = [...answer.lines];
+  const asOf = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const lines = [`Reading ${symbolInfo(chart.symbol).label} ${tfs.map((t) => t.toUpperCase()).join("/")} · as of ${asOf}`, ...answer.lines];
   if (failed.length > 0) lines.unshift(`I couldn't load ${failed.join(", ")} candles just now.`);
   if (lines.length === 0) lines.push("I couldn't read the chart just now. Try again in a moment.");
   return { lines, marks: answer.marks };

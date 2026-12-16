@@ -133,6 +133,33 @@ describe("answerAsk", () => {
     expect(new Set(a.marks.map((m) => m.id)).size).toBe(a.marks.length);
   });
 
+  it("answers support-only with support below price, never resistance", () => {
+    const req = parseAsk("where is support?");
+    expect(req.levelSide).toBe("support");
+    const a = answerAsk(req, { "1h": result }, "1h");
+    expect(a.lines[0]).toMatch(/support below price|no support below price/);
+    expect(a.lines.join(" ")).not.toMatch(/resistance above/);
+    expect(a.marks.every((m) => m.side === "demand")).toBe(true);
+  });
+  it("answers resistance-only and both", () => {
+    expect(parseAsk("resistance?").levelSide).toBe("resistance");
+    const a = answerAsk(parseAsk("resistance?"), { "1h": result }, "1h");
+    expect(a.marks.every((m) => m.side === "supply")).toBe(true);
+    expect(parseAsk("support and resistance").levelSide).toBe("both");
+  });
+  it("reads Arabic support/resistance and full analysis", () => {
+    expect(parseAsk("أين الدعم؟").levelSide).toBe("support");
+    expect(parseAsk("أين الدعم؟").topics).toContain("levels");
+    expect(parseAsk("المقاومة").levelSide).toBe("resistance");
+    expect(parseAsk("تحليل كامل").kind).toBe("full");
+  });
+  it("echoes unknown symbol and unsupported timeframe instead of substituting", () => {
+    const u = parseAsk("SOL support");
+    expect(u.kind).toBe("unsupported-symbol");
+    expect(quickReply(u)![0]).toMatch(/SOL/);
+    const a = answerAsk(parseAsk("1w and 4h support"), { "4h": result }, "4h");
+    expect(a.lines[0]).toMatch(/1w isn't available/);
+  });
   it("adds a no-advice line when advice was asked for", () => {
     const a = answerAsk(parseAsk("should I buy? show support"), { "1h": result }, "1h");
     expect(a.lines).toContain("I can't tell you to buy or sell. This only describes the chart.");

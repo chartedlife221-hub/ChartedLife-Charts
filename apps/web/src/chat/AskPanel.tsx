@@ -12,6 +12,7 @@ interface Props {
   messages: ChatMessage[];
   busy: boolean;
   marksShown: number;
+  meta?: string | null;
   onAsk: (text: string) => void;
   onClear: () => void;
   onClose: () => void;
@@ -36,7 +37,7 @@ export function AskPanel(p: Props) {
     <section className="ask-panel" aria-label="Ask CLATS">
       <header className="ask-head">
         <strong>Ask CLATS</strong>
-        <span className="ask-sub">Chart and trading questions only</span>
+        <span className="ask-sub">Rule-based chart reader — not AI, no buy/sell advice.{p.meta ? ` Marks: ${p.meta}.` : ""}</span>
         {p.marksShown > 0 && (
           <button className="mini-btn" onClick={p.onClear}>Clear {p.marksShown} marks</button>
         )}
@@ -45,7 +46,7 @@ export function AskPanel(p: Props) {
       <div className="ask-list" ref={listRef} role="log" aria-live="polite">
         {p.messages.length === 0 && (
           <p className="ask-empty">
-            Ask me to read or draw on this chart, for example "4H support and resistance",
+            Rule-based, not AI. Ask me to read or draw on this chart, for example "4H support and resistance",
             "trendlines on 1D" or "full analysis".
           </p>
         )}

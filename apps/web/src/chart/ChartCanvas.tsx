@@ -284,6 +284,16 @@ export function ChartCanvas(p: Props) {
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
 
+    // CLATS label collision guard: nudge labels apart, cap drawn labels.
+    const clatsLabelYs: number[] = [];
+    const placeLabelY = (y: number): number | null => {
+      if (clatsLabelYs.length >= 14) return null;
+      let yy = Math.max(12, Math.min(g.priceH - 4, y));
+      for (let i = 0; i < 6 && clatsLabelYs.some((o) => Math.abs(o - yy) < 12); i++) yy += 12;
+      if (yy > g.priceH - 2) return null;
+      clatsLabelYs.push(yy);
+      return yy;
+    };
     // Drawings (+ in-progress draft preview)
     const drawOne = (d: Drawing | Draft, isDraft: boolean) => {
       const A = xyOf(g, d.a);
@@ -337,7 +347,9 @@ export function ChartCanvas(p: Props) {
         ctx.beginPath(); ctx.moveTo(0, A.y); ctx.lineTo(g.plotW, A.y); ctx.stroke();
         if (clatsLabel) {
           const label = `${clatsLabel} · ${fmt(d.a.price)}`;
-          ctx.fillText(label, g.plotW - ctx.measureText(label).width - 8, A.y - 4);
+          const ly = placeLabelY(A.y - 4);
+          // Keep clear of the right price tag / zoom controls.
+          if (ly !== null) ctx.fillText(label, Math.max(4, g.plotW - ctx.measureText(label).width - 52), ly);
         } else {
           ctx.fillText(fmt(d.a.price), 6, A.y - 4);
         }
@@ -379,10 +391,11 @@ export function ChartCanvas(p: Props) {
       if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline" || d.kind === "channel")) {
         ctx.save(); ctx.setLineDash([]);
         ctx.font = "600 10px system-ui, sans-serif";
-        if (d.kind === "rectangle") {
-          ctx.fillText(clatsLabel, Math.min(A.x, B.x) + 4, Math.min(A.y, B.y) + 11);
-        } else {
-          ctx.fillText(clatsLabel, (A.x + rawB.x) / 2 - ctx.measureText(clatsLabel).width / 2, Math.min(A.y, rawB.y) - 4);
+        const ly = placeLabelY(d.kind === "rectangle" ? Math.min(A.y, B.y) + 11 : Math.min(A.y, rawB.y) - 4);
+        if (ly !== null) {
+          const w = ctx.measureText(clatsLabel).width;
+          const lx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : (A.x + rawB.x) / 2 - w / 2;
+          ctx.fillText(clatsLabel, Math.max(4, Math.min(lx, g.plotW - w - 52)), ly);
         }
         ctx.restore();
       }

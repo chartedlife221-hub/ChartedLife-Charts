@@ -13,7 +13,10 @@ export type AskTimeframe = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
 export type AskTopic = "levels" | "trendlines" | "channel" | "zones" | "gaps" | "liquidity" | "structure";
 
 export interface AskRequest {
-  kind: "draw" | "full" | "clear" | "help" | "advice" | "off-topic" | "unsupported-timeframe";
+  kind: "draw" | "full" | "clear" | "help" | "advice" | "off-topic" | "unsupported-timeframe" | "unsupported-symbol";
+  /** For levels: which side was asked. "both" unless only support/resistance named. */
+  levelSide?: "support" | "resistance" | "both";
+  unknownSymbol?: string;
   topics: AskTopic[];
   /** Timeframes the user named, highest first. Empty means "the chart's timeframe". */
   timeframes: AskTimeframe[];
@@ -91,10 +94,31 @@ export function parseAsk(input: string): AskRequest {
   req.timeframes = TF_ORDER.filter((t) => tfs.has(t));
 
   req.topics = TOPIC_PATTERNS.filter(([, re]) => re.test(text)).map(([t]) => t);
-  const wantsFull = FULL.test(text);
+  const ARABIC: [AskTopic, RegExp][] = [
+    ["levels", /(دعم|مقاومة|مقاومه|مستويات)/],
+    ["trendlines", /(خطوط الاتجاه|خط الاتجاه|ترند)/],
+    ["channel", /(قناة|قناه)/],
+    ["zones", /(مناطق|منطقة طلب|منطقة عرض|طلب وعرض)/],
+    ["gaps", /(فجوة|فجوه)/],
+    ["liquidity", /(سيولة|سيوله)/],
+    ["structure", /(هيكل|بنية السوق|بنيه السوق)/],
+  ];
+  for (const [t, re] of ARABIC) if (re.test(text) && !req.topics.includes(t)) req.topics.push(t);
+  const wantsSupport = /\bsupport\b/.test(text) || /دعم/.test(text);
+  const wantsResistance = /\bresistance\b/.test(text) || /(مقاومة|مقاومه)/.test(text);
+  req.levelSide = wantsSupport && !wantsResistance ? "support" : wantsResistance && !wantsSupport ? "resistance" : "both";
+  if (!req.symbol) {
+    const known = /\b(sol|solana|xrp|ada|cardano|doge|dogecoin|avax|link|chainlink|dot|polkadot|ltc|litecoin|near|atom|uni|trx|shib|pepe|bnb)\b/.exec(text);
+    const pair = /\b([a-z]{2,12}usdt)\b/.exec(text);
+    if (known) req.unknownSymbol = known[1]!.toUpperCase();
+    else if (pair) req.unknownSymbol = pair[1]!.toUpperCase();
+  }
+  const wantsFull = FULL.test(text) || /(تحليل كامل|تحليل شامل)/.test(text);
 
-  if (CLEAR.test(text) && (req.topics.length > 0 || /\b(marks?|drawings?|lines?|chart|it|them|everything|all)\b/.test(text))) {
+  if ((CLEAR.test(text) || /(امسح|احذف|إزالة|ازالة)/.test(text)) && (req.topics.length > 0 || /\b(marks?|drawings?|lines?|chart|it|them|everything|all)\b/.test(text))) {
     req.kind = "clear";
+  } else if (req.unknownSymbol) {
+    req.kind = "unsupported-symbol";
   } else if (req.unsupported && req.timeframes.length === 0) {
     req.kind = "unsupported-timeframe";
   } else if (req.topics.length > 0) {
@@ -135,6 +159,8 @@ export function quickReply(req: AskRequest): string[] | null {
         "I can't tell you to buy or sell, or give entries, stops or targets.",
         "I can show you what the chart is doing. Try \"full analysis\" or \"4H support and resistance\".",
       ];
+    case "unsupported-symbol":
+      return [`I can't read ${req.unknownSymbol} yet — I only read GOLD, BTC, ETH and PAXG charts. Switch the chart first, then ask again.`];
     case "unsupported-timeframe":
       return [`${req.unsupported} isn't available yet. Timeframes: 1m, 5m, 15m, 1H, 4H, 1D.`];
     default:
@@ -173,13 +199,14 @@ function tagged(marks: readonly ClatsMark[], tf: AskTimeframe): ClatsMark[] {
   return marks.map((m) => ({ ...m, id: `${tf}:${m.id}`, label: `${TF_LABEL[tf]} ${m.label}` }));
 }
 
-function marksFor(topic: AskTopic, r: TimeframeResult): ClatsMark[] {
+function marksFor(topic: AskTopic, r: TimeframeResult, side: AskRequest["levelSide"] = "both"): ClatsMark[] {
   if (topic === "trendlines") return r.lines.trendlines;
   if (topic === "channel") return r.lines.channel ? [r.lines.channel] : [];
   const types = TOPIC_TYPES[topic];
   // Structure labels are past breaks by nature; other kinds keep only live zones.
   return r.analysis.marks.filter(
-    (m) => types.includes(m.type) && (topic === "structure" || m.status !== "broken"),
+    (m) => types.includes(m.type) && (topic === "structure" || m.status !== "broken") &&
+      (topic !== "levels" || side === "both" || (side === "support" ? m.side === "demand" : m.side === "supply")),
   );
 }
 
@@ -193,10 +220,12 @@ function structureLine(tf: AskTimeframe, a: ClatsAnalysis): string {
   return `${TF_LABEL[tf]} structure: ${state}${last}.`;
 }
 
-function levelLine(tf: AskTimeframe, a: ClatsAnalysis): string {
+function levelLine(tf: AskTimeframe, a: ClatsAnalysis, side: AskRequest["levelSide"] = "both"): string {
   const lv = a.marks.filter((m) => m.type === "LEVEL");
   const sup = lv.filter((m) => m.label.startsWith("S")).map((m) => fmtPrice(m.a.price));
   const res = lv.filter((m) => m.label.startsWith("R")).map((m) => fmtPrice(m.a.price));
+  if (side === "support") return sup.length ? `${TF_LABEL[tf]} support below price: ${sup.join(", ")}.` : `${TF_LABEL[tf]}: no support below price with two or more turns yet.`;
+  if (side === "resistance") return res.length ? `${TF_LABEL[tf]} resistance above price: ${res.join(", ")}.` : `${TF_LABEL[tf]}: no resistance above price with two or more turns yet.`;
   if (sup.length + res.length === 0) return `${TF_LABEL[tf]}: no support or resistance with two or more turns yet.`;
   const parts = [];
   if (sup.length) parts.push(`support ${sup.join(", ")}`);
@@ -236,9 +265,9 @@ function liquidityLine(tf: AskTimeframe, a: ClatsAnalysis): string {
   return `${TF_LABEL[tf]} liquidity: ${pools.join(", ")}.`;
 }
 
-function topicLine(topic: AskTopic, tf: AskTimeframe, r: TimeframeResult): string {
+function topicLine(topic: AskTopic, tf: AskTimeframe, r: TimeframeResult, side: AskRequest["levelSide"] = "both"): string {
   switch (topic) {
-    case "levels": return levelLine(tf, r.analysis);
+    case "levels": return levelLine(tf, r.analysis, side);
     case "trendlines": return trendLine(tf, r.lines);
     case "channel": return channelLine(tf, r.lines);
     case "zones": return zoneLine(tf, r.analysis, "ORDER_BLOCK", "order blocks");
@@ -265,8 +294,8 @@ export function answerAsk(
     for (const tf of tfs) {
       const r = results[tf]!;
       for (const topic of req.topics) {
-        lines.push(topicLine(topic, tf, r));
-        marks.push(...tagged(marksFor(topic, r), tf));
+        lines.push(topicLine(topic, tf, r, req.levelSide));
+        marks.push(...tagged(marksFor(topic, r, req.levelSide), tf));
       }
     }
   } else if (req.kind === "full") {
@@ -290,6 +319,7 @@ export function answerAsk(
       if (!tfs.includes("1d") && !tfs.includes("4h")) marks.push(...tagged(marksFor("levels", r), zoneTf));
     }
   }
+  if (lines.length > 0 && req.unsupported) lines.unshift(`${req.unsupported} isn't available yet, so I read the timeframe you named that is.`);
   if (lines.length > 0) {
     if (req.askedAdvice) lines.push("I can't tell you to buy or sell. This only describes the chart.");
     lines.push(ASK_DISCLAIMER);

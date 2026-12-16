@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.8.1 — CLATS hardening (2026-12-16)
+
+- Ask CLATS: support-only questions answer support below price (never
+  resistance instead); resistance-only and both likewise. Arabic
+  دعم/مقاومة/تحليل كامل keywords. Unknown symbols and unsupported
+  timeframes are echoed back, not silently substituted. Answers start
+  with symbol/timeframe/as-of; panel states rule-based, not AI.
+- Race guard: switching symbol/timeframe mid-ask discards the late
+  reply and clears Ask marks/meta. Toggle + Ask marks deduped.
+- CLATS labels: collision-nudged, capped, kept inside the right edge
+  clear of price tag/zoom; legend in Indicators panel. Copy keeps label.
+- Pulse mood no longer truncates; Live/feed status shown near price.
+
 ## v0.8.0 — Ask CLATS chat (2026-12-16)
 
 - Web: Ask CLATS button opens a chat beside the chart. Type a request

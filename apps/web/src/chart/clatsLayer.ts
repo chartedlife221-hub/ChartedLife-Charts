@@ -60,6 +60,7 @@ export function copyAsUserDrawing(d: Drawing): Drawing {
     color: d.color,
     ...(d.width ? { width: d.width } : {}),
     ...(d.lineStyle ? { lineStyle: d.lineStyle } : {}),
+    ...(d.text ? { text: d.text } : {}),
   };
   if (d.c) copy.c = d.c;
   if (d.extendRight) copy.extendRight = true;
