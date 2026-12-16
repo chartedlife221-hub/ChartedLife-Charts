@@ -16,6 +16,9 @@ interface Props {
   onAsk: (text: string) => void;
   onClear: () => void;
   onClose: () => void;
+  /** Collapsed after an answer so the drawn marks stay visible. */
+  minimized?: boolean;
+  onExpand?: () => void;
 }
 
 /** Ask CLATS: a trading-only chat that reads and draws on the chart. */
@@ -33,6 +36,20 @@ export function AskPanel(p: Props) {
     setText("");
   };
 
+  if (p.minimized) {
+    const last = [...p.messages].reverse().find((m) => m.from === "clats");
+    return (
+      <section className="ask-panel ask-min" aria-label="Ask CLATS answer">
+        <header className="ask-head">
+          <strong>Ask CLATS</strong>
+          <span className="ask-sub">Rule-based · not AI{p.meta ? ` · Marks: ${p.meta}` : ""}</span>
+          <button className="mini-btn" onClick={p.onExpand}>Expand</button>
+          <button className="icon-btn" aria-label="Close Ask CLATS" onClick={p.onClose}>✕</button>
+        </header>
+        {last && <p className="ask-min-line">{last.lines.slice(0, 2).join(" ")}</p>}
+      </section>
+    );
+  }
   return (
     <section className="ask-panel" aria-label="Ask CLATS">
       <header className="ask-head">
@@ -69,7 +86,7 @@ export function AskPanel(p: Props) {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="e.g. draw 4H support and resistance"
+          placeholder="Ask: 4H support…"
           aria-label="Ask CLATS"
           maxLength={200}
         />

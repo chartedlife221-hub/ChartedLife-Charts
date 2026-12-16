@@ -26,6 +26,10 @@ interface Props {
   style: DrawingStyle;
   /** Read-only CLATS layer, drawn under the user's drawings. Never saved. */
   overlay?: LayerDrawing[];
+  /** Feed state for the honest LIVE/delayed pill at the price tag. */
+  feedStatus?: string;
+  /** Increment to reset the price scale to auto (e.g. marks cleared). */
+  scaleResetSignal?: number;
 }
 
 const UP = "#26a69a";
@@ -287,12 +291,23 @@ export function ChartCanvas(p: Props) {
     // CLATS label collision guard: nudge labels apart, cap drawn labels.
     const clatsLabelYs: number[] = [];
     const placeLabelY = (y: number): number | null => {
-      if (clatsLabelYs.length >= 14) return null;
-      let yy = Math.max(12, Math.min(g.priceH - 4, y));
-      for (let i = 0; i < 6 && clatsLabelYs.some((o) => Math.abs(o - yy) < 12); i++) yy += 12;
-      if (yy > g.priceH - 2) return null;
-      clatsLabelYs.push(yy);
-      return yy;
+      if (clatsLabelYs.length >= 12) return null;
+      // Stagger both ways, clamped below the OHLC pill and inside the plot.
+      for (const off of [0, 13, -13, 26, -26, 39, -39, 52, -52]) {
+        const yy = y + off;
+        if (yy < 36 || yy > g.priceH - 6) continue;
+        if (clatsLabelYs.some((o) => Math.abs(o - yy) < 13)) continue;
+        clatsLabelYs.push(yy);
+        return yy;
+      }
+      return null;
+    };
+    const labelBg = (text: string, x: number, y: number) => {
+      const w = ctx.measureText(text).width;
+      ctx.save(); ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(8,12,18,.78)";
+      ctx.beginPath(); ctx.roundRect(x - 3, y - 10, w + 6, 14, 3); ctx.fill();
+      ctx.restore();
     };
     // Drawings (+ in-progress draft preview)
     const drawOne = (d: Drawing | Draft, isDraft: boolean) => {
@@ -349,7 +364,12 @@ export function ChartCanvas(p: Props) {
           const label = `${clatsLabel} · ${fmt(d.a.price)}`;
           const ly = placeLabelY(A.y - 4);
           // Keep clear of the right price tag / zoom controls.
-          if (ly !== null) ctx.fillText(label, Math.max(4, g.plotW - ctx.measureText(label).width - 52), ly);
+          if (ly !== null) {
+            const lx = Math.max(4, g.plotW - ctx.measureText(label).width - 52);
+            labelBg(label, lx, ly);
+            ctx.fillStyle = st.color;
+            ctx.fillText(label, lx, ly);
+          }
         } else {
           ctx.fillText(fmt(d.a.price), 6, A.y - 4);
         }
@@ -395,7 +415,10 @@ export function ChartCanvas(p: Props) {
         if (ly !== null) {
           const w = ctx.measureText(clatsLabel).width;
           const lx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : (A.x + rawB.x) / 2 - w / 2;
-          ctx.fillText(clatsLabel, Math.max(4, Math.min(lx, g.plotW - w - 52)), ly);
+          const fx = Math.max(4, Math.min(lx, g.plotW - w - 52));
+          labelBg(clatsLabel, fx, ly);
+          ctx.fillStyle = st.color;
+          ctx.fillText(clatsLabel, fx, ly);
         }
         ctx.restore();
       }
@@ -439,16 +462,21 @@ export function ChartCanvas(p: Props) {
     const maxLabels = Math.max(3, Math.floor(g.plotW / 92));
     const labelEvery = Math.max(1, Math.ceil(view.visible / maxLabels));
     let lastLabelX = -Infinity;
+    let lastLabelDay = -1;
     for (let i = g.start; i < g.end; i += labelEvery) {
       const c = p.candles[i];
       if (!c) continue;
       const d = new Date(c.time);
+      const day = d.getDate();
+      const withDate = p.interval !== "1d" && day !== lastLabelDay;
       const label = p.interval === "1d"
         ? d.toLocaleDateString([], { month: "short", day: "numeric" })
-        : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      const x = Math.max(54, Math.min(g.xForIndex(i) - 16, g.plotW - 42));
+        : (withDate ? `${d.toLocaleDateString([], { month: "short", day: "numeric" })} · ` : "") +
+          d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const x = Math.max(54, Math.min(g.xForIndex(i) - 16, g.plotW - (withDate ? 96 : 42)));
       if (x - lastLabelX < 76) continue;
       lastLabelX = x;
+      lastLabelDay = day;
       ctx.fillStyle = TEXT;
       ctx.fillText(label, x, size.h - 6);
     }
@@ -466,6 +494,18 @@ export function ChartCanvas(p: Props) {
     ctx.fillText(fmt(last.close), g.plotW + 7, chipY + 13);
     ctx.font = "11px system-ui, sans-serif";
     ctx.fillText(countdown, g.plotW + 7, chipY + 26);
+    // Honest feed pill beside the price tag.
+    const feedLabel = p.feedStatus === "live" ? "● LIVE"
+      : p.feedStatus === "reconnecting" ? "RECONNECTING"
+      : p.feedStatus === "error" ? "FEED ERROR"
+      : p.feedStatus === "not-connected" ? "NO FEED" : "LOADING";
+    ctx.font = "bold 9px system-ui, sans-serif";
+    const fw = ctx.measureText(feedLabel).width + 10;
+    ctx.fillStyle = p.feedStatus === "live" ? "rgba(38,166,154,.92)" : "rgba(90,100,115,.92)";
+    ctx.beginPath(); ctx.roundRect(g.plotW - fw - 6, chipY + 4, fw, 15, 7); ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(feedLabel, g.plotW - fw - 1, chipY + 15);
+    ctx.font = "11px system-ui, sans-serif";
 
     // Drawing handles LAST so axis/price labels never cover them.
     const handle = (x: number, y: number, active: boolean) => {
@@ -499,7 +539,7 @@ export function ChartCanvas(p: Props) {
       handle(A.x, A.y, true);
       handle(B.x, B.y, true);
     }
-  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.showEma, p.showRsi, p.style, p.tool, size, view.visible, xyOf]);
+  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.showEma, p.showRsi, p.style, p.tool, p.feedStatus, size, view.visible, xyOf]);
 
   // ---- interaction -----------------------------------------------------
   const localPos = (e: React.PointerEvent) => {
@@ -560,6 +600,10 @@ export function ChartCanvas(p: Props) {
     }
     return null;
   };
+
+  useEffect(() => {
+    if (p.scaleResetSignal) setManualRange(null);
+  }, [p.scaleResetSignal]);
 
   const resetView = useCallback(() => {
     setView(DEFAULT_VIEW);

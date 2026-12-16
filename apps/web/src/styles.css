@@ -715,3 +715,11 @@ footer { font-size: 11px; opacity: .85; }
 
 .pulse-live{font-size:10.5px!important;color:var(--muted);font-weight:600}
 .ask-form input{font-size:16px}
+
+/* v0.8.2 hardening */
+.clats-legend{position:absolute;left:58px;bottom:34px;z-index:14;padding:3px 8px;border-radius:999px;background:rgba(10,15,22,.82);border:1px solid rgba(201,162,75,.4);color:#e8c877;font-size:10.5px;pointer-events:none;max-width:calc(100% - 170px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ask-min{top:auto;bottom:12px;height:auto;max-height:34%}
+.ask-min-line{margin:0;padding:8px 12px;color:#c9d6e4;font-size:12.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ask-quick{scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.pulse-live{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+@media (max-width:640px){.ask-min{height:auto;max-height:36%}.clats-legend{left:54px;bottom:30px}}

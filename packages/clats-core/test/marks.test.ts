@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  analyzeChart, findStructure, findSwings, usableCandles,
-  type ClatsCandle,
+  analyzeChart, findStructure, findSwings, mergeNearLevels, usableCandles,
+  type ClatsCandle, type ClatsMark,
 } from "../src/index.js";
 
 const MIN = 60_000;
@@ -141,5 +141,24 @@ describe("levels", () => {
     expect(res?.a.price).toBeCloseTo(110.2);
     expect(sup?.a.price).toBeCloseTo(99.8);
     expect(res?.label).toBe("R ×3");
+  });
+});
+
+describe("mergeNearLevels", () => {
+  const level = (id: string, price: number, side: ClatsMark["side"]): ClatsMark => ({
+    id, type: "LEVEL", shape: "hline", side,
+    a: { time: 0, price }, b: { time: 0, price },
+    extendRight: true, status: "tested", label: side === "supply" ? "R ×2" : "S ×2",
+    reason: "turns", strength: 2,
+  });
+  it("merges same-side levels within 0.15% into one zone, keeps far/opposite", () => {
+    const out = mergeNearLevels([
+      level("a", 44570, "supply"), level("b", 44627, "supply"),
+      level("c", 45220, "supply"), level("d", 44600, "demand"),
+    ]);
+    const zones = out.filter((m) => m.label.includes("zone"));
+    expect(zones).toHaveLength(1);
+    expect(zones[0]!.label).toBe("R zone ×2");
+    expect(out).toHaveLength(3);
   });
 });

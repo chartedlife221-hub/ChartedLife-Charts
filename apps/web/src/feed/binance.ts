@@ -6,6 +6,8 @@ export interface SymbolInfo {
   /** Binance pair, or null when no feed is connected (DXY). */
   pair: string | null;
   note: string;
+  /** False for typed pairs not yet checked against Binance. */
+  verified?: boolean;
   /** Which Binance market the pair lives on. Absent means spot. */
   market?: Market;
 }
@@ -13,8 +15,8 @@ export interface SymbolInfo {
 export type Market = "spot" | "futures";
 
 export const SYMBOLS: SymbolInfo[] = [
-  { symbol: "BTCUSDT", label: "BTC / USDT", pair: "BTCUSDT", note: "Binance live" },
-  { symbol: "ETHUSDT", label: "ETH / USDT", pair: "ETHUSDT", note: "Binance live" },
+  { symbol: "BTCUSDT", label: "BTC / USDT", pair: "BTCUSDT", note: "Binance live", verified: true },
+  { symbol: "ETHUSDT", label: "ETH / USDT", pair: "ETHUSDT", note: "Binance live", verified: true },
   {
     symbol: "XAUUSDT",
     label: "GOLD (XAUUSDT perp)",
@@ -36,7 +38,7 @@ export function symbolInfo(symbol: string): SymbolInfo {
   const builtin = SYMBOLS.find((s) => s.symbol === symbol);
   if (builtin) return builtin;
   const base = symbol.endsWith("USDT") ? symbol.slice(0, -4) : symbol;
-  return { symbol, label: `${base} / USDT`, pair: symbol, note: "Binance live" };
+  return { symbol, label: `${base} / USDT`, pair: symbol, note: "Not verified — tap to check on Binance", verified: false };
 }
 
 export const INTERVALS: Interval[] = ["1m", "5m", "15m", "1h", "4h", "1d"];

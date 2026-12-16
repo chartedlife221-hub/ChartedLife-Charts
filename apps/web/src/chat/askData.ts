@@ -33,6 +33,8 @@ export interface AskReply {
   marks: ClatsMark[];
   /** True when the user asked to clear what CLATS drew. */
   clear?: boolean;
+  /** Provenance of drawn marks, e.g. "BTC / USDT · 15M/4H · as of 02:48 PM". */
+  meta?: string;
 }
 
 /**
@@ -74,5 +76,7 @@ export async function askClats(
   const lines = [`Reading ${symbolInfo(chart.symbol).label} ${tfs.map((t) => t.toUpperCase()).join("/")} · as of ${asOf}`, ...answer.lines];
   if (failed.length > 0) lines.unshift(`I couldn't load ${failed.join(", ")} candles just now.`);
   if (lines.length === 0) lines.push("I couldn't read the chart just now. Try again in a moment.");
-  return { lines, marks: answer.marks };
+  return answer.marks.length
+    ? { lines, marks: answer.marks, meta: `${symbolInfo(chart.symbol).label} · ${tfs.map((t) => t.toUpperCase()).join("/")} · as of ${asOf}` }
+    : { lines, marks: answer.marks };
 }

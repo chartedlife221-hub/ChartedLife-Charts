@@ -4,7 +4,7 @@ import {
   normalizeSymbolInput, validateDrawings, validateDrawingStyle, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle,
 } from "@chartedlife/chart-engine";
-import { analyzeChart, type ClatsMark } from "@chartedlife/clats-core";
+import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
 import { CLATS_ID_PREFIX, copyAsUserDrawing, marksToDrawings } from "./chart/clatsLayer.js";
 import { AskPanel, type ChatMessage } from "./chat/AskPanel.js";
@@ -97,6 +97,9 @@ export function App() {
   const [askMessages, setAskMessages] = useState<ChatMessage[]>([]);
   const [askMarks, setAskMarks] = useState<ClatsMark[]>([]);
   const [askMeta, setAskMeta] = useState<string | null>(null);
+  const [askMinimized, setAskMinimized] = useState(false);
+  const [scaleReset, setScaleReset] = useState(0);
+  const [validated, setValidated] = useState<ReadonlySet<string>>(new Set());
   const askToken = useRef(0);
   const askSeq = useRef(0);
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
@@ -174,8 +177,8 @@ export function App() {
 
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const syncReadyRef = useRef<string | null>(null);
-  const stateRef = useRef({ watchlist, style, showEma, showRsi });
-  stateRef.current = { watchlist, style, showEma, showRsi };
+  const stateRef = useRef({ watchlist, style, showEma, showRsi, showClats });
+  stateRef.current = { watchlist, style, showEma, showRsi, showClats };
   // L2: on sign-in, cloud wins if present; first time, import this device.
   useEffect(() => {
     if (!cloudUser) { syncReadyRef.current = null; return; }
@@ -193,6 +196,7 @@ export function App() {
           if (st) {
             if (typeof st.showEma === "boolean") setShowEma(st.showEma);
             if (typeof st.showRsi === "boolean") setShowRsi(st.showRsi);
+            if (typeof st.showClats === "boolean") { setShowClats(st.showClats); saveJson("chartedlife.showClats", st.showClats); }
             if (st.style) setStyle(validateDrawingStyle(st.style, DEFAULT_DRAWING_STYLE));
           }
           setSyncMsg("Synced from your account.");
@@ -200,7 +204,7 @@ export function App() {
           const cur = stateRef.current;
           await pushCloudState(cloudUser.id, {
             watchlist: cur.watchlist, drawings: collectDrawings(),
-            settings: { style: cur.style, showEma: cur.showEma, showRsi: cur.showRsi },
+            settings: { style: cur.style, showEma: cur.showEma, showRsi: cur.showRsi, showClats: cur.showClats },
           });
           if (!cancelled) setSyncMsg("This device imported to your account.");
         }
@@ -218,11 +222,11 @@ export function App() {
     const t = setTimeout(() => {
       void pushCloudState(cloudUser.id, {
         watchlist, drawings: collectDrawings(),
-        settings: { style, showEma, showRsi },
+        settings: { style, showEma, showRsi, showClats },
       }).then(() => setSyncMsg("Synced.")).catch(() => setSyncMsg("Sync failed — will retry on next change."));
     }, 1200);
     return () => clearTimeout(t);
-  }, [cloudUser, watchlist, drawings, style, showEma, showRsi]);
+  }, [cloudUser, watchlist, drawings, style, showEma, showRsi, showClats]);
 
   const watchPairs = useMemo(
     () => watchlist.map((s) => symbolInfo(s).pair).filter((p): p is string => !!p),
@@ -319,6 +323,7 @@ export function App() {
         return;
       }
       setSearchBusy(false);
+      setValidated((prev) => new Set(prev).add(target.symbol));
     }
     setSymbol(target.symbol);
     setSearchOpen(false);
@@ -382,15 +387,16 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [showClats, info.pair, interval, closedCount, lastClosedTime],
   );
-  const clatsDrawings = useMemo(() => (clats ? marksToDrawings(clats.marks) : []), [clats]);
   const dedupedAskMarks = useMemo(() => {
     const toggleIds = new Set((clats?.marks ?? []).map((m) => m.id));
     const toggleGeo = new Set((clats?.marks ?? []).map((m) => `${m.type}|${m.a.price.toFixed(6)}|${m.b.price.toFixed(6)}`));
     return askMarks.filter((m) => !toggleIds.has(m.id.replace(/^[a-z0-9]+:/, "")) &&
       !toggleGeo.has(`${m.type}|${m.a.price.toFixed(6)}|${m.b.price.toFixed(6)}`));
   }, [clats, askMarks]);
-  const askDrawings = useMemo(() => marksToDrawings(dedupedAskMarks), [dedupedAskMarks]);
-  const overlay = useMemo(() => [...clatsDrawings, ...askDrawings], [clatsDrawings, askDrawings]);
+  const overlay = useMemo(
+    () => marksToDrawings(mergeNearLevels([...(clats?.marks ?? []), ...dedupedAskMarks])),
+    [clats, dedupedAskMarks],
+  );
   const selectedMark = selectedId?.startsWith(CLATS_ID_PREFIX)
     ? [...(clats?.marks ?? []), ...askMarks].find((m) => CLATS_ID_PREFIX + m.id === selectedId)
     : undefined;
@@ -418,13 +424,12 @@ export function App() {
         setAskMeta(null);
         setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
       } else if (reply.marks.length > 0) {
-        // New marks replace older ones with the same id; keep the chart readable.
-        setAskMarks((prev) => {
-          const ids = new Set(reply.marks.map((m) => m.id));
-          return [...prev.filter((m) => !ids.has(m.id)), ...reply.marks].slice(-60);
-        });
+        // Each question replaces the previous Ask set: no silent stacking
+        // across questions/timeframes, header provenance stays exact.
+        setAskMarks(reply.marks.slice(-60));
+        setAskMeta(reply.meta ?? `${info.label} · ${interval}`);
+        setAskMinimized(true); // collapse so drawn marks are visible
       }
-      if (reply.marks.length > 0) setAskMeta(`${info.label} · ${interval} · as of ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
       add("clats", reply.lines);
     } catch {
       if (token === askToken.current) add("clats", ["Something went wrong reading the chart. Try again in a moment."]);
@@ -436,15 +441,23 @@ export function App() {
     askToken.current++;
     setAskMarks([]);
     setAskMeta(null);
+    setScaleReset((n) => n + 1);
     setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
   }, []);
   const toggleClats = useCallback(() => {
-    setShowClats((prev) => {
-      saveJson("chartedlife.showClats", !prev);
-      return !prev;
-    });
+    // Toggle reflects Ask marks too: turning off clears both layers.
+    if (showClats || askMarks.length > 0) {
+      setShowClats(false);
+      saveJson("chartedlife.showClats", false);
+      setAskMarks([]);
+      setAskMeta(null);
+      setScaleReset((n) => n + 1);
+    } else {
+      setShowClats(true);
+      saveJson("chartedlife.showClats", true);
+    }
     setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
-  }, []);
+  }, [showClats, askMarks.length]);
   const copyMark = useCallback(() => {
     const d = overlay.find((x) => x.id === selectedId);
     if (!d) return;
@@ -550,6 +563,9 @@ export function App() {
             <div className="search-results" role="listbox">
               {searchBusy && <div className="search-note">Checking symbol on Binance…</div>}
               {searchError && <div className="search-note search-error" role="alert">{searchError}</div>}
+              {query.trim() && searchResults.length > 0 && !searchResults.some((s) => s.verified !== false) && (
+                <div className="search-note">No verified match. Tap to check on Binance.</div>
+              )}
               {searchResults.map((s) => {
                 const t = s.pair ? tickers[s.pair] : undefined;
                 return (
@@ -569,7 +585,7 @@ export function App() {
                 );
               })}
               {searchResults.length === 0 && (
-                <div className="search-note">No match. Try a ticker like SOL or a pair like SOLUSDT.</div>
+                <div className="search-note">No results. Try a ticker like SOL or a pair like SOLUSDT.</div>
               )}
             </div>
           )}
@@ -600,7 +616,7 @@ export function App() {
         <div className="pulse-hero">
           <small>Charted Pulse</small>
           <strong>{last ? last.close.toLocaleString() : "—"}</strong>
-          <span className="pulse-live">{status === "live" ? "● Live · Binance" : status === "not-connected" ? "Feed not connected" : `Feed ${status} · may be delayed`}</span>
+          <span className="pulse-live">{status === "live" ? "● Live · Binance" : status === "not-connected" ? "Feed not connected" : status === "reconnecting" ? "Feed reconnecting…" : "Feed loading…"}</span>
           <span className={pulseAvg !== null && pulseAvg >= 0 ? "chg-up" : "chg-down"}>
             {pulseAvg === null ? pulseMood : `${pulseMood} ${pulseAvg >= 0 ? "+" : ""}${pulseAvg.toFixed(2)}%`}
           </span>
@@ -682,11 +698,11 @@ export function App() {
           aria-expanded={openPanel === "indicators"}
           aria-haspopup="true"
         >
-          Indicators{(showEma || showRsi || showClats) && <span className="active-dot" />}
+          Indicators{(showEma || showRsi || showClats || askMarks.length > 0) && <span className="active-dot" />}
         </button>
         <button
           className={askOpen ? "pill on" : "pill"}
-          onClick={() => setAskOpen((o) => !o)}
+          onClick={() => { setAskOpen((o) => !o); setAskMinimized(false); }}
           aria-pressed={askOpen}
         >
           Ask CLATS{askMarks.length > 0 && <span className="active-dot" />}
@@ -741,14 +757,14 @@ export function App() {
             </div>
             <div className="toggle-row">
               <span>
-                CLATS marks
+                CLATS marks{!showClats && askMarks.length > 0 ? " (Ask marks showing)" : ""}
                 <small className="toggle-sub">Zones, levels and structure. Analysis only, not advice. S/R = support/resistance (×touches), EQH/EQL = equal highs/lows, FVG = fair value gap, OB = order block, BOS = break of structure, CHoCH = change of character.</small>
               </span>
               <button
-                className={showClats ? "toggle on" : "toggle"}
+                className={showClats || askMarks.length > 0 ? "toggle on" : "toggle"}
                 onClick={toggleClats}
                 aria-label="Toggle CLATS marks"
-                aria-pressed={showClats}
+                aria-pressed={showClats || askMarks.length > 0}
               />
             </div>
           </div>
@@ -812,7 +828,7 @@ export function App() {
       <div className="symbol-line">
         <strong>{info.label}</strong> · {interval}
         {last && <> · last {last.close.toLocaleString()}</>}
-        <span className="note">{info.note}</span>
+        <span className="note">{info.verified === false && validated.has(symbol) ? "Binance live (checked on tap)" : info.note}</span>
         {gaps.length > 0 && (
           <span className="gap-note" role="status">
             ⚠ data gap: {gaps.length} missing candle{gaps.length === 1 ? "" : "s"}
@@ -847,6 +863,8 @@ export function App() {
               showRsi={showRsi}
               style={style}
               overlay={overlay}
+              feedStatus={status}
+              scaleResetSignal={scaleReset}
             />
           ) : (
             <div className="empty">
@@ -857,6 +875,9 @@ export function App() {
               </p>
             </div>
           )}
+          {overlay.length > 0 && (
+            <div className="clats-legend" aria-label="CLATS legend">R resistance · S support · dashed = nearest</div>
+          )}
           {askOpen && (
             <AskPanel
               messages={askMessages}
@@ -865,7 +886,9 @@ export function App() {
               meta={askMeta}
               onAsk={(t) => { void ask(t); }}
               onClear={clearAsk}
-              onClose={() => setAskOpen(false)}
+              minimized={askMinimized}
+              onExpand={() => setAskMinimized(false)}
+              onClose={() => { setAskOpen(false); setAskMinimized(false); }}
             />
           )}
           {selectedMark && (
@@ -1017,7 +1040,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.8.1
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.8.2
       </footer>
     </div>
   );

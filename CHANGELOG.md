@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.8.2 — CLATS/search hardening (2026-12-16)
+
+- CLATS labels stagger both ways below the OHLC pill with legibility
+  backing; near-duplicate levels (within 0.15%, same side) merge into
+  one zone label. Persistent R/S/dashed legend chip while marks show.
+- Ask CLATS: each question replaces the previous mark set (no silent
+  stacking across questions/timeframes), header provenance matches the
+  marks, and the panel collapses after an answer so marks are visible.
+  Indicators toggle reflects Ask marks; turning it off clears both.
+  Clearing marks resets the price scale to auto.
+- Search honesty: typed pairs are labelled "Not verified — tap to
+  check on Binance" until validated on tap; no-verified-match and
+  no-results states. Never shown as "Binance live" before checking.
+- LIVE/feed pill beside the axis price tag (honest by feed status);
+  Pulse loading text no longer truncates mid-word; Ask chips fade at
+  the scroll edge, shorter placeholder; time axis shows the date when
+  the day changes. CLATS toggle now syncs with account settings.
+
 ## v0.8.1 — CLATS hardening (2026-12-16)
 
 - Ask CLATS: support-only questions answer support below price (never

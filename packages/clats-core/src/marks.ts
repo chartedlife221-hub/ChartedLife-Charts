@@ -522,3 +522,30 @@ export function analyzeChart(
   }
   return { marks, structure: state, swings, events, atr: atrNow, candlesUsed: used.length, notes };
 }
+
+/**
+ * Merge near-duplicate LEVEL marks (same side, within tolerance) into one
+ * zone mark so labels do not stack into illegibility. Descriptive only.
+ */
+export function mergeNearLevels(marks: readonly ClatsMark[], tolerancePct = 0.0015): ClatsMark[] {
+  const levels = marks.filter((m) => m.type === "LEVEL" && m.shape === "hline")
+    .sort((a, b) => a.a.price - b.a.price);
+  const rest = marks.filter((m) => !(m.type === "LEVEL" && m.shape === "hline"));
+  const merged: ClatsMark[] = [];
+  for (const m of levels) {
+    const prevIdx = merged.map((x) => x.side).lastIndexOf(m.side);
+    const prev = prevIdx >= 0 ? merged[prevIdx] : undefined;
+    const near = prev && prev.a.price > 0 &&
+      Math.abs(m.a.price - prev.a.price) / prev.a.price <= tolerancePct;
+    if (!near || !prev) { merged.push(m); continue; }
+    const count = Number(/zone ×(\d+)/.exec(prev.label)?.[1] ?? 1) + 1;
+    const sideLabel = m.side === "supply" ? "R" : m.side === "demand" ? "S" : "Level";
+    merged[prevIdx] = {
+      ...prev,
+      label: `${sideLabel} zone ×${count}`,
+      reason: `${prev.reason} Merged with a near-duplicate level at ${m.a.price} into one zone label.`,
+      strength: Math.max(prev.strength, m.strength) as 1 | 2 | 3,
+    };
+  }
+  return [...rest, ...merged];
+}
