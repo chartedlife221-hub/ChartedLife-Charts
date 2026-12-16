@@ -291,7 +291,7 @@ export function ChartCanvas(p: Props) {
       const ext = !isDraft && "extendRight" in d && d.extendRight === true;
       const B = !ext ? rawB
         : d.kind === "rectangle" ? { x: Math.max(rawB.x, g.plotW), y: rawB.y }
-        : d.kind === "trendline" ? extendToRight(A, rawB, g.plotW)
+        : d.kind === "trendline" || d.kind === "channel" ? extendToRight(A, rawB, g.plotW)
         : rawB;
       const clatsLabel = !isDraft && "source" in d && d.source === "clats" ? d.text : undefined;
       const selected = !isDraft && "id" in d && d.id === p.selectedId;
@@ -323,7 +323,9 @@ export function ChartCanvas(p: Props) {
         const cAnchor = ("c" in d && d.c) ? d.c : { time: d.a.time, price: d.a.price - (g.scale.max - g.scale.min) * 0.15 };
         const { a2, b2 } = channelParallel(d.a, d.b, cAnchor);
         const A2 = xyOf(g, a2);
-        const B2 = xyOf(g, b2);
+        const rawB2 = xyOf(g, b2);
+        // CLATS channels run to the right edge, both lines parallel.
+        const B2 = ext ? extendToRight(A2, rawB2, g.plotW) : rawB2;
         fillShape(() => {
           ctx.beginPath();
           ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(B2.x, B2.y); ctx.lineTo(A2.x, A2.y);
@@ -374,7 +376,7 @@ export function ChartCanvas(p: Props) {
         ctx.font = "11px system-ui, sans-serif";
         ctx.restore();
       }
-      if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline")) {
+      if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline" || d.kind === "channel")) {
         ctx.save(); ctx.setLineDash([]);
         ctx.font = "600 10px system-ui, sans-serif";
         if (d.kind === "rectangle") {
@@ -521,7 +523,7 @@ export function ChartCanvas(p: Props) {
       const rawB = xyOf(g, d.b);
       const B = !d.extendRight ? rawB
         : d.kind === "rectangle" ? { x: Math.max(rawB.x, g.plotW), y: rawB.y }
-        : d.kind === "trendline" ? extendToRight(A, rawB, g.plotW)
+        : d.kind === "trendline" || d.kind === "channel" ? extendToRight(A, rawB, g.plotW)
         : rawB;
       const dist =
         d.kind === "hline" ? Math.abs(y - A.y)
@@ -537,7 +539,8 @@ export function ChartCanvas(p: Props) {
             : d.kind === "channel" && d.c
               ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
                   (() => { const { a2, b2 } = channelParallel(d.a, d.b, d.c);
-                    const A2 = xyOf(g, a2); const B2 = xyOf(g, b2);
+                    const A2 = xyOf(g, a2); const rawB2 = xyOf(g, b2);
+                    const B2 = d.extendRight ? extendToRight(A2, rawB2, g.plotW) : rawB2;
                     return distanceToSegment(x, y, A2.x, A2.y, B2.x, B2.y); })())
               : distanceToSegment(x, y, A.x, A.y, B.x, B.y);
       if (dist < 14) return d;

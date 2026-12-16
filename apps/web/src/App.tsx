@@ -4,9 +4,11 @@ import {
   normalizeSymbolInput, validateDrawings, validateDrawingStyle, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle,
 } from "@chartedlife/chart-engine";
-import { analyzeChart } from "@chartedlife/clats-core";
+import { analyzeChart, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
 import { CLATS_ID_PREFIX, copyAsUserDrawing, marksToDrawings } from "./chart/clatsLayer.js";
+import { AskPanel, type ChatMessage } from "./chat/AskPanel.js";
+import { askClats } from "./chat/askData.js";
 import {
   INTERVALS, SYMBOLS, connectKlines, connectWatchlist, fetchKlines, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
@@ -89,6 +91,12 @@ export function App() {
   const [showRsi, setShowRsi] = useState(false);
   // CLATS layer is off until the user turns it on (remembered on this device).
   const [showClats, setShowClats] = useState<boolean>(() => loadStored("chartedlife.showClats") === true);
+  // Ask CLATS chat: what was said and what it drew (session only, never saved).
+  const [askOpen, setAskOpen] = useState(false);
+  const [askBusy, setAskBusy] = useState(false);
+  const [askMessages, setAskMessages] = useState<ChatMessage[]>([]);
+  const [askMarks, setAskMarks] = useState<ClatsMark[]>([]);
+  const askSeq = useRef(0);
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [profile, setProfile] = useState<string>(() => {
@@ -373,9 +381,46 @@ export function App() {
     [showClats, info.pair, interval, closedCount, lastClosedTime],
   );
   const clatsDrawings = useMemo(() => (clats ? marksToDrawings(clats.marks) : []), [clats]);
+  const askDrawings = useMemo(() => marksToDrawings(askMarks), [askMarks]);
+  const overlay = useMemo(() => [...clatsDrawings, ...askDrawings], [clatsDrawings, askDrawings]);
   const selectedMark = selectedId?.startsWith(CLATS_ID_PREFIX)
-    ? clats?.marks.find((m) => CLATS_ID_PREFIX + m.id === selectedId)
+    ? [...(clats?.marks ?? []), ...askMarks].find((m) => CLATS_ID_PREFIX + m.id === selectedId)
     : undefined;
+
+  // Marks drawn by Ask CLATS belong to one symbol: drop them when it changes.
+  useEffect(() => {
+    setAskMarks([]);
+    setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
+  }, [symbol]);
+
+  const ask = useCallback(async (text: string) => {
+    const add = (from: ChatMessage["from"], lines: string[]) =>
+      setAskMessages((prev) => [...prev.slice(-40), { id: ++askSeq.current, from, lines }]);
+    add("you", [text]);
+    setAskBusy(true);
+    try {
+      const reply = await askClats(text, { symbol, pair: info.pair, interval, candles });
+      if (reply.clear) {
+        setAskMarks([]);
+        setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
+      } else if (reply.marks.length > 0) {
+        // New marks replace older ones with the same id; keep the chart readable.
+        setAskMarks((prev) => {
+          const ids = new Set(reply.marks.map((m) => m.id));
+          return [...prev.filter((m) => !ids.has(m.id)), ...reply.marks].slice(-60);
+        });
+      }
+      add("clats", reply.lines);
+    } catch {
+      add("clats", ["Something went wrong reading the chart. Try again in a moment."]);
+    } finally {
+      setAskBusy(false);
+    }
+  }, [symbol, info.pair, interval, candles]);
+  const clearAsk = useCallback(() => {
+    setAskMarks([]);
+    setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
+  }, []);
   const toggleClats = useCallback(() => {
     setShowClats((prev) => {
       saveJson("chartedlife.showClats", !prev);
@@ -384,12 +429,12 @@ export function App() {
     setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
   }, []);
   const copyMark = useCallback(() => {
-    const d = clatsDrawings.find((x) => x.id === selectedId);
+    const d = overlay.find((x) => x.id === selectedId);
     if (!d) return;
     const copy = copyAsUserDrawing(d);
     updateDrawings([...drawings, copy]);
     setSelectedId(copy.id);
-  }, [clatsDrawings, drawings, selectedId, updateDrawings]);
+  }, [overlay, drawings, selectedId, updateDrawings]);
 
   const last = candles[candles.length - 1];
   const gaps = useMemo(
@@ -622,6 +667,13 @@ export function App() {
           Indicators{(showEma || showRsi || showClats) && <span className="active-dot" />}
         </button>
         <button
+          className={askOpen ? "pill on" : "pill"}
+          onClick={() => setAskOpen((o) => !o)}
+          aria-pressed={askOpen}
+        >
+          Ask CLATS{askMarks.length > 0 && <span className="active-dot" />}
+        </button>
+        <button
           className="pill"
           onClick={() => togglePanel("style")}
           aria-expanded={openPanel === "style"}
@@ -776,7 +828,7 @@ export function App() {
               showEma={showEma}
               showRsi={showRsi}
               style={style}
-              overlay={clatsDrawings}
+              overlay={overlay}
             />
           ) : (
             <div className="empty">
@@ -786,6 +838,16 @@ export function App() {
                 API gateway (keys stay server-side). See the README roadmap.
               </p>
             </div>
+          )}
+          {askOpen && (
+            <AskPanel
+              messages={askMessages}
+              busy={askBusy}
+              marksShown={askMarks.length}
+              onAsk={(t) => { void ask(t); }}
+              onClear={clearAsk}
+              onClose={() => setAskOpen(false)}
+            />
           )}
           {selectedMark && (
             <div className="clats-card" role="dialog" aria-label="Why CLATS drew this">
@@ -936,7 +998,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.7.0
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.8.0
       </footer>
     </div>
   );
