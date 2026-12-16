@@ -1,11 +1,13 @@
 /**
  * CLATS core — PORT IN PROGRESS.
  *
- * This package currently contains only the typed skeleton of the CLATS
+ * This package contains the typed skeleton of the CLATS
  * v5.0 "Decision OS" architecture (originally Pine Script v6 for XAUUSD):
  * stages S0-S3, the 11 falsification challenges, and plan lifecycle states.
- * It produces NO signals and must not be presented as a working indicator
- * until each engine is ported and validated in Shadow (see README roadmap).
+ * Phase 1 (marks.ts) ports S0-S2: swings, structure, zones and levels,
+ * drawn on the chart as descriptive marks. It produces NO signals: no
+ * direction, entry, stop or target. Stage 3 must not be shown until it is
+ * ported and validated in Shadow (see README roadmap).
  */
 
 export type ClatsStage =
@@ -78,3 +80,5 @@ export function survives(h: Hypothesis): boolean {
   }
   return seen.size === CHALLENGE_IDS.length;
 }
+
+export * from "./marks.js";

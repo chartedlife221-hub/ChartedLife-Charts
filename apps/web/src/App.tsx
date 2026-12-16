@@ -4,7 +4,9 @@ import {
   normalizeSymbolInput, validateDrawings, validateDrawingStyle, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle,
 } from "@chartedlife/chart-engine";
+import { analyzeChart } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
+import { CLATS_ID_PREFIX, copyAsUserDrawing, marksToDrawings } from "./chart/clatsLayer.js";
 import {
   INTERVALS, SYMBOLS, connectKlines, connectWatchlist, fetchKlines, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
@@ -85,6 +87,8 @@ export function App() {
   const [tool, setTool] = useState<Tool>("cursor");
   const [showEma, setShowEma] = useState(true);
   const [showRsi, setShowRsi] = useState(false);
+  // CLATS layer is off until the user turns it on (remembered on this device).
+  const [showClats, setShowClats] = useState<boolean>(() => loadStored("chartedlife.showClats") === true);
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [profile, setProfile] = useState<string>(() => {
@@ -359,6 +363,34 @@ export function App() {
     }
   }, [drawings, selected, updateDrawings]);
 
+  // CLATS Phase 1 marks: recomputed only when a candle closes, never saved.
+  let closedCount = 0;
+  let lastClosedTime = 0;
+  for (const c of candles) if (c.closed) { closedCount++; lastClosedTime = c.time; }
+  const clats = useMemo(
+    () => (showClats && info.pair ? analyzeChart(candles, INTERVAL_MS[interval]) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [showClats, info.pair, interval, closedCount, lastClosedTime],
+  );
+  const clatsDrawings = useMemo(() => (clats ? marksToDrawings(clats.marks) : []), [clats]);
+  const selectedMark = selectedId?.startsWith(CLATS_ID_PREFIX)
+    ? clats?.marks.find((m) => CLATS_ID_PREFIX + m.id === selectedId)
+    : undefined;
+  const toggleClats = useCallback(() => {
+    setShowClats((prev) => {
+      saveJson("chartedlife.showClats", !prev);
+      return !prev;
+    });
+    setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
+  }, []);
+  const copyMark = useCallback(() => {
+    const d = clatsDrawings.find((x) => x.id === selectedId);
+    if (!d) return;
+    const copy = copyAsUserDrawing(d);
+    updateDrawings([...drawings, copy]);
+    setSelectedId(copy.id);
+  }, [clatsDrawings, drawings, selectedId, updateDrawings]);
+
   const last = candles[candles.length - 1];
   const gaps = useMemo(
     () => findGaps(candles, INTERVAL_MS[interval]),
@@ -587,7 +619,7 @@ export function App() {
           aria-expanded={openPanel === "indicators"}
           aria-haspopup="true"
         >
-          Indicators{(showEma || showRsi) && <span className="active-dot" />}
+          Indicators{(showEma || showRsi || showClats) && <span className="active-dot" />}
         </button>
         <button
           className="pill"
@@ -635,6 +667,18 @@ export function App() {
                 onClick={() => setShowRsi(!showRsi)}
                 aria-label="Toggle RSI"
                 aria-pressed={showRsi}
+              />
+            </div>
+            <div className="toggle-row">
+              <span>
+                CLATS marks
+                <small className="toggle-sub">Zones, levels and structure. Analysis only, not advice.</small>
+              </span>
+              <button
+                className={showClats ? "toggle on" : "toggle"}
+                onClick={toggleClats}
+                aria-label="Toggle CLATS marks"
+                aria-pressed={showClats}
               />
             </div>
           </div>
@@ -704,6 +748,13 @@ export function App() {
             ⚠ data gap: {gaps.length} missing candle{gaps.length === 1 ? "" : "s"}
           </span>
         )}
+        {clats && (
+          <span className="clats-note" role="status">
+            CLATS: {clats.notes.length > 0 && clats.marks.length === 0
+              ? clats.notes[0]
+              : `structure ${clats.structure} · ${clats.marks.length} marks`}
+          </span>
+        )}
         {!watchlist.includes(symbol) && (
           <button className="mini-btn" onClick={() => toggleWatchlist(symbol)}>☆ Add to watchlist</button>
         )}
@@ -725,6 +776,7 @@ export function App() {
               showEma={showEma}
               showRsi={showRsi}
               style={style}
+              overlay={clatsDrawings}
             />
           ) : (
             <div className="empty">
@@ -733,6 +785,20 @@ export function App() {
                 No fake data here. DXY needs a licensed provider feed through the
                 API gateway (keys stay server-side). See the README roadmap.
               </p>
+            </div>
+          )}
+          {selectedMark && (
+            <div className="clats-card" role="dialog" aria-label="Why CLATS drew this">
+              <div className="clats-card-head">
+                <strong>{selectedMark.label}</strong>
+                <span className={`clats-status clats-${selectedMark.status}`}>{selectedMark.status}</span>
+              </div>
+              <p>{selectedMark.reason}</p>
+              <p className="clats-disclaimer">CLATS describes the chart. It does not tell you to buy or sell.</p>
+              <div className="clats-card-actions">
+                <button className="option" onClick={copyMark}>Copy to my drawings</button>
+                <button className="option" onClick={() => setSelectedId(null)}>Close</button>
+              </div>
             </div>
           )}
           <div className="tool-rail" data-panel-root aria-label="Drawing rail">
@@ -870,7 +936,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.6.0
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.7.0
       </footer>
     </div>
   );

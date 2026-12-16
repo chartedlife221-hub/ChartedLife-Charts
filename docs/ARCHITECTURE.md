@@ -65,8 +65,11 @@ requiring the CI `verify` check + signed commits (see SECURITY.md).
 
 ## CLATS port plan
 
-`packages/clats-core` holds the stage/challenge/lifecycle types only.
-Port order: S0 facts → S1 context → S2 understanding → S3 hypotheses →
+`packages/clats-core` holds the stage/challenge/lifecycle types and,
+since v0.7.0, Phase 1 marks (`marks.ts`, S0-S2): swings, structure,
+order blocks, fair value gaps, liquidity and levels. Marks are computed
+in the browser from closed, gap-free candles, shown on a locked layer,
+and never persisted. Port order: S0 facts → S1 context → S2 understanding → S3 hypotheses →
 11 challenges → lifecycle, journaling Stage 3 hypothetical plans from day
 one, validated in Shadow on 5m/15m before any authority switch. No signal
 is shown until that validation exists.

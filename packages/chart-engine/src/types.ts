@@ -63,7 +63,18 @@ export interface Drawing {
   lineStyle?: LineStyle;
   /** Channel only: point on the parallel line (offset handle). */
   c?: Anchor;
+  /**
+   * Who made it. Absent means "user". CLATS marks ("clats") are computed
+   * from candles on the fly and never saved with the user's drawings.
+   */
+  source?: DrawingSource;
+  /** Locked drawings can be selected but not moved or reshaped. */
+  locked?: boolean;
+  /** Rectangle/trendline: keep drawing to the right edge of the chart. */
+  extendRight?: boolean;
 }
+
+export type DrawingSource = "user" | "clats";
 
 /** Resolve a drawing's effective style, defaulting legacy drawings. */
 export function drawingStyle(d: Drawing): DrawingStyle {

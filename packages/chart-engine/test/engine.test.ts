@@ -218,6 +218,22 @@ describe("local-storage validators (m3)", () => {
     expect(out[0]).toMatchObject({ id: "1", color: "#00e5ff", width: 2, lineStyle: "solid" });
   });
 
+  it("stored drawings stay user drawings: CLATS marks dropped, lock not restored", () => {
+    const base = { kind: "rectangle", a: { time: 0, price: 100 }, b: { time: 10, price: 90 }, color: "#26a69a" };
+    const out = validateDrawings([
+      { ...base, id: "u", extendRight: true },
+      { ...base, id: "legacy" },
+      { ...base, id: "u2", source: "user", locked: true },
+      { ...base, id: "c", source: "clats" },
+      { ...base, id: "x", source: "robot" },
+    ]);
+    expect(out.map((d) => d.id)).toEqual(["u", "legacy", "u2"]);
+    expect(out[0]!.extendRight).toBe(true);
+    expect(out[1]!.extendRight).toBeUndefined();
+    expect(out[2]!.locked).toBeUndefined();
+    expect(out[2]!.source).toBeUndefined();
+  });
+
   it("drawings validator never throws on corrupt input", () => {
     expect(validateDrawings(undefined)).toEqual([]);
     expect(validateDrawings({ drawings: [] })).toEqual([]);

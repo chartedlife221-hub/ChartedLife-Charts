@@ -7,6 +7,7 @@ import {
   type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind,
   type DrawingStyle, type Interval,
 } from "@chartedlife/chart-engine";
+import type { LayerDrawing } from "./clatsLayer.js";
 
 export type Tool = "cursor" | DrawingKind;
 
@@ -23,6 +24,8 @@ interface Props {
   showRsi: boolean;
   /** Style applied to the next drawing created. */
   style: DrawingStyle;
+  /** Read-only CLATS layer, drawn under the user's drawings. Never saved. */
+  overlay?: LayerDrawing[];
 }
 
 const UP = "#26a69a";
@@ -43,6 +46,13 @@ type Drag =
   | { type: "time-axis"; x: number; view: ChartView }
   | { type: "endpoint"; id: string; which: "a" | "b" | "c" }
   | { type: "body"; id: string; start: Anchor; orig: Drawing };
+
+/** Extend segment A->B to the right edge (x = right) along its own slope. */
+function extendToRight(A: { x: number; y: number }, B: { x: number; y: number }, right: number) {
+  if (B.x <= A.x || B.x >= right) return B;
+  const t = (right - A.x) / (B.x - A.x);
+  return { x: right, y: A.y + (B.y - A.y) * t };
+}
 
 const fmt = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toPrecision(4));
 
@@ -277,7 +287,13 @@ export function ChartCanvas(p: Props) {
     // Drawings (+ in-progress draft preview)
     const drawOne = (d: Drawing | Draft, isDraft: boolean) => {
       const A = xyOf(g, d.a);
-      const B = xyOf(g, d.b);
+      const rawB = xyOf(g, d.b);
+      const ext = !isDraft && "extendRight" in d && d.extendRight === true;
+      const B = !ext ? rawB
+        : d.kind === "rectangle" ? { x: Math.max(rawB.x, g.plotW), y: rawB.y }
+        : d.kind === "trendline" ? extendToRight(A, rawB, g.plotW)
+        : rawB;
+      const clatsLabel = !isDraft && "source" in d && d.source === "clats" ? d.text : undefined;
       const selected = !isDraft && "id" in d && d.id === p.selectedId;
       const st = isDraft ? p.style : drawingStyle(d as Drawing);
       ctx.strokeStyle = st.color;
@@ -317,7 +333,12 @@ export function ChartCanvas(p: Props) {
         ctx.beginPath(); ctx.moveTo(A2.x, A2.y); ctx.lineTo(B2.x, B2.y); ctx.stroke();
       } else if (d.kind === "hline") {
         ctx.beginPath(); ctx.moveTo(0, A.y); ctx.lineTo(g.plotW, A.y); ctx.stroke();
-        ctx.fillText(fmt(d.a.price), 6, A.y - 4);
+        if (clatsLabel) {
+          const label = `${clatsLabel} · ${fmt(d.a.price)}`;
+          ctx.fillText(label, g.plotW - ctx.measureText(label).width - 8, A.y - 4);
+        } else {
+          ctx.fillText(fmt(d.a.price), 6, A.y - 4);
+        }
       } else if (d.kind === "vline") {
         ctx.beginPath(); ctx.moveTo(A.x, 0); ctx.lineTo(A.x, g.priceH + g.volH); ctx.stroke();
         const label = new Date(d.a.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -353,9 +374,24 @@ export function ChartCanvas(p: Props) {
         ctx.font = "11px system-ui, sans-serif";
         ctx.restore();
       }
+      if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline")) {
+        ctx.save(); ctx.setLineDash([]);
+        ctx.font = "600 10px system-ui, sans-serif";
+        if (d.kind === "rectangle") {
+          ctx.fillText(clatsLabel, Math.min(A.x, B.x) + 4, Math.min(A.y, B.y) + 11);
+        } else {
+          ctx.fillText(clatsLabel, (A.x + rawB.x) / 2 - ctx.measureText(clatsLabel).width / 2, Math.min(A.y, rawB.y) - 4);
+        }
+        ctx.restore();
+      }
       ctx.setLineDash([]);
       ctx.lineWidth = 1;
     };
+    for (const d of p.overlay ?? []) {
+      ctx.globalAlpha = d.faded ? 0.35 : 0.9;
+      drawOne(d, false);
+      ctx.globalAlpha = 1;
+    }
     for (const d of p.drawings) drawOne(d, false);
     if (draft) drawOne(draft, true);
 
@@ -448,7 +484,7 @@ export function ChartCanvas(p: Props) {
       handle(A.x, A.y, true);
       handle(B.x, B.y, true);
     }
-  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.interval, p.selectedId, p.showEma, p.showRsi, p.style, p.tool, size, view.visible, xyOf]);
+  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.showEma, p.showRsi, p.style, p.tool, size, view.visible, xyOf]);
 
   // ---- interaction -----------------------------------------------------
   const localPos = (e: React.PointerEvent) => {
@@ -474,12 +510,19 @@ export function ChartCanvas(p: Props) {
     return null;
   };
 
-  const pickDrawing = (x: number, y: number): Drawing | null => {
+  const pickDrawing = (x: number, y: number): Drawing | null =>
+    pickFrom(p.drawings, x, y) ?? pickFrom(p.overlay ?? [], x, y);
+
+  const pickFrom = (list: readonly Drawing[], x: number, y: number): Drawing | null => {
     const g = geom();
-    for (let i = p.drawings.length - 1; i >= 0; i--) {
-      const d = p.drawings[i]!;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const d = list[i]!;
       const A = xyOf(g, d.a);
-      const B = xyOf(g, d.b);
+      const rawB = xyOf(g, d.b);
+      const B = !d.extendRight ? rawB
+        : d.kind === "rectangle" ? { x: Math.max(rawB.x, g.plotW), y: rawB.y }
+        : d.kind === "trendline" ? extendToRight(A, rawB, g.plotW)
+        : rawB;
       const dist =
         d.kind === "hline" ? Math.abs(y - A.y)
         : d.kind === "vline" ? Math.abs(x - A.x)
@@ -566,7 +609,7 @@ export function ChartCanvas(p: Props) {
     }
     const picked = pickDrawing(x, y);
     p.onSelect(picked?.id ?? null);
-    if (picked) {
+    if (picked && !picked.locked) {
       dragRef.current = { type: "body", id: picked.id, start: anchorAt(x, y), orig: picked };
     } else {
       dragRef.current = { type: "pan", x, y, view, moved: false };

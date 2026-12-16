@@ -33,6 +33,11 @@ System) can run on charts we own — no TradingView subscription gate.
   Applies to the next drawing (default persisted) and live to the
   selected drawing; stored per drawing, legacy drawings load with defaults.
 - Dark, mobile-responsive; tool/style rows scroll horizontally on phones.
+- **CLATS marks (v0.7.0, Phase 1):** Indicators → CLATS marks draws
+  swings-based structure (BOS / CHoCH), order blocks, fair value gaps,
+  equal highs/lows and support/resistance on their own locked layer.
+  Tap a mark for why it was drawn. Analysis only: no direction, entry,
+  stop or target, and nothing is saved.
 - Hardening (v0.3.1): local-storage values are validated with per-item
   fallback (corrupt/old data cannot crash the app); candles carry a
   closed flag, WebSocket reconnect backfills missed candles from REST,
@@ -50,7 +55,7 @@ and [SECURITY.md](SECURITY.md).
 | `apps/web` | React + TypeScript + Vite frontend |
 | `apps/api` | Node + TypeScript market-data gateway (plain http, allowlisted proxy) |
 | `packages/chart-engine` | Typed indicators/drawing/geometry core + unit tests |
-| `packages/clats-core` | CLATS stage/challenge types — port in progress, no signals |
+| `packages/clats-core` | CLATS types + Phase 1 marks (S0-S2: structure, zones, levels) — no signals |
 
 ## Local development
 
@@ -98,7 +103,8 @@ UI says so instead of faking data. Feeds may be delayed or interrupted
    Free provider tiers do not allow public display; this needs a paid
    display licence (owner decision).
 2. Multi-chart grid (1/2/4) reusing the chart engine.
-3. Port CLATS engines into `packages/clats-core` in stages, journaling
+3. Port CLATS engines into `packages/clats-core` in stages (S0-S2 marks
+   done in v0.7.0), journaling
    Stage 3 hypothetical plans from day one; Shadow validation on 5m/15m
    before any authority switch.
 4. Alerts, saved layouts/accounts, trade journal.
