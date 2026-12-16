@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.7.0 — CLATS Phase 1 marks (2026-12-16)
+
+- `clats-core`: S0-S2 ported as pure functions (`analyzeChart`):
+  confirmed swings, ATR, structure (BOS / CHoCH), order blocks,
+  fair value gaps, equal highs/lows liquidity and support/resistance
+  levels. Reads closed, gap-free candles only; deterministic ids.
+- Every mark has a plain-words reason and a status: fresh, tested or
+  broken. Broken zones fade, then drop after 10 candles.
+- Advice-only: no direction, entry, stop, target or score. A test
+  fails if any label or reason uses trade words. Stage 3 stays off.
+- `chart-engine`: drawings gain `source`, `locked`, `extendRight`.
+  Saved drawings stay the user's own: stored CLATS drawings are dropped.
+- Web: Indicators → CLATS marks toggle (off by default). Marks draw on
+  their own layer under your drawings, can't be dragged, recompute on
+  each candle close and are never saved or synced. Tap a mark for why
+  it was drawn; Copy to my drawings makes an editable copy.
+
 ## v0.6.0 — L2 sync core (2026-12-16)
 
 - Supabase `user_state` table with row-level security: each user

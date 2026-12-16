@@ -652,3 +652,30 @@ footer { font-size: 11px; opacity: .85; }
   .pulse-strip { gap: 6px; margin: 8px 8px 0; }
   .pulse-hero, .pulse-chip { padding: 7px 9px; border-radius: 14px; }
 }
+
+/* v0.7.0 CLATS Phase 1 layer: marks toggle, status chip, "why" card */
+.toggle-sub { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.clats-note {
+  margin-left: 8px; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid rgba(201,162,75,.45); color: #e8c877; font-size: 12px;
+}
+.clats-card {
+  position: absolute; left: 62px; bottom: 34px; z-index: 30;
+  width: min(340px, calc(100% - 150px)); padding: 12px 14px;
+  background: rgba(16, 21, 29, 0.96); border: 1px solid #334052; border-radius: 16px;
+  box-shadow: 0 16px 40px rgba(0,0,0,.5); font-size: 13px; line-height: 1.45;
+}
+.clats-card p { margin: 6px 0; color: #c9d6e4; }
+.clats-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.clats-card-head strong { color: #fff; }
+.clats-status { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid #334052; color: var(--muted); }
+.clats-fresh { color: #e8c877; border-color: rgba(201,162,75,.5); }
+.clats-tested { color: #9fb0c2; }
+.clats-broken { color: #8b98a9; text-decoration: line-through; }
+.clats-disclaimer { font-size: 11.5px; color: var(--muted) !important; }
+.clats-card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.clats-card-actions .option { min-height: 40px; }
+@media (max-width: 640px) {
+  .clats-card { left: 56px; right: 10px; width: auto; bottom: 30px; }
+  .clats-note { display: inline-block; margin: 4px 0 0; }
+}

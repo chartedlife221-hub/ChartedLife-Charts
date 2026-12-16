@@ -83,6 +83,9 @@ export function validateDrawingStyle(
 
 function validateDrawing(input: unknown): Drawing | null {
   if (!isRecord(input)) return null;
+  // Stored drawings are the user's own. CLATS marks are recomputed from
+  // candles and never persisted, so a stored "clats" drawing is dropped.
+  if (input.source !== undefined && input.source !== "user") return null;
   if (typeof input.id !== "string" || input.id.length === 0) return null;
   if (typeof input.kind !== "string" || !DRAWING_KINDS.has(input.kind)) return null;
   const a = validAnchor(input.a);
@@ -101,6 +104,7 @@ function validateDrawing(input: unknown): Drawing | null {
   if (typeof input.text === "string") drawing.text = input.text.slice(0, 500);
   const c = validAnchor(input.c);
   if (c) drawing.c = c;
+  if (input.extendRight === true) drawing.extendRight = true;
   return drawing;
 }
 
