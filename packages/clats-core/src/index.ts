@@ -82,3 +82,5 @@ export function survives(h: Hypothesis): boolean {
 }
 
 export * from "./marks.js";
+export * from "./lines.js";
+export * from "./ask.js";

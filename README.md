@@ -33,6 +33,10 @@ System) can run on charts we own — no TradingView subscription gate.
   Applies to the next drawing (default persisted) and live to the
   selected drawing; stored per drawing, legacy drawings load with defaults.
 - Dark, mobile-responsive; tool/style rows scroll horizontally on phones.
+- **Ask CLATS (v0.8.0):** a trading-only chat beside the chart. Ask for
+  support and resistance, trendlines, channels, order blocks, FVG,
+  liquidity or structure on any timeframe, or a full analysis, and CLATS
+  draws it and explains it. It never tells you to buy or sell.
 - **CLATS marks (v0.7.0, Phase 1):** Indicators → CLATS marks draws
   swings-based structure (BOS / CHoCH), order blocks, fair value gaps,
   equal highs/lows and support/resistance on their own locked layer.
@@ -55,7 +59,7 @@ and [SECURITY.md](SECURITY.md).
 | `apps/web` | React + TypeScript + Vite frontend |
 | `apps/api` | Node + TypeScript market-data gateway (plain http, allowlisted proxy) |
 | `packages/chart-engine` | Typed indicators/drawing/geometry core + unit tests |
-| `packages/clats-core` | CLATS types + Phase 1 marks (S0-S2: structure, zones, levels) — no signals |
+| `packages/clats-core` | CLATS types + Phase 1 marks (S0-S2: structure, zones, levels), trendlines/channels and the Ask CLATS request reader — no signals |
 
 ## Local development
 

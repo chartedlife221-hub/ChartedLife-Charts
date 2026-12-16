@@ -8,11 +8,13 @@ const DEMAND = "#26a69a";
 const SUPPLY = "#ef5350";
 const NEUTRAL = "#b9c6d6";
 const LIQUIDITY = "#e8c877";
+const CHANNEL = "#5b9cf6";
 
 export const CLATS_ID_PREFIX = "clats:";
 
 function colorFor(m: ClatsMark): string {
   if (m.type === "LIQUIDITY") return LIQUIDITY;
+  if (m.type === "CHANNEL") return CHANNEL;
   if (m.side === "demand") return DEMAND;
   if (m.side === "supply") return SUPPLY;
   return NEUTRAL;
@@ -24,7 +26,7 @@ function lineFor(m: ClatsMark): LineStyle {
   return "solid";
 }
 
-const KIND = { rectangle: "rectangle", segment: "trendline", hline: "hline" } as const;
+const KIND = { rectangle: "rectangle", segment: "trendline", hline: "hline", channel: "channel" } as const;
 
 /** CLATS marks as locked drawings on their own layer (never saved). */
 export function marksToDrawings(marks: readonly ClatsMark[]): LayerDrawing[] {
@@ -41,6 +43,7 @@ export function marksToDrawings(marks: readonly ClatsMark[]): LayerDrawing[] {
       source: "clats",
       locked: true,
     };
+    if (m.c) d.c = m.c;
     if (m.extendRight) d.extendRight = true;
     if (m.status === "broken" && m.type !== "BOS" && m.type !== "CHOCH") d.faded = true;
     return d;
@@ -58,6 +61,7 @@ export function copyAsUserDrawing(d: Drawing): Drawing {
     ...(d.width ? { width: d.width } : {}),
     ...(d.lineStyle ? { lineStyle: d.lineStyle } : {}),
   };
+  if (d.c) copy.c = d.c;
   if (d.extendRight) copy.extendRight = true;
   return copy;
 }

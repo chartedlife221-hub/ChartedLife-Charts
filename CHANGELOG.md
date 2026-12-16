@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.8.0 — Ask CLATS chat (2026-12-16)
+
+- Web: Ask CLATS button opens a chat beside the chart. Type a request
+  such as "4H support and resistance", "trendlines on 1D", "draw a
+  channel", "order blocks and FVG on 15m" or "full analysis". CLATS
+  answers in plain words and draws the marks on the chart.
+- Only chart and trading-analysis requests are answered. Other
+  questions get a polite refusal and examples. Buy/sell, entry, stop and
+  target questions are refused; CLATS only describes the chart.
+- Requests can name any of 1m, 5m, 15m, 1H, 4H, 1D. Candles for other
+  timeframes are fetched (closed candles only) and reused until the next
+  candle closes. A full analysis reads 1D, 4H, 1H and 15m.
+- `clats-core`: `analyzeLines` adds trendlines (through confirmed swings,
+  kept only while no candle has closed through them) and parallel
+  channels. `parseAsk`, `quickReply` and `answerAsk` turn a request into
+  marks and text. Rule-based and offline: no language model, no API key.
+- Chat marks are labelled with their timeframe, can be tapped and copied
+  like other CLATS marks, are cleared on symbol change and are never
+  saved or synced.
+
 ## v0.7.0 — CLATS Phase 1 marks (2026-12-16)
 
 - `clats-core`: S0-S2 ported as pure functions (`analyzeChart`):

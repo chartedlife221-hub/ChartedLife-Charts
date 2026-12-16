@@ -26,8 +26,9 @@ export interface MarkAnchor {
   price: number;
 }
 
-export type MarkType = "BOS" | "CHOCH" | "ORDER_BLOCK" | "FVG" | "LIQUIDITY" | "LEVEL";
-export type MarkShape = "rectangle" | "segment" | "hline";
+export type MarkType =
+  | "BOS" | "CHOCH" | "ORDER_BLOCK" | "FVG" | "LIQUIDITY" | "LEVEL" | "TRENDLINE" | "CHANNEL";
+export type MarkShape = "rectangle" | "segment" | "hline" | "channel";
 export type MarkStatus = "fresh" | "tested" | "broken";
 /** Which side of price structure a mark belongs to. Descriptive, never a signal. */
 export type MarkSide = "demand" | "supply" | "neutral";
@@ -40,6 +41,8 @@ export interface ClatsMark {
   side: MarkSide;
   a: MarkAnchor;
   b: MarkAnchor;
+  /** Channel only: a point on the parallel line. */
+  c?: MarkAnchor;
   /** Draw to the right edge of the chart while the mark is still active. */
   extendRight: boolean;
   status: MarkStatus;
@@ -250,7 +253,7 @@ function zoneLife(
   return { status, brokenIndex: null };
 }
 
-const fmtPrice = (v: number): string =>
+export const fmtPrice = (v: number): string =>
   v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toPrecision(4);
 
 const statusWords: Record<MarkStatus, string> = {
