@@ -36,8 +36,11 @@ export function DrawingToolbar(p: Props) {
   const barW = Math.min(372, p.bounds.wrapW - 16);
   const cx = p.bounds.x + p.bounds.w / 2;
   const left = Math.max(8, Math.min(cx - barW / 2, p.bounds.wrapW - barW - 8));
+  const buttonCount = 7 + (EXTENDABLE.has(p.drawing.kind) ? 1 : 0) + (p.drawing.kind === "text" ? 1 : 0);
+  const perRow = Math.max(1, Math.floor((barW - 12 + 4) / 48));
+  const rows = Math.ceil(buttonCount / perRow);
   const expanded = open !== null;
-  const barH = expanded ? 112 : 56;
+  const barH = rows * 48 + (expanded ? 56 : 8);
   let top = p.bounds.y - barH - 10;
   if (top < 44) top = p.bounds.y + p.bounds.h + 10;
   top = Math.max(8, Math.min(top, Math.max(8, p.bounds.wrapH - barH - 30)));
@@ -83,7 +86,7 @@ export function DrawingToolbar(p: Props) {
         {p.drawing.kind === "text" && (
           <button className="dt-btn" aria-label="Edit text" aria-expanded={open === "text"} onClick={() => toggle("text")}>T</button>
         )}
-        <button className="dt-btn dt-delete" aria-label="Delete drawing" title="Delete" onClick={p.onDelete}>✕</button>
+        <button className="dt-btn dt-delete" aria-label={p.drawing.locked ? "Delete drawing (locked, unlock first)" : "Delete drawing"} title={p.drawing.locked ? "Locked — unlock to delete" : "Delete"} onClick={p.onDelete}>✕</button>
       </div>
       {open === "color" && (
         <div className="dt-expand dt-swatches">
@@ -94,7 +97,7 @@ export function DrawingToolbar(p: Props) {
               style={{ background: c }}
               aria-label={`Color ${c}`}
               aria-pressed={st.color === c}
-              onClick={() => p.onPatch({ color: c })}
+              onClick={() => { p.onPatch({ color: c }); setOpen(null); }}
             />
           ))}
         </div>
@@ -102,7 +105,7 @@ export function DrawingToolbar(p: Props) {
       {open === "width" && (
         <div className="dt-expand">
           {WIDTHS.map((w) => (
-            <button key={w} className={st.width === w ? "dt-chip on" : "dt-chip"} aria-pressed={st.width === w} onClick={() => p.onPatch({ width: w })}>
+            <button key={w} className={st.width === w ? "dt-chip on" : "dt-chip"} aria-pressed={st.width === w} onClick={() => { p.onPatch({ width: w }); setOpen(null); }}>
               {w}px
             </button>
           ))}
@@ -111,7 +114,7 @@ export function DrawingToolbar(p: Props) {
       {open === "line" && (
         <div className="dt-expand">
           {LINE_STYLES.map((ls) => (
-            <button key={ls.id} className={st.lineStyle === ls.id ? "dt-chip on" : "dt-chip"} aria-pressed={st.lineStyle === ls.id} onClick={() => p.onPatch({ lineStyle: ls.id })}>
+            <button key={ls.id} className={st.lineStyle === ls.id ? "dt-chip on" : "dt-chip"} aria-pressed={st.lineStyle === ls.id} onClick={() => { p.onPatch({ lineStyle: ls.id }); setOpen(null); }}>
               {ls.glyph} {ls.label.replace(" line", "")}
             </button>
           ))}

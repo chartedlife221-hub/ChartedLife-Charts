@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.9.1 — toolbar/idle fixes (2026-12-16)
+
+- Drawing toolbar wraps to two rows on phone: Delete always fully
+  visible with safe margins. Edit submenus auto-close on selection.
+- Extend fixed: trendlines/channel drawn right-to-left now visibly
+  extend past the right handle to the chart edge (geometry tested).
+- Drawing hint sits in its own strip below the legend, legible.
+  Idle footprint shrunk: compact legend/off-screen chip; LIVE pill
+  moved into the price axis above the price tag, never under zoom.
+- Ask CLATS: Expand opens at the latest answer start, header never
+  overlaps, explicit Collapse returns to the answer bar.
+- Hide shows an Undo toast; hidden list shows kind/price/color/lock;
+  Tools sheet scrolls. Locked drawings cannot be deleted (plain
+  message; Clear all keeps locked drawings). Label safe areas for
+  rail/axis; zoom buttons smaller and translucent.
+
 ## v0.9.0 — drawing toolbar + phone patch (2026-12-16)
 
 - Tap a drawing: floating toolbar appears near it — color, width,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
-  cloneDrawing, distanceToSegment, drawingStyle, ellipseParams, emaSeries, fibPrices,
+  cloneDrawing, distanceToSegment, extendSegmentToRight, drawingStyle, ellipseParams, emaSeries, fibPrices,
   formatCountdown, hexToRgba, indexToTime, normalizeSymbolInput, priceToY,
   rsiSeries, timeToIndex, triangleVertices, yToPrice, zoomView, type Candle,
 } from "../src/index.js";
@@ -246,6 +246,14 @@ describe("local-storage validators (m3)", () => {
     expect(h.a.time).toBe(0);
     const v = cloneDrawing({ ...base, kind: "vline" as const }, "v", "15m");
     expect(v.a.price).toBe(100);
+  });
+
+  it("extend to right edge works whichever endpoint was drawn first", () => {
+    expect(extendSegmentToRight({ x: 10, y: 100 }, { x: 110, y: 50 }, 310)).toEqual({ x: 310, y: -50 });
+    // Right-to-left drawing: extension continues past the right handle.
+    expect(extendSegmentToRight({ x: 110, y: 50 }, { x: 10, y: 100 }, 310)).toEqual({ x: 310, y: -50 });
+    expect(extendSegmentToRight({ x: 310, y: 50 }, { x: 10, y: 100 }, 310)).toEqual({ x: 310, y: 50 });
+    expect(extendSegmentToRight({ x: 50, y: 50 }, { x: 50, y: 90 }, 310)).toEqual({ x: 310, y: 50 });
   });
 
   it("drawings validator never throws on corrupt input", () => {

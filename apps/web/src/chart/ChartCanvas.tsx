@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
-  distanceToSegment, drawingStyle, ellipseParams, emaSeries, fibPrices,
+  distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, fibPrices,
   formatCountdown, hexToRgba, indexToTime, priceToY, rsiSeries, timeToIndex,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind,
@@ -55,13 +55,6 @@ type Drag =
   | { type: "time-axis"; x: number; view: ChartView }
   | { type: "endpoint"; id: string; which: "a" | "b" | "c" }
   | { type: "body"; id: string; start: Anchor; orig: Drawing };
-
-/** Extend segment A->B to the right edge (x = right) along its own slope. */
-function extendToRight(A: { x: number; y: number }, B: { x: number; y: number }, right: number) {
-  if (B.x <= A.x || B.x >= right) return B;
-  const t = (right - A.x) / (B.x - A.x);
-  return { x: right, y: A.y + (B.y - A.y) * t };
-}
 
 const fmt = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toPrecision(4));
 
@@ -302,7 +295,7 @@ export function ChartCanvas(p: Props) {
       // Stagger both ways, clamped below the OHLC pill and inside the plot.
       for (const off of [0, 15, -15, 30, -30, 45, -45, 60, -60]) {
         const yy = y + off;
-        if (yy < 40 || yy > g.priceH - 6) continue;
+        if (yy < 54 || yy > g.priceH - 6) continue;
         if (placedLabels.some((o) => Math.abs(o.y - yy) < 15)) continue;
         placedLabels.push({ y: yy, text });
         return yy;
@@ -323,7 +316,7 @@ export function ChartCanvas(p: Props) {
       const ext = !isDraft && "extendRight" in d && d.extendRight === true;
       const B = !ext ? rawB
         : d.kind === "rectangle" ? { x: Math.max(rawB.x, g.plotW), y: rawB.y }
-        : d.kind === "trendline" || d.kind === "channel" ? extendToRight(A, rawB, g.plotW)
+        : d.kind === "trendline" || d.kind === "channel" ? extendSegmentToRight(A, rawB, g.plotW)
         : rawB;
       const clatsLabel = !isDraft && "source" in d && d.source === "clats" ? d.text : undefined;
       const selected = !isDraft && "id" in d && d.id === p.selectedId;
@@ -357,7 +350,7 @@ export function ChartCanvas(p: Props) {
         const A2 = xyOf(g, a2);
         const rawB2 = xyOf(g, b2);
         // CLATS channels run to the right edge, both lines parallel.
-        const B2 = ext ? extendToRight(A2, rawB2, g.plotW) : rawB2;
+        const B2 = ext ? extendSegmentToRight(A2, rawB2, g.plotW) : rawB2;
         fillShape(() => {
           ctx.beginPath();
           ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.lineTo(B2.x, B2.y); ctx.lineTo(A2.x, A2.y);
@@ -372,18 +365,18 @@ export function ChartCanvas(p: Props) {
           const ly = placeLabelY(A.y - 4, clatsLabel);
           // Keep clear of the right price tag / zoom controls.
           if (ly !== null) {
-            const lx = Math.max(4, g.plotW - ctx.measureText(label).width - 52);
+            const lx = Math.max(58, g.plotW - ctx.measureText(label).width - 52);
             labelBg(label, lx, ly);
             ctx.fillStyle = st.color;
             ctx.fillText(label, lx, ly);
           }
         } else {
-          ctx.fillText(fmt(d.a.price), 6, A.y - 4);
+          ctx.fillText(fmt(d.a.price), 58, A.y - 4);
         }
       } else if (d.kind === "vline") {
         ctx.beginPath(); ctx.moveTo(A.x, 0); ctx.lineTo(A.x, g.priceH + g.volH); ctx.stroke();
         const label = new Date(d.a.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        ctx.fillText(label, A.x + 4, 14);
+        ctx.fillText(label, Math.max(58, A.x + 4), 14);
       } else if (d.kind === "rectangle") {
         fillShape(() => { ctx.beginPath(); ctx.rect(Math.min(A.x, B.x), Math.min(A.y, B.y), Math.abs(B.x - A.x), Math.abs(B.y - A.y)); });
       } else if (d.kind === "ellipse") {
@@ -422,7 +415,7 @@ export function ChartCanvas(p: Props) {
         if (ly !== null) {
           const w = ctx.measureText(clatsLabel).width;
           const lx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : (A.x + rawB.x) / 2 - w / 2;
-          const fx = Math.max(4, Math.min(lx, g.plotW - w - 52));
+          const fx = Math.max(58, Math.min(lx, g.plotW - w - 52));
           labelBg(clatsLabel, fx, ly);
           ctx.fillStyle = st.color;
           ctx.fillText(clatsLabel, fx, ly);
@@ -507,11 +500,16 @@ export function ChartCanvas(p: Props) {
       : p.feedStatus === "error" ? "FEED ERROR"
       : p.feedStatus === "not-connected" ? "NO FEED" : "LOADING";
     ctx.font = "bold 9px system-ui, sans-serif";
-    const fw = ctx.measureText(feedLabel).width + 10;
-    ctx.fillStyle = p.feedStatus === "live" ? "rgba(38,166,154,.92)" : "rgba(90,100,115,.92)";
-    ctx.beginPath(); ctx.roundRect(g.plotW - fw - 6, chipY + 4, fw, 15, 7); ctx.fill();
+    // Feed pill sits in the price axis above the price chip (below it
+    // only when the chip is at the very top), never under zoom buttons.
+    const fw = AXIS_W - 4;
+    const feedY = chipY >= 20 ? chipY - 18 : Math.min(size.h - TIME_AXIS_H - 16, chipY + chipH + 2);
+    ctx.fillStyle = p.feedStatus === "live" ? "rgba(38,166,154,.95)" : "rgba(90,100,115,.95)";
+    ctx.beginPath(); ctx.roundRect(g.plotW + 2, feedY, fw, 15, 7); ctx.fill();
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(feedLabel, g.plotW - fw - 1, chipY + 15);
+    ctx.textAlign = "center";
+    ctx.fillText(feedLabel, g.plotW + 2 + fw / 2, feedY + 11);
+    ctx.textAlign = "left";
     ctx.font = "11px system-ui, sans-serif";
 
     // Drawing handles LAST so axis/price labels never cover them.
@@ -586,7 +584,7 @@ export function ChartCanvas(p: Props) {
       const rawB = xyOf(g, d.b);
       const B = !d.extendRight ? rawB
         : d.kind === "rectangle" ? { x: Math.max(rawB.x, g.plotW), y: rawB.y }
-        : d.kind === "trendline" || d.kind === "channel" ? extendToRight(A, rawB, g.plotW)
+        : d.kind === "trendline" || d.kind === "channel" ? extendSegmentToRight(A, rawB, g.plotW)
         : rawB;
       const dist =
         d.kind === "hline" ? Math.abs(y - A.y)
@@ -603,7 +601,7 @@ export function ChartCanvas(p: Props) {
               ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
                   (() => { const { a2, b2 } = channelParallel(d.a, d.b, d.c);
                     const A2 = xyOf(g, a2); const rawB2 = xyOf(g, b2);
-                    const B2 = d.extendRight ? extendToRight(A2, rawB2, g.plotW) : rawB2;
+                    const B2 = d.extendRight ? extendSegmentToRight(A2, rawB2, g.plotW) : rawB2;
                     return distanceToSegment(x, y, A2.x, A2.y, B2.x, B2.y); })())
               : distanceToSegment(x, y, A.x, A.y, B.x, B.y);
       if (dist < 14) return d;

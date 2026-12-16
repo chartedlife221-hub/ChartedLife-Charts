@@ -171,6 +171,20 @@ export function normalizeSymbolInput(raw: string): string | null {
 }
 
 /**
+ * Extend segment a-b to the right edge (x = right) along its own slope,
+ * whichever endpoint was drawn first. Returns the far endpoint at the
+ * right edge; the segment itself is drawn a -> returned point, so a
+ * right-to-left trendline still visibly extends past its right handle.
+ */
+export function extendSegmentToRight(a: Point, b: Point, right: number): Point {
+  const rightmost = a.x >= b.x ? a : b;
+  if (rightmost.x >= right) return rightmost;
+  if (a.x === b.x) return { x: right, y: rightmost.y };
+  const slope = (b.y - a.y) / (b.x - a.x);
+  return { x: right, y: rightmost.y + slope * (right - rightmost.x) };
+}
+
+/**
  * Offset copy of a user drawing for Clone: +5 candles in time and
  * +0.5% in price (hline price-only, vline time-only). New id supplied
  * by caller; lock/hide are not carried to the clone.

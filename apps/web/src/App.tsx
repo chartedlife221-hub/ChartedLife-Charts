@@ -109,6 +109,13 @@ export function App() {
   const [draggingDrawing, setDraggingDrawing] = useState(false);
   const [undo, setUndo] = useState<{ drawings: Drawing[]; selectedId: string | null; label: string } | null>(null);
   const undoTimer = useRef<number | undefined>(undefined);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<number | undefined>(undefined);
+  const showNotice = useCallback((msg: string) => {
+    window.clearTimeout(noticeTimer.current);
+    setNotice(msg);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 4000);
+  }, []);
   const [profile, setProfile] = useState<string>(() => {
     const v = loadStored("chartedlife.profile");
     return typeof v === "string" ? v.slice(0, 40) : "";
@@ -301,6 +308,7 @@ export function App() {
         return;
       }
       if ((e.key === "Delete" || e.key === "Backspace") && selectedId && !selectedId.startsWith(CLATS_ID_PREFIX)) {
+        if (drawings.find((d) => d.id === selectedId)?.locked) { showNotice("Locked drawing — unlock it to delete."); return; }
         window.clearTimeout(undoTimer.current);
         setUndo({ drawings, selectedId, label: "Drawing deleted" });
         undoTimer.current = window.setTimeout(() => setUndo(null), 6000);
@@ -310,7 +318,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawings, selectedId, updateDrawings, interval]);
+  }, [drawings, selectedId, updateDrawings, interval, showNotice]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -396,9 +404,14 @@ export function App() {
 
   const patchSelected = useCallback((patch: Partial<Drawing>) => {
     if (!selected) return;
+    if (patch.hidden) {
+      window.clearTimeout(undoTimer.current);
+      setUndo({ drawings, selectedId, label: "Drawing hidden" });
+      undoTimer.current = window.setTimeout(() => setUndo(null), 6000);
+    }
     updateDrawings(drawings.map((d) => (d.id === selected.id ? { ...d, ...patch } : d)));
     if (patch.hidden) setSelectedId(null);
-  }, [drawings, selected, updateDrawings]);
+  }, [drawings, selected, selectedId, updateDrawings]);
 
   const offerUndo = useCallback((label: string) => {
     window.clearTimeout(undoTimer.current);
@@ -408,10 +421,11 @@ export function App() {
 
   const deleteSelected = useCallback(() => {
     if (!selectedId || selectedId.startsWith(CLATS_ID_PREFIX)) return;
+    if (selected?.locked) { showNotice("Locked drawing — unlock it to delete."); return; }
     offerUndo("Drawing deleted");
     updateDrawings(drawings.filter((d) => d.id !== selectedId));
     setSelectedId(null);
-  }, [drawings, selectedId, updateDrawings, offerUndo]);
+  }, [drawings, selected, selectedId, updateDrawings, offerUndo, showNotice]);
 
   const cloneSelected = useCallback(() => {
     if (!selected) return;
@@ -932,9 +946,9 @@ export function App() {
             const hasRS = labels.some((t) => /^[RS] /.test(t) || t.includes("zone"));
             const hasTrend = overlay.some((d) => d.kind === "trendline" || d.kind === "channel");
             const text = hasRS
-              ? "R resistance · S support · dashed = nearest"
-              : hasTrend ? "CLATS trendlines / channel · tap a mark for why"
-              : "CLATS marks · tap a mark for why";
+              ? "R/S · dashed nearest · tap mark"
+              : hasTrend ? "CLATS trendlines · tap mark"
+              : "CLATS marks · tap mark";
             return <div className="clats-legend" aria-label="CLATS legend">{text}</div>;
           })()}
           {selected && selectedBounds && !draggingDrawing && tool === "cursor" && !askOpen && !openPanel && (
@@ -959,6 +973,12 @@ export function App() {
               <button aria-label="Dismiss" onClick={() => setUndo(null)}>✕</button>
             </div>
           )}
+          {notice && !undo && (
+            <div className="undo-toast" role="status">
+              <span>{notice}</span>
+              <button aria-label="Dismiss" onClick={() => setNotice(null)}>✕</button>
+            </div>
+          )}
           {askOpen && (
             <AskPanel
               messages={askMessages}
@@ -969,6 +989,7 @@ export function App() {
               onClear={clearAsk}
               minimized={askMinimized}
               onExpand={() => setAskMinimized(false)}
+              onCollapse={() => setAskMinimized(true)}
               onClose={() => { setAskOpen(false); setAskMinimized(false); }}
             />
           )}
@@ -1053,7 +1074,10 @@ export function App() {
                     <div className="panel-group-label">Hidden drawings ({drawings.filter((d) => d.hidden).length})</div>
                     {drawings.filter((d) => d.hidden).map((d) => (
                       <div key={d.id} className="hidden-row">
-                        <span>{d.kind}{d.text ? `: ${d.text}` : ""}</span>
+                        <span className="hidden-label">
+                          <span className="hidden-dot" style={{ background: drawingStyle(d).color }} />
+                          {d.kind} · {d.a.price.toLocaleString()}{d.locked ? " · locked" : ""}{d.text ? ` · ${d.text}` : ""}
+                        </span>
                         <button className="mini-btn" onClick={() => {
                           updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: false } : x)));
                           setSelectedId(d.id);
@@ -1073,7 +1097,13 @@ export function App() {
                   </button>
                   <button
                     className="option"
-                    onClick={() => { offerUndo("All drawings cleared"); updateDrawings([]); setSelectedId(null); setOpenPanel(null); }}
+                    onClick={() => {
+                      const locked = drawings.filter((d) => d.locked);
+                      offerUndo(locked.length ? "Unlocked drawings cleared" : "All drawings cleared");
+                      updateDrawings(locked);
+                      setSelectedId(null); setOpenPanel(null);
+                      if (locked.length) showNotice(`${locked.length} locked drawing${locked.length === 1 ? "" : "s"} kept — unlock to delete.`);
+                    }}
                     disabled={drawings.length === 0}
                   >
                     Clear all
@@ -1132,7 +1162,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.9.0
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.9.1
       </footer>
     </div>
   );

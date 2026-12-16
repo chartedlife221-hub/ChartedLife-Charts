@@ -19,15 +19,27 @@ interface Props {
   /** Collapsed after an answer so the drawn marks stay visible. */
   minimized?: boolean;
   onExpand?: () => void;
+  onCollapse?: () => void;
 }
 
 /** Ask CLATS: a trading-only chat that reads and draws on the chart. */
 export function AskPanel(p: Props) {
   const [text, setText] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
+  const wasMinimized = useRef(p.minimized);
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [p.messages, p.busy]);
+    const list = listRef.current;
+    if (!list) return;
+    if (wasMinimized.current && !p.minimized) {
+      // Expanding: open at the start of the latest answer, not the end.
+      const answers = list.querySelectorAll(".ask-clats");
+      const lastAnswer = answers[answers.length - 1] as HTMLElement | undefined;
+      list.scrollTo({ top: lastAnswer ? Math.max(0, lastAnswer.offsetTop - 8) : list.scrollHeight });
+    } else if (!p.minimized) {
+      list.scrollTo({ top: list.scrollHeight });
+    }
+    wasMinimized.current = p.minimized;
+  }, [p.messages, p.busy, p.minimized]);
 
   const send = (value: string) => {
     const v = value.trim();
@@ -58,6 +70,7 @@ export function AskPanel(p: Props) {
         {p.marksShown > 0 && (
           <button className="mini-btn" onClick={p.onClear}>Clear {p.marksShown} marks</button>
         )}
+        {p.onCollapse && <button className="mini-btn" onClick={p.onCollapse}>Collapse</button>}
         <button className="icon-btn" aria-label="Close Ask CLATS" onClick={p.onClose}>✕</button>
       </header>
       <div className="ask-list" ref={listRef} role="log" aria-live="polite">
