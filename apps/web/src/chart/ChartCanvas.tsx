@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
+  arrowHeadPoints, atrSeries, axisWidthPx, candleTimeRemaining, channelParallel,
+  defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, fibPrices,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
   priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex,
@@ -10,6 +11,7 @@ import {
 } from "@chartedlife/chart-engine";
 import type { LayerDrawing } from "./clatsLayer.js";
 import type { SelectedBounds } from "./DrawingToolbar.js";
+import { Icon } from "../ui/icons.js";
 
 export type Tool = "cursor" | DrawingKind;
 
@@ -50,10 +52,10 @@ const DOWN = "#ef5350";
 const GRID = "rgba(148,163,184,.14)";
 const TEXT = "#b9c6d6";
 const DRAW_COLOR = "#f0b90b"; // legacy default / handle accent
-const AXIS_W = 72;
+const AXIS_W = 72; // desktop; axisWidthPx(size.w) narrows it on small phones
 const TIME_AXIS_H = 22;
-const HANDLE_HIT = 20; // px touch target for drawing endpoints
-const DEFAULT_VIEW: ChartView = { visible: 90, endOffset: 0 };
+const HANDLE_HIT = 22; // px touch target for drawing endpoints
+const defaultView = (w: number): ChartView => ({ visible: defaultVisibleBars(w), endOffset: 0 });
 
 interface Hover { x: number; y: number; index: number; price: number }
 interface Draft { kind: DrawingKind; a: Anchor; b: Anchor }
@@ -70,7 +72,10 @@ export function ChartCanvas(p: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 500 });
-  const [view, setView] = useState<ChartView>(DEFAULT_VIEW);
+  const [view, setView] = useState<ChartView>(() => defaultView(window.innerWidth));
+  const viewTouchedRef = useRef(false);
+  const [textEdit, setTextEdit] = useState<{ anchor: Anchor; x: number; y: number } | null>(null);
+  const [textDraft, setTextDraft] = useState("");
   const [hover, setHover] = useState<Hover | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [manualRange, setManualRange] = useState<{ min: number; max: number } | null>(null);
@@ -118,6 +123,7 @@ export function ChartCanvas(p: Props) {
     const ro = new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
       setSize({ w: Math.max(280, r.width), h: Math.max(280, r.height) });
+      if (!viewTouchedRef.current) setView(defaultView(r.width));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -125,9 +131,9 @@ export function ChartCanvas(p: Props) {
 
   const plotH = replayPlotHeightPx(size.h, p.bottomInsetPx ?? 0);
   const geom = useCallback(() => {
-    const plotW = size.w - AXIS_W;
-    const rsiH = p.showRsi ? Math.floor(plotH * 0.16) : 0;
-    const volH = Math.floor(plotH * 0.12);
+    const plotW = size.w - axisWidthPx(size.w);
+    const rsiH = p.showRsi ? Math.floor(plotH * 0.15) : 0;
+    const volH = Math.floor(plotH * 0.10);
     const priceH = plotH - rsiH - volH - TIME_AXIS_H;
     const total = p.candles.length;
     const endF = total - view.endOffset;
@@ -151,7 +157,7 @@ export function ChartCanvas(p: Props) {
     const step = plotW / Math.max(1, view.visible);
     const xForIndex = (i: number) => (i - startF + 0.5) * step;
     const indexForX = (x: number) => startF + x / step - 0.5;
-    return { plotW, plotH, rsiH, volH, priceH, start, end, startF, endF, scale, step, volMax, xForIndex, indexForX };
+    return { plotW, plotH, rsiH, volH, priceH, start, end, startF, endF, scale, step, volMax, xForIndex, indexForX, axisW: axisWidthPx(size.w), candleMin: min, candleMax: max };
   }, [manualRange, p.candles, p.showRsi, plotH, size.w, view]);
 
   const anchorAt = useCallback((x: number, y: number): Anchor => {
@@ -199,7 +205,7 @@ export function ChartCanvas(p: Props) {
     const lastY = priceToY(g.scale, last.close);
     const countdown = formatCountdown(candleTimeRemaining(last.time, p.interval, now));
 
-    ctx.font = "11px system-ui, sans-serif";
+    ctx.font = "11.5px system-ui, sans-serif";
     // Grid
     for (let i = 0; i <= 6; i++) {
       const price = g.scale.min + ((g.scale.max - g.scale.min) * i) / 6;
@@ -214,6 +220,8 @@ export function ChartCanvas(p: Props) {
 
     // Volume
     const volTop = g.priceH;
+    ctx.fillStyle = TEXT;
+    ctx.fillText("Volume", 58, volTop + 13);
     for (let i = g.start; i < g.end; i++) {
       const c = p.candles[i]!;
       const h = g.volMax ? (c.volume / g.volMax) * g.volH : 0;
@@ -283,9 +291,14 @@ export function ChartCanvas(p: Props) {
       }
       ctx.stroke();
       ctx.fillStyle = TEXT;
-      ctx.fillText("RSI 14", 6, top + 14);
+      const rsiLast = [...rsi].reverse().find((v) => v != null);
+      ctx.fillText(rsiLast != null ? `RSI 14 · ${rsiLast.toFixed(1)}` : "RSI 14", 58, top + 14);
     }
 
+    // Pane separators
+    ctx.strokeStyle = "rgba(148,163,184,.22)";
+    ctx.beginPath(); ctx.moveTo(0, g.priceH); ctx.lineTo(g.plotW, g.priceH); ctx.stroke();
+    if (p.showRsi) { ctx.beginPath(); ctx.moveTo(0, g.priceH + g.volH); ctx.lineTo(g.plotW, g.priceH + g.volH); ctx.stroke(); }
     // Last-price line across the plot
     const liveColor = last.close >= last.open ? UP : DOWN;
     ctx.strokeStyle = liveColor;
@@ -392,7 +405,7 @@ export function ChartCanvas(p: Props) {
           const side = /^(R|S|Level)\b/.exec(clatsLabel)?.[1];
           queueLabel({
             text: label, x: lx, y: A.y - 4, color: st.color,
-            font: "11px system-ui, sans-serif", priority: 2,
+            font: "11.5px system-ui, sans-serif", priority: 2,
             ...(side ? {
               clusterKey: side, value: d.a.price,
               clusterCount: Number(/×(\d+)/.exec(clatsLabel)?.[1] ?? 1),
@@ -401,7 +414,7 @@ export function ChartCanvas(p: Props) {
         } else {
           queueLabel({
             text: fmt(d.a.price), x: 58, y: A.y - 4, color: st.color,
-            font: "11px system-ui, sans-serif", priority: selected || isDraft ? 4 : 3,
+            font: "11.5px system-ui, sans-serif", priority: selected || isDraft ? 4 : 3,
           });
         }
       } else if (d.kind === "vline") {
@@ -409,7 +422,7 @@ export function ChartCanvas(p: Props) {
         const label = new Date(d.a.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         queueLabel({
           text: label, x: Math.max(58, A.x + 4), y: 14, color: st.color,
-          font: "11px system-ui, sans-serif", priority: 3,
+          font: "11.5px system-ui, sans-serif", priority: 3,
         });
       } else if (d.kind === "rectangle") {
         fillShape(() => { ctx.beginPath(); ctx.rect(Math.min(A.x, B.x), Math.min(A.y, B.y), Math.abs(B.x - A.x), Math.abs(B.y - A.y)); });
@@ -436,7 +449,7 @@ export function ChartCanvas(p: Props) {
           queueLabel({
             text: `${(level * 100).toFixed(1)}% · ${fmt(price)}`,
             x: Math.max(58, Math.min(A.x, B.x) + 4), y: y - 3, color: st.color,
-            font: "11px system-ui, sans-serif", priority: selected ? 4 : 2,
+            font: "11.5px system-ui, sans-serif", priority: selected ? 4 : 2,
             alpha: level === 0.618 ? 0.95 : 0.75,
           });
         }
@@ -444,19 +457,19 @@ export function ChartCanvas(p: Props) {
         ctx.save(); ctx.setLineDash([]);
         ctx.font = "13px system-ui, sans-serif";
         ctx.fillText(("text" in d ? d.text : "") ?? "", A.x, A.y);
-        ctx.font = "11px system-ui, sans-serif";
+        ctx.font = "11.5px system-ui, sans-serif";
         ctx.restore();
       }
       if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline" || d.kind === "channel")) {
         ctx.save(); ctx.setLineDash([]);
-        ctx.font = "600 10px system-ui, sans-serif";
+        ctx.font = "600 11px system-ui, sans-serif";
         const w = ctx.measureText(clatsLabel).width;
         const lx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : (A.x + rawB.x) / 2 - w / 2;
         const fx = Math.max(58, Math.min(lx, g.plotW - w - 52));
         queueLabel({
           text: clatsLabel, x: fx,
           y: d.kind === "rectangle" ? Math.min(A.y, B.y) + 11 : Math.min(A.y, rawB.y) - 4,
-          color: st.color, font: "600 10px system-ui, sans-serif",
+          color: st.color, font: "600 11px system-ui, sans-serif",
           priority: 1, dedupe: clatsLabel,
         });
         ctx.restore();
@@ -522,14 +535,14 @@ export function ChartCanvas(p: Props) {
     if (totalHidden > 0) {
       ctx.save();
       ctx.setLineDash([]);
-      ctx.font = "10px system-ui, sans-serif";
+      ctx.font = "11px system-ui, sans-serif";
       const chip = `+${totalHidden} label${totalHidden === 1 ? "" : "s"} hidden — zoom in`;
       labelBg(chip, 58, g.priceH - 8);
       ctx.fillStyle = TEXT;
       ctx.fillText(chip, 58, g.priceH - 8);
       ctx.restore();
     }
-    ctx.font = "11px system-ui, sans-serif";
+    ctx.font = "11.5px system-ui, sans-serif";
 
     // Crosshair
     if (hover && p.tool === "cursor") {
@@ -592,34 +605,35 @@ export function ChartCanvas(p: Props) {
     const chipY = Math.max(0, Math.min(g.plotH - TIME_AXIS_H - chipH, lastY - chipH / 2));
     ctx.fillStyle = flashing ? (flash.dir > 0 ? UP : DOWN) : liveColor;
     ctx.beginPath();
-    ctx.roundRect(g.plotW + 2, chipY, AXIS_W - 4, chipH, 4);
+    ctx.roundRect(g.plotW + 2, chipY, g.axisW - 4, chipH, 4);
     ctx.fill();
     ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.font = "bold 12px system-ui, sans-serif";
     ctx.fillText(fmt(last.close), g.plotW + 7, chipY + 13);
-    ctx.font = "11px system-ui, sans-serif";
+    ctx.font = "11.5px system-ui, sans-serif";
     ctx.fillText(p.replayMode
       ? new Date(last.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
       : countdown, g.plotW + 7, chipY + 26);
     // Honest feed pill beside the price tag.
-    const feedLabel = p.replayMode ? "▶ REPLAY"
+    const feedLabel = p.replayMode ? "REPLAY"
+      : p.feedStatus === "replay-picking" ? "REPLAY?"
       : p.feedStatus === "live" ? "● LIVE"
       : p.feedStatus === "reconnecting" ? "RECONNECTING"
       : p.feedStatus === "error" ? "FEED ERROR"
       : p.feedStatus === "not-connected" ? "NO FEED" : "LOADING";
-    ctx.font = "bold 9px system-ui, sans-serif";
+    ctx.font = "bold 10.5px system-ui, sans-serif";
     // Feed pill sits in the price axis above the price chip (below it
     // only when the chip is at the very top), never under zoom buttons.
-    const fw = AXIS_W - 4;
+    const fw = g.axisW - 4;
     const feedY = chipY >= 20 ? chipY - 18 : Math.min(g.plotH - TIME_AXIS_H - 16, chipY + chipH + 2);
-    ctx.fillStyle = p.replayMode ? "rgba(201,162,75,.95)"
+    ctx.fillStyle = p.replayMode || p.feedStatus === "replay-picking" ? "rgba(201,162,75,.95)"
       : p.feedStatus === "live" ? "rgba(38,166,154,.95)" : "rgba(90,100,115,.95)";
     ctx.beginPath(); ctx.roundRect(g.plotW + 2, feedY, fw, 15, 7); ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
     ctx.fillText(feedLabel, g.plotW + 2 + fw / 2, feedY + 11);
     ctx.textAlign = "left";
-    ctx.font = "11px system-ui, sans-serif";
+    ctx.font = "11.5px system-ui, sans-serif";
 
     // Drawing handles LAST so axis/price labels never cover them.
     const handle = (x: number, y: number, active: boolean) => {
@@ -741,11 +755,13 @@ export function ChartCanvas(p: Props) {
   }, [p.replayMode]);
 
   const resetView = useCallback(() => {
-    setView(DEFAULT_VIEW);
+    viewTouchedRef.current = false;
+    setView(defaultView(size.w));
     setManualRange(null);
-  }, []);
+  }, [size.w]);
 
   const zoomBy = useCallback((factor: number, frac = 0.85) => {
+    viewTouchedRef.current = true;
     setView((v) => zoomView(v, factor, frac, p.candles.length));
   }, [p.candles.length]);
 
@@ -786,14 +802,10 @@ export function ChartCanvas(p: Props) {
 
     if (p.tool !== "cursor") {
       if (p.tool === "text") {
-        const anchor = anchorAt(x, y);
-        const text = window.prompt("Note text")?.trim();
-        if (text) {
-          const d: Drawing = { id: crypto.randomUUID(), kind: "text", a: anchor, b: anchor, color: p.style.color, width: p.style.width, lineStyle: p.style.lineStyle, text };
-          p.onDrawingsChange([...p.drawings, d]);
-          p.onSelect(d.id);
-        }
-        p.onToolChange("cursor"); // placed or cancelled: always back to cursor
+        // Inline editor: window.prompt is silently suppressed in
+        // in-app browsers, which made the Text tool place nothing.
+        setTextDraft("");
+        setTextEdit({ anchor: anchorAt(x, y), x, y });
         return;
       }
       // Ready-made drag-draw: press at start, drag, release to place.
@@ -834,6 +846,7 @@ export function ChartCanvas(p: Props) {
     if (pointersRef.current.size === 2 && pinchRef.current) {
       const [a, b] = [...pointersRef.current.values()];
       const dist = Math.max(1, Math.hypot(a!.x - b!.x, a!.y - b!.y));
+      viewTouchedRef.current = true;
       const factor = pinchRef.current.dist / dist;
       setView(zoomView(pinchRef.current.view, factor, pinchRef.current.frac, p.candles.length));
       return;
@@ -855,7 +868,7 @@ export function ChartCanvas(p: Props) {
     if (!drag) return;
     if (drag.type === "pan") {
       const dx = x - drag.x;
-      if (Math.abs(dx) > 3) drag.moved = true;
+      if (Math.abs(dx) > 3) { drag.moved = true; viewTouchedRef.current = true; }
       const candlesMoved = dx / Math.max(1, g.step);
       setView({
         visible: drag.view.visible,
@@ -865,7 +878,7 @@ export function ChartCanvas(p: Props) {
     } else if (drag.type === "price-axis") {
       const center = (drag.range.min + drag.range.max) / 2;
       const half = ((drag.range.max - drag.range.min) / 2) * Math.exp((y - drag.y) / 150);
-      setManualRange({ min: center - half, max: center + half });
+      setManualRange({ min: drag.range.min > 0 ? Math.max(0, center - half) : center - half, max: center + half });
     } else if (drag.type === "time-axis") {
       const factor = Math.exp((drag.x - x) / 200);
       setView(zoomView(drag.view, factor, 1, p.candles.length));
@@ -955,24 +968,24 @@ export function ChartCanvas(p: Props) {
   }, [selectedDrawing, view, size, manualRange]);
 
   // CLATS marks outside the visible price range: offer tap-to-fit.
-  const offscreenMarks = (() => {
-    if (!p.overlay?.length || p.candles.length === 0) return 0;
+  const fitRange = (() => {
+    if (!p.overlay?.length || p.candles.length === 0) return null;
     const g = geom();
-    return p.overlay.filter((d) => d.a.price > g.scale.max || d.a.price < g.scale.min).length;
+    const prices = p.overlay.flatMap((d) => [d.a.price, d.b.price]);
+    const offscreen = prices.some((price) => price > g.scale.max || price < g.scale.min);
+    if (!offscreen) return null;
+    // Clamped to the visible candle range: stale/far marks ignored.
+    return fitMarksRange(g.candleMin, g.candleMax, prices);
   })();
-  const fitMarks = () => {
-    if (!p.overlay?.length) return;
-    const g = geom();
-    let min = g.scale.min; let max = g.scale.max;
-    for (const d of p.overlay) { min = Math.min(min, d.a.price, d.b.price); max = Math.max(max, d.a.price, d.b.price); }
-    const pad = (max - min) * 0.06 || 1;
-    setManualRange({ min: min - pad, max: max + pad });
-  };
+  const offscreenMarks = fitRange && p.overlay
+    ? p.overlay.filter((d) => d.a.price >= fitRange.min && d.a.price <= fitRange.max &&
+        (d.a.price > geom().scale.max || d.a.price < geom().scale.min)).length
+    : 0;
+  const fitMarks = () => { if (fitRange) setManualRange(fitRange); };
 
   const hoverCandle = hover ? p.candles[hover.index] : undefined;
   const atr = atrSeries(p.candles, 14).at(-1);
   const last = p.candles.at(-1);
-  const countdown = last ? formatCountdown(candleTimeRemaining(last.time, p.interval, now)) : "";
   const awayFromRealtime = !p.replayMode && view.endOffset > 0.5;
 
   return (
@@ -992,14 +1005,38 @@ export function ChartCanvas(p: Props) {
         }}
         onDoubleClick={resetView}
       />
-      <div className="ohlc">
-        {hoverCandle && p.tool === "cursor"
-          ? `O ${fmt(hoverCandle.open)}  H ${fmt(hoverCandle.high)}  L ${fmt(hoverCandle.low)}  C ${fmt(hoverCandle.close)}`
-          : last ? (p.replayMode
-            ? `REPLAY · ${new Date(last.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${fmt(last.close)}`
-            : `${fmt(last.close)} · closes in ${countdown}`) : ""}
-        {atr != null && !p.replayMode && `  ·  ATR14 ${atr.toFixed(2)}`}
-      </div>
+      {(hoverCandle && p.tool === "cursor") || (p.showEma && !p.replayMode) ? (
+        <div className="ohlc">
+          {hoverCandle && p.tool === "cursor"
+            ? `O ${fmt(hoverCandle.open)}  H ${fmt(hoverCandle.high)}  L ${fmt(hoverCandle.low)}  C ${fmt(hoverCandle.close)}${atr != null && !p.replayMode ? `  ·  ATR14 ${atr.toFixed(2)}` : ""}`
+            : "EMA 20 · EMA 50"}
+        </div>
+      ) : null}
+      {textEdit && (
+        <form
+          className="text-editor"
+          style={{ left: Math.max(56, Math.min(textEdit.x, size.w - 250)), top: Math.max(44, Math.min(textEdit.y, size.h - 120)) }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = textDraft.trim().slice(0, 500);
+            if (text) {
+              const d: Drawing = { id: crypto.randomUUID(), kind: "text", a: textEdit.anchor, b: textEdit.anchor, color: p.style.color, width: p.style.width, lineStyle: p.style.lineStyle, text };
+              p.onDrawingsChange([...p.drawings, d]);
+              p.onSelect(d.id);
+            }
+            setTextEdit(null);
+            p.onToolChange("cursor");
+          }}
+        >
+          <input
+            autoFocus value={textDraft} maxLength={500} placeholder="Note text"
+            aria-label="Note text" onChange={(e) => setTextDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") { setTextEdit(null); p.onToolChange("cursor"); } }}
+          />
+          <button type="submit">Save</button>
+          <button type="button" aria-label="Cancel text" onClick={() => { setTextEdit(null); p.onToolChange("cursor"); }}>Cancel</button>
+        </form>
+      )}
       {p.tool !== "cursor" && (
         <div className="draw-hint">
           {draft ? "Drag to the end point, release to place"
@@ -1010,13 +1047,13 @@ export function ChartCanvas(p: Props) {
       )}
       {offscreenMarks > 0 && (
         <button className="offscreen-marks" onClick={fitMarks}>
-          {offscreenMarks} mark{offscreenMarks === 1 ? "" : "s"} off-screen · tap to fit
+          {offscreenMarks} off-screen · fit
         </button>
       )}
       <div className="chart-controls">
-        <button aria-label="Zoom in" onClick={() => zoomBy(0.7)}>+</button>
-        <button aria-label="Zoom out" onClick={() => zoomBy(1.43)}>−</button>
-        <button aria-label="Reset view" onClick={resetView}>⟲</button>
+        <button aria-label="Zoom in" onClick={() => zoomBy(0.7)}><Icon name="plus" /></button>
+        <button aria-label="Zoom out" onClick={() => zoomBy(1.43)}><Icon name="minus" /></button>
+        <button aria-label="Reset view" onClick={resetView}><Icon name="reset" /></button>
       </div>
       {awayFromRealtime && (
         <button className="realtime-btn" onClick={() => setView((v) => ({ ...v, endOffset: 0 }))}>

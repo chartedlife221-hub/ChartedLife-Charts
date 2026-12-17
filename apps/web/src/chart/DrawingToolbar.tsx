@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { drawingStyle, type Drawing, type DrawingStyle, type LineStyle } from "@chartedlife/chart-engine";
+import { Icon } from "../ui/icons.js";
 
 export interface SelectedBounds {
   x: number; y: number; w: number; h: number;
@@ -36,11 +37,8 @@ export function DrawingToolbar(p: Props) {
   const barW = Math.min(372, p.bounds.wrapW - 16);
   const cx = p.bounds.x + p.bounds.w / 2;
   const left = Math.max(8, Math.min(cx - barW / 2, p.bounds.wrapW - barW - 8));
-  const buttonCount = 7 + (EXTENDABLE.has(p.drawing.kind) ? 1 : 0) + (p.drawing.kind === "text" ? 1 : 0);
-  const perRow = Math.max(1, Math.floor((barW - 12 + 4) / 48));
-  const rows = Math.ceil(buttonCount / perRow);
   const expanded = open !== null;
-  const barH = rows * 48 + (expanded ? 56 : 8);
+  const barH = 62 + (expanded ? 56 : 8); // single labelled row, scrolls sideways if needed
   let top = p.bounds.y - barH - 10;
   if (top < 44) top = p.bounds.y + p.bounds.h + 10;
   top = Math.max(8, Math.min(top, Math.max(8, p.bounds.wrapH - barH - 30)));
@@ -56,24 +54,24 @@ export function DrawingToolbar(p: Props) {
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="dt-row">
-        <button className="dt-btn" aria-label="Color" aria-expanded={open === "color"} onClick={() => toggle("color")}>
-          <span className="dt-dot" style={{ background: st.color }} />
+        <button className="dt-btn" aria-label="Color" title="Color" aria-expanded={open === "color"} onClick={() => toggle("color")}>
+          <span className="dt-dot" style={{ background: st.color }} /><small>Color</small>
         </button>
-        <button className="dt-btn" aria-label="Line width" aria-expanded={open === "width"} onClick={() => toggle("width")}>
-          {st.width}px
+        <button className="dt-btn" aria-label="Line width" title="Line width" aria-expanded={open === "width"} onClick={() => toggle("width")}>
+          <span>{st.width}px</span><small>Width</small>
         </button>
-        <button className="dt-btn" aria-label="Line style" aria-expanded={open === "line"} onClick={() => toggle("line")}>
-          {LINE_STYLES.find((l) => l.id === st.lineStyle)?.glyph}
+        <button className="dt-btn" aria-label="Line style" title="Line style" aria-expanded={open === "line"} onClick={() => toggle("line")}>
+          <span>{LINE_STYLES.find((l) => l.id === st.lineStyle)?.glyph}</span><small>Style</small>
         </button>
-        <button className="dt-btn" aria-label="Clone drawing" title="Clone" onClick={p.onClone}>⧉</button>
+        <button className="dt-btn" aria-label="Clone drawing" title="Clone" onClick={p.onClone}><Icon name="clone" size={18} /><small>Clone</small></button>
         <button
           className={p.drawing.locked ? "dt-btn on" : "dt-btn"}
           aria-label={p.drawing.locked ? "Unlock drawing" : "Lock drawing"}
           aria-pressed={!!p.drawing.locked}
           title={p.drawing.locked ? "Locked — tap to unlock" : "Lock"}
           onClick={() => p.onPatch({ locked: !p.drawing.locked })}
-        >{p.drawing.locked ? "🔒" : "🔓"}</button>
-        <button className="dt-btn" aria-label="Hide drawing" title="Hide (recover in Tools)" onClick={() => p.onPatch({ hidden: true })}>👁</button>
+        ><Icon name={p.drawing.locked ? "lock" : "unlock"} size={18} /><small>{p.drawing.locked ? "Unlock" : "Lock"}</small></button>
+        <button className="dt-btn" aria-label="Hide drawing" title="Hide (recover in Tools)" onClick={() => p.onPatch({ hidden: true })}><Icon name="eye" size={18} /><small>Hide</small></button>
         {EXTENDABLE.has(p.drawing.kind) && (
           <button
             className={p.drawing.extendRight ? "dt-btn on" : "dt-btn"}
@@ -81,12 +79,12 @@ export function DrawingToolbar(p: Props) {
             aria-pressed={!!p.drawing.extendRight}
             title="Extend right"
             onClick={() => p.onPatch({ extendRight: !p.drawing.extendRight })}
-          >→</button>
+          ><Icon name="extend" size={18} /><small>Extend</small></button>
         )}
         {p.drawing.kind === "text" && (
-          <button className="dt-btn" aria-label="Edit text" aria-expanded={open === "text"} onClick={() => toggle("text")}>T</button>
+          <button className="dt-btn" aria-label="Edit text" title="Edit text" aria-expanded={open === "text"} onClick={() => toggle("text")}><Icon name="text" size={18} /><small>Edit</small></button>
         )}
-        <button className="dt-btn dt-delete" aria-label={p.drawing.locked ? "Delete drawing (locked, unlock first)" : "Delete drawing"} title={p.drawing.locked ? "Locked — unlock to delete" : "Delete"} onClick={p.onDelete}>✕</button>
+        <button className="dt-btn dt-delete" aria-label={p.drawing.locked ? "Delete drawing (locked, unlock first)" : "Delete drawing"} title={p.drawing.locked ? "Locked — unlock to delete" : "Delete"} onClick={p.onDelete}><Icon name="trash" size={18} /><small>Delete</small></button>
       </div>
       {open === "color" && (
         <div className="dt-expand dt-swatches">

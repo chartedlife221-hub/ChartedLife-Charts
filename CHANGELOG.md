@@ -1,5 +1,48 @@
 # Changelog
 
+## v0.13.0 — UI foundation (2026-12-17)
+
+From the full live + code UI/UX audit (`docs/ui-ux-audit-v0122.md`),
+before indicators. Chart-first layout, honest labels, one icon
+language.
+
+- Blocker: tap-to-fit marks can no longer crush the chart. Fit is
+  clamped to the visible candle range (far/stale marks ignored,
+  axis never negative), candles clear on symbol switch, and CLATS
+  marks recompute per symbol instead of leaking the previous
+  symbol's levels.
+- Text drawing tool works in in-app browsers: inline editor at the
+  tap point replaces `window.prompt` (silently suppressed there).
+- Search: full-width with backdrop, Popular label, current symbol
+  marked, GOLD alias no longer duplicates as an unverified twin,
+  nonsense pairs get a human "No Binance pair X/USDT found" error,
+  verified state persists and labels consistently, DXY cannot be
+  starred without a feed.
+- Pulse is a compact one-line strip: price, live/GOLD-perp state,
+  watchlist-average mood labelled 24h, strongest/weakest chips
+  coloured by sign (red only when down). GOLD reads "GOLD perp"
+  everywhere so the honesty label survives truncation.
+- Top stack compacted (header + Pulse strip + pills, Plan demoted
+  into Profile, Draw style only when drawing, one-line footer) so
+  the chart starts near the top. Countdown lives only in the price
+  chip; legend is a small dismissible badge; marks pill is a badge.
+- Ask CLATS answers open full-height at the start (no clipped
+  preview), numbers use commas consistently, chips are 44px.
+- Drawing toolbar: single labelled row, trash icon for delete.
+  Panels share one backdrop/close pattern; Legal no longer bleeds
+  over Profile; replay status shows once and LIVE hides while
+  picking; CLATS off clears Ask marks and never reframes.
+- Watchlist/alerts: 24h labels, add-symbol inside drawer, remove/
+  delete with Undo, alert price field clears after create.
+  Profile shows sync time; Delete demoted below Sign out.
+- System: type tokens, 44px hit areas, one SVG icon set
+  (rail/share/alerts/replay/search/profile/toolbar), gold reserved
+  for brand/selected, responsive canvas (axis 64px at 360px,
+  default bars 64/76/90/110 by width, volume 10% / RSI 15% panes
+  with labels + RSI value), focus-visible outlines, safe-area
+  padding, loading skeleton. Full styles.css consolidation
+  deferred (cosmetic only).
+
 ## v0.12.2 — replay axis/toast fixes, second attempt (2026-12-17)
 
 - Replay date-axis labels fully above the controls panel. The

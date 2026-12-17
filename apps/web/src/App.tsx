@@ -24,6 +24,7 @@ import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } 
 import { applyDrawings, collectDrawings, deleteCloudState, fetchCloudState, pushCloudState } from "./auth/sync.js";
 import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
 import { AlertsPanel, formatAlertPrice } from "./alerts/AlertsPanel.js";
+import { Icon } from "./ui/icons.js";
 
 const TOOL_GROUPS: { label: string; tools: { id: Tool; label: string }[] }[] = [
   {
@@ -119,7 +120,10 @@ export function App() {
   const [askMeta, setAskMeta] = useState<string | null>(null);
   const [askMinimized, setAskMinimized] = useState(false);
   const [scaleReset, setScaleReset] = useState(0);
-  const [validated, setValidated] = useState<ReadonlySet<string>>(new Set());
+  const [validated, setValidated] = useState<ReadonlySet<string>>(() => {
+    const v = loadStored("chartedlife.validatedSymbols");
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  });
   const askToken = useRef(0);
   const askSeq = useRef(0);
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
@@ -145,7 +149,7 @@ export function App() {
     window.location.hash === "#privacy" ? "privacy" : window.location.hash === "#terms" ? "terms" : null, []);
   const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(() => legalDocFromHash());
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const openLegal = useCallback((d: LegalDoc) => { setLegalDoc(d); window.location.hash = d; }, []);
+  const openLegal = useCallback((d: LegalDoc) => { setProfileOpen(false); setLegalDoc(d); window.location.hash = d; }, []);
   const closeLegal = useCallback(() => {
     setLegalDoc(null);
     // Only clear our own legal hash; never touch Supabase auth hashes
@@ -365,6 +369,10 @@ export function App() {
   }, [drawingKey]);
 
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [syncAt, setSyncAt] = useState<number | null>(null);
+  const [legendDismissed, setLegendDismissed] = useState<string | null>(null);
+  const [watchUndo, setWatchUndo] = useState<{ sym: string; index: number } | null>(null);
+  const [alertUndo, setAlertUndo] = useState<PriceAlert | null>(null);
   const syncReadyRef = useRef<string | null>(null);
   const stateRef = useRef({ watchlist, style, showEma, showRsi, showClats, alerts });
   stateRef.current = { watchlist, style, showEma, showRsi, showClats, alerts };
@@ -389,14 +397,14 @@ export function App() {
             if (typeof st.showClats === "boolean") { setShowClats(st.showClats); saveJson("chartedlife.showClats", st.showClats); }
             if (st.style) setStyle(validateDrawingStyle(st.style, DEFAULT_DRAWING_STYLE));
           }
-          setSyncMsg("Synced from your account.");
+          setSyncMsg("Synced from your account."); setSyncAt(Date.now());
         } else {
           const cur = stateRef.current;
           await pushCloudState(cloudUser.id, {
             watchlist: cur.watchlist, drawings: collectDrawings(), alerts: cur.alerts,
             settings: { style: cur.style, showEma: cur.showEma, showRsi: cur.showRsi, showClats: cur.showClats },
           });
-          if (!cancelled) setSyncMsg("This device imported to your account.");
+          if (!cancelled) setSyncMsg("This device imported to your account."); setSyncAt(Date.now());
         }
         syncReadyRef.current = cloudUser.id;
       } catch (e) {
@@ -413,7 +421,7 @@ export function App() {
       void pushCloudState(cloudUser.id, {
         watchlist, drawings: collectDrawings(), alerts,
         settings: { style, showEma, showRsi, showClats },
-      }).then(() => setSyncMsg("Synced.")).catch(() => setSyncMsg("Sync failed — will retry on next change."));
+      }).then(() => { setSyncMsg("Synced."); setSyncAt(Date.now()); }).catch(() => setSyncMsg("Sync failed — will retry on next change."));
     }, 1200);
     return () => clearTimeout(t);
   }, [cloudUser, watchlist, drawings, style, showEma, showRsi, showClats, alerts]);
@@ -443,6 +451,7 @@ export function App() {
       return;
     }
     setStatus("loading");
+    setCandles([]); // never show the previous symbol's candles/marks while loading
     let closeWs: (() => void) | undefined;
     fetchKlines(info.pair, interval)
       .then((history) => {
@@ -470,7 +479,7 @@ export function App() {
       .catch((e: unknown) => {
         if (seqRef.current !== seq) return;
         setStatus("error");
-        setError(e instanceof Error ? e.message : "Failed to load market data.");
+        setError(e instanceof Error && !/failed to fetch/i.test(e.message) ? e.message : "Market data could not be loaded. Check your connection and try again.");
       });
     return () => closeWs?.();
   }, [info, interval]);
@@ -513,7 +522,10 @@ export function App() {
       );
       const normalized = normalizeSymbolInput(query);
       const results = [...builtins];
-      if (normalized && !results.some((s) => s.symbol === normalized)) {
+      // GOLD/XAU aliases resolve to the verified GOLD perp + PAXG
+      // builtins; never add an unverified GOLD/USDT twin beside them.
+      const goldAlias = normalized === "GOLDUSDT" || normalized === "XAUUSDUSDT";
+      if (normalized && !goldAlias && !results.some((s) => s.symbol === normalized)) {
         results.push(symbolInfo(normalized));
       }
       setSearchResults(results);
@@ -523,17 +535,21 @@ export function App() {
 
   const switchSymbol = useCallback(async (target: SymbolInfo) => {
     setSearchError(null);
-    if (target.pair && !SYMBOLS.some((s) => s.symbol === target.symbol)) {
+    if (target.pair && !SYMBOLS.some((s) => s.symbol === target.symbol) && !validated.has(target.symbol)) {
       setSearchBusy(true);
       try {
         await validateSymbol(target.pair);
       } catch (e) {
         setSearchBusy(false);
-        setSearchError(e instanceof Error ? e.message : "Symbol unavailable.");
+        setSearchError(e instanceof Error && !/failed to fetch/i.test(e.message) ? e.message : `No Binance pair ${target.symbol.replace(/USDT$/, "")}/USDT found. Check the ticker and try again.`);
         return;
       }
       setSearchBusy(false);
-      setValidated((prev) => new Set(prev).add(target.symbol));
+      setValidated((prev) => {
+        const next = new Set(prev).add(target.symbol);
+        saveJson("chartedlife.validatedSymbols", [...next]);
+        return next;
+      });
     }
     exitReplay(); // symbol switch always returns to live first
     setSymbol(target.symbol);
@@ -541,7 +557,7 @@ export function App() {
     setSearchExpanded(false);
     setQuery("");
     setWatchlistOpen(false);
-  }, [exitReplay]);
+  }, [exitReplay, validated]);
 
   const toggleWatchlist = useCallback((sym: string) => {
     setWatchlist((prev) => {
@@ -649,7 +665,7 @@ export function App() {
   const clats = useMemo(
     () => (showClats && info.pair ? analyzeChart(displayCandles, INTERVAL_MS[interval]) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showClats, info.pair, interval, closedCount, lastClosedTime],
+    [showClats, info.pair, interval, closedCount, lastClosedTime, symbol],
   );
   const dedupedAskMarks = useMemo(() => {
     const toggleIds = new Set((clats?.marks ?? []).map((m) => m.id));
@@ -702,7 +718,7 @@ export function App() {
         setAskMarks([]);
         setAskMeta(null);
       }
-      setAskMinimized(true); // collapse after every answer, marks or not
+      setAskMinimized(false); // answer opens full-height at its start
       add("clats", reply.lines);
     } catch {
       if (token === askToken.current) { setAskMinimized(true); add("clats", ["Something went wrong reading the chart. Try again in a moment."]); }
@@ -714,7 +730,6 @@ export function App() {
     askToken.current++;
     setAskMarks([]);
     setAskMeta(null);
-    setScaleReset((n) => n + 1);
     setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
   }, []);
   const toggleClats = useCallback(() => {
@@ -724,7 +739,7 @@ export function App() {
       saveJson("chartedlife.showClats", false);
       setAskMarks([]);
       setAskMeta(null);
-      setScaleReset((n) => n + 1);
+      // No scale reset: toggling marks must not reframe the chart.
     } else {
       setShowClats(true);
       saveJson("chartedlife.showClats", true);
@@ -761,7 +776,7 @@ export function App() {
       (a.triggerPrice !== undefined ? ` · now ${formatAlertPrice(a.triggerPrice)}` : "") +
       (a.note ? ` · ${a.note}` : ""));
     window.clearTimeout(alertToastTimer.current);
-    setAlertToast(`🔔 Alert triggered — ${lines.join(" · ")}`);
+    setAlertToast(`Alert triggered — ${lines.join(" · ")}`);
     alertToastTimer.current = window.setTimeout(() => setAlertToast(null), 10000);
     if ("Notification" in window && Notification.permission === "granted") {
       for (const line of lines) {
@@ -788,7 +803,11 @@ export function App() {
   }, [symbol, info.label, showNotice]);
   const deleteAlert = useCallback((id: string) => {
     alertPrevPrices.current.delete(id);
-    setAlerts((prev) => prev.filter((a) => a.id !== id));
+    setAlerts((prev) => {
+      const gone = prev.find((a) => a.id === id);
+      if (gone) setAlertUndo(gone);
+      return prev.filter((a) => a.id !== id);
+    });
   }, []);
   const togglePauseAlert = useCallback((id: string) => {
     alertPrevPrices.current.delete(id); // resume starts from a fresh baseline
@@ -973,7 +992,7 @@ export function App() {
               title="Search symbol"
               onClick={() => { setSearchExpanded(true); setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 60); }}
             >
-              ⌕
+              <Icon name="search" />
             </button>
           )}
           <input
@@ -989,35 +1008,39 @@ export function App() {
             }}
           />
           {searchExpanded && (
-            <button className="search-cancel" aria-label="Close search" onClick={closeSearch}>✕</button>
+            <button className="search-cancel" aria-label="Close search" onClick={closeSearch}><Icon name="close" /></button>
           )}
           {searchOpen && (
+            <>
+            <button className="panel-backdrop" aria-label="Close search" onClick={closeSearch} />
             <div className="search-results" role="listbox">
+              {!query.trim() && <div className="search-note search-popular">Popular</div>}
               {searchBusy && <div className="search-note">Checking symbol on Binance…</div>}
               {searchError && <div className="search-note search-error" role="alert">{searchError}</div>}
-              {query.trim() && searchResults.length > 0 && !searchResults.some((s) => s.verified !== false) && (
+              {query.trim() && searchResults.length > 0 && !searchResults.some((s) => s.verified !== false || validated.has(s.symbol)) && (
                 <div className="search-note">No verified match. Tap to check on Binance.</div>
               )}
               {searchResults.map((s) => {
                 const t = !replay && s.pair ? tickers[s.pair] : undefined;
                 return (
                   <div key={s.symbol} className="search-row">
-                    <button className="search-main" onClick={() => void switchSymbol(s)}>
-                      <span>{s.label}</span>
-                      <small className={t ? (t.changePct >= 0 ? "chg-up" : "chg-down") : ""}>{t ? `${t.price.toLocaleString()} (${t.changePct >= 0 ? "+" : ""}${t.changePct.toFixed(2)}%)` : s.note}</small>
+                    <button className={`search-main${s.symbol === symbol ? " current" : ""}`} aria-current={s.symbol === symbol || undefined} onClick={() => void switchSymbol(s)}>
+                      <span>{s.label}{s.symbol === symbol ? " · current" : ""}</span>
+                      <small className={t ? (t.changePct >= 0 ? "chg-up" : "chg-down") : ""}>{t ? `${t.price.toLocaleString()} (${t.changePct >= 0 ? "+" : ""}${t.changePct.toFixed(2)}% 24h)` : validated.has(s.symbol) ? "Verified · Binance live" : s.note}</small>
                     </button>
                     <button
                       className="icon-btn"
-                      disabled={s.verified === false && !validated.has(s.symbol) && !watchlist.includes(s.symbol)}
-                      title={s.verified === false && !validated.has(s.symbol) && !watchlist.includes(s.symbol)
-                        ? "Tap the result to verify this pair first" : undefined}
+                      disabled={!s.pair || (s.verified === false && !validated.has(s.symbol) && !watchlist.includes(s.symbol))}
+                      title={!s.pair ? "Feed not connected — cannot add yet"
+                        : s.verified === false && !validated.has(s.symbol) && !watchlist.includes(s.symbol)
+                          ? "Tap the result to verify this pair first" : undefined}
                       aria-label={watchlist.includes(s.symbol) ? `Remove ${s.label} from watchlist`
                         : s.verified === false && !validated.has(s.symbol)
                           ? `${s.label} not verified — tap the result to check it before adding`
                           : `Add ${s.label} to watchlist`}
                       onClick={() => toggleWatchlist(s.symbol)}
                     >
-                      {watchlist.includes(s.symbol) ? "★" : "☆"}
+                      <Icon name={watchlist.includes(s.symbol) ? "starFilled" : "star"} />
                     </button>
                   </div>
                 );
@@ -1026,6 +1049,7 @@ export function App() {
                 <div className="search-note">No results. Try a ticker like SOL or a pair like SOLUSDT.</div>
               )}
             </div>
+            </>
           )}
         </div>
         <button
@@ -1033,10 +1057,7 @@ export function App() {
           onClick={() => setWatchlistOpen(!watchlistOpen)}
           aria-expanded={watchlistOpen}
         >
-          ★ Watchlist
-        </button>
-        <button className="plan-btn" data-panel-root onClick={() => togglePanel("plan")} aria-expanded={openPanel === "plan"}>
-          Plan
+          <Icon name="star" size={18} /> Watchlist
         </button>
         <button
           className="profile-btn"
@@ -1044,45 +1065,44 @@ export function App() {
           aria-expanded={profileOpen}
           onClick={() => setProfileOpen(!profileOpen)}
         >
-          {cloudUser ? (cloudUser.email ?? "C").slice(0, 1).toUpperCase() : profile ? profile.slice(0, 1).toUpperCase() : "Sign in"}
+          {cloudUser ? (cloudUser.email ?? "C").slice(0, 1).toUpperCase() : profile ? profile.slice(0, 1).toUpperCase() : <><Icon name="user" size={18} /> Sign in</>}
         </button>
         <div className={`status status-${replay ? "replay" : status}`}>
           <span className="dot" /> {replay ? "REPLAY" : status}
         </div>
       </header>
       {replay && last ? (
-        <section className="pulse-strip" aria-label="Bar Replay status">
-          <div className="pulse-hero">
-            <small>▶ Bar Replay — free</small>
-            <strong>{last.close.toLocaleString()}</strong>
-            <span className="pulse-live">
-              {new Date(last.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-              {" · "}{replayRemaining(replay.state)} bars left · alerts paused
-            </span>
-          </div>
+        <section className="pulse-strip pulse-replay" aria-label="Bar Replay status">
+          <span className="pulse-tag">Replay</span>
+          <strong>{last.close.toLocaleString()}</strong>
+          <span className="pulse-live">
+            {new Date(last.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+            {" · alerts paused"}
+          </span>
         </section>
       ) : (
       <section className="pulse-strip" aria-label="Charted Pulse">
-        <div className="pulse-hero">
-          <small>Charted Pulse</small>
-          <strong>{last ? last.close.toLocaleString() : "—"}</strong>
-          <span className="pulse-live">{status === "live" ? "● Live · Binance" : status === "not-connected" ? "Feed not connected" : status === "reconnecting" ? "Feed reconnecting…" : "Feed loading…"}</span>
-          <span className={pulseAvg !== null && pulseAvg >= 0 ? "chg-up" : "chg-down"}>
-            {pulseAvg === null ? pulseMood : `${pulseMood} ${pulseAvg >= 0 ? "+" : ""}${pulseAvg.toFixed(2)}%`}
-          </span>
-        </div>
+        <span className="pulse-tag">Pulse</span>
+        <strong>{last ? last.close.toLocaleString() : "—"}</strong>
+        <span className="pulse-live">{status === "live" ? (symbol === "XAUUSDT" ? "Live · GOLD perp" : "Live · Binance") : status === "not-connected" ? "Feed not connected" : status === "reconnecting" ? "Reconnecting…" : "Loading…"}</span>
+        <span
+          className={pulseAvg === null ? "pulse-mood" : pulseAvg >= 0 ? "chg-up" : "chg-down"}
+          title="Simple average of 24h changes across your watchlist"
+        >
+          {pulseAvg === null ? pulseMood : `${pulseMood} · watchlist avg ${pulseAvg >= 0 ? "+" : ""}${pulseAvg.toFixed(2)}% 24h`}
+        </span>
         {pulseBest && (
-          <button className="pulse-chip" onClick={() => void switchSymbol(pulseBest.info)}>
+          <button className="pulse-chip" title="Strongest in your watchlist, 24h" onClick={() => void switchSymbol(pulseBest.info)}>
             <small>Strongest</small>
             <b>{pulseBest.info.label}</b>
-            <span className="chg-up">{pulseBest.ticker!.changePct >= 0 ? "+" : ""}{pulseBest.ticker!.changePct.toFixed(2)}%</span>
+            <span className={pulseBest.ticker!.changePct >= 0 ? "chg-up" : "chg-down"}>{pulseBest.ticker!.changePct >= 0 ? "+" : ""}{pulseBest.ticker!.changePct.toFixed(2)}%</span>
           </button>
         )}
         {pulseWorst && pulseWorst.sym !== pulseBest?.sym && (
-          <button className="pulse-chip" onClick={() => void switchSymbol(pulseWorst.info)}>
+          <button className="pulse-chip" title="Weakest in your watchlist, 24h" onClick={() => void switchSymbol(pulseWorst.info)}>
             <small>Weakest</small>
             <b>{pulseWorst.info.label}</b>
-            <span className="chg-down">{pulseWorst.ticker!.changePct >= 0 ? "+" : ""}{pulseWorst.ticker!.changePct.toFixed(2)}%</span>
+            <span className={pulseWorst.ticker!.changePct >= 0 ? "chg-up" : "chg-down"}>{pulseWorst.ticker!.changePct >= 0 ? "+" : ""}{pulseWorst.ticker!.changePct.toFixed(2)}%</span>
           </button>
         )}
       </section>
@@ -1093,8 +1113,9 @@ export function App() {
             <>
               <h3>{cloudUser.email ?? "Signed in"}</h3>
               <p>Signed in. Watchlist, drawings, alerts and settings sync to your account and follow you across devices.</p>
-              {syncMsg && <p role="status">{syncMsg}</p>}
+              {syncMsg && <p role="status">{syncMsg}{syncAt ? ` ${new Date(syncAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}</p>}
               <button className="option" onClick={exportMyData}>Export my data (JSON)</button>
+              <button className="option" onClick={() => { void signOutCloud(); setProfileOpen(false); }}>Sign out</button>
               {!confirmDelete ? (
                 <button className="option danger" onClick={() => setConfirmDelete(true)}>Delete my cloud data</button>
               ) : (
@@ -1104,7 +1125,6 @@ export function App() {
                   <button className="option" onClick={() => setConfirmDelete(false)}>Cancel</button>
                 </>
               )}
-              <button className="option" onClick={() => { void signOutCloud(); setProfileOpen(false); }}>Sign out</button>
             </>
           ) : (
             <>
@@ -1141,14 +1161,20 @@ export function App() {
             </>
           )}
           {!cloudUser && <button className="option" onClick={exportMyData}>Export my data (JSON)</button>}
+          <button className="option" data-panel-root onClick={() => { setProfileOpen(false); setOpenPanel("plan"); }}>
+            Decision Desk — coming soon
+          </button>
           <p>
             <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy Policy</button>
             <button className="footer-link" onClick={() => openLegal("terms")}>Terms of Use</button>
           </p>
-          <button className="icon-btn drawer-close" aria-label="Close profile" onClick={() => setProfileOpen(false)}>✕</button>
+          <button className="icon-btn drawer-close" aria-label="Close profile" onClick={() => setProfileOpen(false)}><Icon name="close" /></button>
         </div>
       )}
 
+      {openPanel && (
+        <button className="panel-backdrop" aria-label="Close panel" onClick={() => setOpenPanel(null)} />
+      )}
       <div className="control-bar" data-panel-root>
         <button
           className="pill"
@@ -1156,7 +1182,7 @@ export function App() {
           aria-expanded={openPanel === "timeframe"}
           aria-haspopup="true"
         >
-          {interval}<span className="chev">▾</span>
+          {interval}<span className="chev"><Icon name="chevron" size={16} /></span>
         </button>
         <button
           className="pill"
@@ -1176,19 +1202,21 @@ export function App() {
         >
           Ask CLATS{askMarks.length > 0 && <span className="active-dot" />}
         </button>
-        <button
-          className="pill"
-          onClick={() => togglePanel("style")}
-          aria-expanded={openPanel === "style"}
-          aria-haspopup="true"
-        >
-          <span className="style-dot" style={{ background: activeStyle.color }} />
-          Style
-        </button>
+        {(tool !== "cursor" || selected) && (
+          <button
+            className="pill"
+            onClick={() => togglePanel("style")}
+            aria-expanded={openPanel === "style"}
+            aria-haspopup="true"
+          >
+            <span className="style-dot" style={{ background: activeStyle.color }} />
+            Draw style
+          </button>
+        )}
 
         {openPanel === "timeframe" && (
           <div className="panel panel-timeframe" role="menu" aria-label="Timeframe">
-            <div className="panel-head"><h3>Timeframe</h3><button className="panel-close" aria-label="Close Timeframe panel" onClick={() => setOpenPanel(null)}>✕</button></div>
+            <div className="panel-head"><h3>Timeframe</h3><button className="panel-close" aria-label="Close Timeframe panel" onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
             <div className="panel-grid">
               {INTERVALS.map((i) => (
                 <button
@@ -1205,33 +1233,30 @@ export function App() {
 
         {openPanel === "indicators" && (
           <div className="panel" role="menu" aria-label="Indicators">
-            <div className="panel-head"><h3>Indicators</h3><button className="panel-close" aria-label="Close Indicators panel" onClick={() => setOpenPanel(null)}>✕</button></div>
-            <div className="toggle-row">
-              <span>EMA</span>
+            <div className="panel-head"><h3>Indicators</h3><button className="panel-close" aria-label="Close Indicators panel" onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
+            <div className="toggle-row" onClick={() => setShowEma(!showEma)}>
+              <span>EMA 20 / 50</span>
               <button
                 className={showEma ? "toggle on" : "toggle"}
-                onClick={() => setShowEma(!showEma)}
                 aria-label="Toggle EMA"
                 aria-pressed={showEma}
               />
             </div>
-            <div className="toggle-row">
-              <span>RSI</span>
+            <div className="toggle-row" onClick={() => setShowRsi(!showRsi)}>
+              <span>RSI 14</span>
               <button
                 className={showRsi ? "toggle on" : "toggle"}
-                onClick={() => setShowRsi(!showRsi)}
                 aria-label="Toggle RSI"
                 aria-pressed={showRsi}
               />
             </div>
-            <div className="toggle-row">
+            <div className="toggle-row" onClick={toggleClats}>
               <span>
                 CLATS marks{!showClats && askMarks.length > 0 ? " (Ask marks showing)" : ""}
-                <small className="toggle-sub">Zones, levels and structure. Analysis only, not advice. S/R = support/resistance (×touches), EQH/EQL = equal highs/lows, FVG = fair value gap, OB = order block, BOS = break of structure, CHoCH = change of character.</small>
+                <small className="toggle-sub">Zones, S/R levels and structure. Turning off clears Ask marks too — chart goes clean. Analysis only, not advice. S/R = support/resistance, FVG = fair value gap, OB = order block, BOS/CHoCH = structure breaks.</small>
               </span>
               <button
                 className={showClats || askMarks.length > 0 ? "toggle on" : "toggle"}
-                onClick={toggleClats}
                 aria-label="Toggle CLATS marks"
                 aria-pressed={showClats || askMarks.length > 0}
               />
@@ -1241,7 +1266,7 @@ export function App() {
 
         {openPanel === "style" && (
           <div className="panel panel-style" role="menu" aria-label="Drawing style">
-            <div className="panel-head"><h3>{selected ? "Selected drawing style (this drawing only)" : "Next drawing style"}</h3><button className="panel-close" aria-label="Close style panel" onClick={() => setOpenPanel(null)}>✕</button></div>
+            <div className="panel-head"><h3>{selected ? "Selected drawing style (this drawing only)" : "Next drawing style"}</h3><button className="panel-close" aria-label="Close style panel" onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
             <div className="swatches">
               {COLORS.map((c) => (
                 <button
@@ -1281,7 +1306,7 @@ export function App() {
         )}
         {openPanel === "plan" && (
           <div className="panel panel-plan" role="menu" aria-label="Decision Desk plan">
-            <div className="panel-head"><h3>Decision Desk</h3><button className="panel-close" aria-label="Close Decision Desk panel" onClick={() => setOpenPanel(null)}>✕</button></div>
+            <div className="panel-head"><h3>Decision Desk</h3><button className="panel-close" aria-label="Close Decision Desk panel" onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
             <p className="plan-note">
               Plan-first trading is coming to ChartedLife. The plan tool
               is not active yet — this space is reserved for it.
@@ -1311,10 +1336,15 @@ export function App() {
           </span>
         )}
         {!watchlist.includes(symbol) && (
-          <button className="mini-btn" onClick={() => toggleWatchlist(symbol)}>☆ Add to watchlist</button>
+          <button className="mini-btn" onClick={() => toggleWatchlist(symbol)}>Add to watchlist</button>
         )}
       </div>
 
+      {gaps.length > 0 && (
+        <div className="status-line" role="status">
+          Data gap: {gaps.length} missing candle{gaps.length === 1 ? "" : "s"} in loaded history.
+        </div>
+      )}
       <div className="content">
         <main
           className={replay ? "replay-active" : undefined}
@@ -1337,7 +1367,7 @@ export function App() {
               showRsi={showRsi}
               style={style}
               overlay={overlay}
-              feedStatus={status}
+              feedStatus={replayPicking ? "replay-picking" : status}
               replayMode={replay !== null}
               bottomInsetPx={replayInset}
               replayPicking={replayPicking}
@@ -1363,7 +1393,14 @@ export function App() {
               ? "R/S · dashed nearest · tap mark"
               : hasTrend ? "CLATS trendlines · tap mark"
               : "CLATS marks · tap mark";
-            return <div className="clats-legend" aria-label="CLATS legend">{text}</div>;
+            const legendKey = `${symbol}:${text}`;
+            if (legendDismissed === legendKey) return null;
+            return (
+              <div className="clats-legend" aria-label="CLATS legend">
+                <span>{text}</span>
+                <button aria-label="Dismiss legend" onClick={() => setLegendDismissed(legendKey)}><Icon name="close" size={14} /></button>
+              </div>
+            );
           })()}
           {selected && selectedBounds && !draggingDrawing && tool === "cursor" && !askOpen && !openPanel && (
             <DrawingToolbar
@@ -1384,20 +1421,42 @@ export function App() {
                 setSelectedId(undo.selectedId);
                 setUndo(null);
               }}>Undo</button>
-              <button aria-label="Dismiss" onClick={() => setUndo(null)}>✕</button>
+              <button aria-label="Dismiss" onClick={() => setUndo(null)}><Icon name="close" size={18} /></button>
             </div>
           )}
           {notice && !undo && (
             <div className="undo-toast" role="status">
               <span>{notice}</span>
-              <button aria-label="Dismiss" onClick={() => setNotice(null)}>✕</button>
+              <button aria-label="Dismiss" onClick={() => setNotice(null)}><Icon name="close" size={18} /></button>
+            </div>
+          )}
+          {watchUndo && (
+            <div className="undo-toast" role="status">
+              <span>{symbolInfo(watchUndo.sym).label} removed from watchlist</span>
+              <button onClick={() => {
+                setWatchlist((prev) => {
+                  if (prev.includes(watchUndo.sym)) return prev;
+                  const next = [...prev];
+                  next.splice(Math.min(watchUndo.index, next.length), 0, watchUndo.sym);
+                  return next;
+                });
+                setWatchUndo(null);
+              }}>Undo</button>
+              <button aria-label="Dismiss" onClick={() => setWatchUndo(null)}><Icon name="close" size={16} /></button>
+            </div>
+          )}
+          {alertUndo && (
+            <div className="undo-toast" role="status">
+              <span>Alert deleted</span>
+              <button onClick={() => { setAlerts((prev) => [alertUndo, ...prev]); setAlertUndo(null); }}>Undo</button>
+              <button aria-label="Dismiss" onClick={() => setAlertUndo(null)}><Icon name="close" size={16} /></button>
             </div>
           )}
           {alertToast && (
             <div className="undo-toast alert-toast" role="alert">
               <span>{alertToast}</span>
               <button onClick={() => { setAlertToast(null); setAlertsOpen(true); }}>View</button>
-              <button aria-label="Dismiss alert" onClick={() => setAlertToast(null)}>✕</button>
+              <button aria-label="Dismiss alert" onClick={() => setAlertToast(null)}><Icon name="close" size={18} /></button>
             </div>
           )}
           {askOpen && (
@@ -1435,7 +1494,7 @@ export function App() {
               aria-label="Cursor"
               title="Cursor"
             >
-              ⌖
+              <Icon name="cursor" />
             </button>
             <button
               className={tool !== "cursor" ? "rail-btn on" : "rail-btn"}
@@ -1445,7 +1504,7 @@ export function App() {
               aria-label={`Drawing tools, current: ${currentToolLabel}`}
               title={currentToolLabel}
             >
-              ╱
+              <Icon name="trendline" />
             </button>
             <button
               className={tool === "fib" ? "rail-btn on" : "rail-btn"}
@@ -1453,7 +1512,7 @@ export function App() {
               aria-label="Fibonacci"
               title="Fibonacci"
             >
-              Fib
+              <Icon name="fib" />
             </button>
             <button
               className={tool === "hline" ? "rail-btn on" : "rail-btn"}
@@ -1461,7 +1520,7 @@ export function App() {
               aria-label="Horizontal line"
               title="Horizontal line"
             >
-              —
+              <Icon name="hline" />
             </button>
             <button
               className={tool === "text" ? "rail-btn on" : "rail-btn"}
@@ -1469,7 +1528,7 @@ export function App() {
               aria-label="Text"
               title="Text"
             >
-              T
+              <Icon name="text" />
             </button>
             <button
               className={replay || replayPicking ? "rail-btn on replay-rail-btn" : "rail-btn replay-rail-btn"}
@@ -1478,7 +1537,7 @@ export function App() {
               aria-label={replay ? "Exit Bar Replay" : "Bar Replay — free, tap a candle to start"}
               title="Bar Replay (free)"
             >
-              ⏪
+              <Icon name="replay" />
             </button>
             <button
               className={shareOpen ? "rail-btn on share-rail-btn" : "rail-btn share-rail-btn"}
@@ -1487,7 +1546,7 @@ export function App() {
               aria-label="Share chart image or link"
               title="Share chart (free)"
             >
-              ⤴
+              <Icon name="share" />
             </button>
             <button
               className={alertsOpen ? "rail-btn on alerts-rail-btn" : "rail-btn alerts-rail-btn"}
@@ -1496,11 +1555,11 @@ export function App() {
               aria-label={`Price alerts, ${activeAlertCount} active`}
               title="Free price alerts"
             >
-              🔔{activeAlertCount > 0 && <span className="alert-count">{activeAlertCount}</span>}
+              <Icon name="bell" />{activeAlertCount > 0 && <span className="alert-count">{activeAlertCount}</span>}
             </button>
             {openPanel === "tools" && (
               <div className="panel tools-sheet" role="menu" aria-label="Drawing tools">
-                <div className="panel-head"><h3>Drawing tools</h3><button className="panel-close" aria-label="Close Drawing tools panel" onClick={() => setOpenPanel(null)}>✕</button></div>
+                <div className="panel-head"><h3>Drawing tools</h3><button className="panel-close" aria-label="Close Drawing tools panel" onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
                 {TOOL_GROUPS.map((g) => (
                   <div key={g.label}>
                     <div className="panel-group-label">{g.label}</div>
@@ -1563,8 +1622,8 @@ export function App() {
           {shareOpen && (
             <div className="share-panel" role="dialog" aria-label="Share chart">
               <div className="drawer-head">
-                <strong>⤴ Share chart</strong>
-                <button className="icon-btn drawer-close" aria-label="Close share" onClick={() => setShareOpen(false)}>✕</button>
+                <strong>Share chart</strong>
+                <button className="icon-btn drawer-close" aria-label="Close share" onClick={() => setShareOpen(false)}><Icon name="close" size={18} /></button>
               </div>
               <p className="alerts-note">
                 Image shows the chart exactly as you see it{replay ? ", stamped REPLAY with the bar date" : ""},
@@ -1582,18 +1641,16 @@ export function App() {
           )}
           {replayPicking && !replay && (
             <div className="replay-pick" role="status">
-              <span>▶ Bar Replay — tap a candle to start there. {candles.length} bars loaded.</span>
+              <span>Bar Replay — tap a candle to start there. {candles.length} bars loaded.</span>
               <button onClick={() => enterReplay()}>Start 100 bars back</button>
-              <button aria-label="Cancel replay start" onClick={() => setReplayPicking(false)}>✕</button>
+              <button aria-label="Cancel replay start" onClick={() => setReplayPicking(false)}><Icon name="close" size={18} /></button>
             </div>
           )}
           {replay && last && (
             <div className="replay-bar" ref={replayBarRef} role="group" aria-label="Bar Replay controls">
               <div className="replay-info">
-                <strong>▶ REPLAY</strong>
                 <span>
-                  {new Date(last.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-                  {" · bar "}{replay.state.index + 1}/{replay.state.total}
+                  Bar {replay.state.index + 1}/{replay.state.total}
                   {" · "}{replayRemaining(replay.state)} left
                   {replayAtEnd(replay.state) ? " · end — exit for live" : ""}
                 </span>
@@ -1609,14 +1666,14 @@ export function App() {
               />
               <div className="replay-controls">
                 <button aria-label="Step back one bar"
-                  onClick={() => setReplay((r) => (r ? { ...r, state: replayStepBack(r.state) } : r))}>⏮</button>
+                  onClick={() => setReplay((r) => (r ? { ...r, state: replayStepBack(r.state) } : r))}><Icon name="stepBack" /></button>
                 <button
                   className="replay-play"
                   aria-label={replay.state.playing ? "Pause replay" : "Play replay"}
                   onClick={() => setReplay((r) => (r ? { ...r, state: replaySetPlaying(r.state, !r.state.playing) } : r))}
-                >{replay.state.playing ? "⏸" : "▶"}</button>
+                ><Icon name={replay.state.playing ? "pause" : "play"} /></button>
                 <button aria-label="Step forward one bar"
-                  onClick={() => setReplay((r) => (r ? { ...r, state: replayStepForward(r.state) } : r))}>⏭</button>
+                  onClick={() => setReplay((r) => (r ? { ...r, state: replayStepForward(r.state) } : r))}><Icon name="stepForward" /></button>
                 <button aria-label="Replay speed, tap to change"
                   onClick={() => setReplay((r) => (r ? { ...r, state: replayCycleSpeed(r.state) } : r))}>
                   {replay.state.speed}×
@@ -1624,7 +1681,7 @@ export function App() {
                 <button className="replay-exit" onClick={exitReplay}>Exit</button>
               </div>
               <small className="replay-note">
-                Free replay on {replay.state.total} loaded bars. Indicators and CLATS marks use only bars up to here; Ask CLATS and price alerts pause until you exit.
+                Indicators/CLATS use only bars up to here. Ask and alerts pause until exit.
               </small>
             </div>
           )}
@@ -1634,7 +1691,12 @@ export function App() {
               <p>{error}</p>
             </div>
           )}
-          {status === "loading" && info.pair && candles.length === 0 && <div className="overlay"><p>Loading candles…</p></div>}
+          {status === "loading" && info.pair && candles.length === 0 && (
+            <div className="overlay skeleton" aria-label="Loading candles">
+              <div className="skeleton-bars" aria-hidden="true">{Array.from({ length: 18 }, (_, i) => <span key={i} style={{ height: `${28 + ((i * 37) % 55)}%` }} />)}</div>
+              <p>Loading {info.label}…</p>
+            </div>
+          )}
         </main>
 
         {watchlistOpen && (
@@ -1642,8 +1704,8 @@ export function App() {
           <button className="drawer-backdrop" aria-label="Close watchlist" onClick={() => setWatchlistOpen(false)} />
           <aside className="watchlist-drawer" aria-label="Watchlist">
             <div className="drawer-head">
-              <strong>Watchlist</strong>
-              <button className="icon-btn drawer-close" aria-label="Close watchlist" onClick={() => setWatchlistOpen(false)}>✕</button>
+              <strong>Watchlist ({watchlist.length}) · 24h</strong>
+              <button className="icon-btn drawer-close" aria-label="Close watchlist" onClick={() => setWatchlistOpen(false)}><Icon name="close" size={18} /></button>
             </div>
             {watchlist.map((sym) => {
               const s = symbolInfo(sym);
@@ -1654,23 +1716,32 @@ export function App() {
                     <span>{s.label}</span>
                     <small className={t ? (t.changePct >= 0 ? "chg-up" : "chg-down") : ""}>
                       {t
-                        ? `${t.price.toLocaleString()} (${t.changePct >= 0 ? "+" : ""}${t.changePct.toFixed(2)}%)`
-                        : s.note}
+                        ? `${t.price.toLocaleString()} (${t.changePct >= 0 ? "+" : ""}${t.changePct.toFixed(2)}% 24h)`
+                        : validated.has(sym) ? "Verified · Binance live" : s.note}
                     </small>
                   </button>
                   <button
                     className="icon-btn"
                     aria-label={`Remove ${s.label} from watchlist`}
-                    onClick={() => toggleWatchlist(sym)}
+                    onClick={() => {
+                      setWatchUndo({ sym, index: watchlist.indexOf(sym) });
+                      toggleWatchlist(sym);
+                    }}
                   >
-                    ✕
+                    <Icon name="close" size={18} />
                   </button>
                 </div>
               );
             })}
             {watchlist.length === 0 && (
-              <p className="search-note">Watchlist is empty — search a symbol and tap ☆ to add it.</p>
+              <p className="search-note">Watchlist is empty. Search a symbol and tap the star to add it.</p>
             )}
+            <button
+              className="option watchlist-add"
+              onClick={() => { setWatchlistOpen(false); setSearchExpanded(true); setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 60); }}
+            >
+              <Icon name="search" size={18} /> Add symbol
+            </button>
           </aside>
           </>
         )}
@@ -1696,9 +1767,8 @@ export function App() {
         )}
       </div>
 
-      <footer>
-        Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.12.2
+      <footer title="Charting and research only — no order placement, no profitability claims. Gold is the Binance XAUUSDT perpetual: tracks gold closely, not spot XAUUSD, trades 24/7. Data may be delayed or interrupted.">
+        <span>Charting only · no orders · no profit claims · GOLD = XAUUSDT perp, not spot · v0.13.0</span>
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>

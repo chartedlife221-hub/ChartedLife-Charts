@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AlertCondition, PriceAlert } from "@chartedlife/chart-engine";
 import { symbolInfo } from "../feed/binance.js";
+import { Icon } from "../ui/icons.js";
 
 export function formatAlertPrice(price: number): string {
   return price.toLocaleString(undefined, {
@@ -70,6 +71,7 @@ export function AlertsPanel(props: Props) {
       return;
     }
     onCreate(condition, parsed, note.trim());
+    setPriceText(""); // clear so a second tap cannot duplicate the alert
     setNote("");
     setFormError(null);
   };
@@ -84,8 +86,8 @@ export function AlertsPanel(props: Props) {
       <button className="drawer-backdrop" aria-label="Close alerts" onClick={onClose} />
       <aside className="watchlist-drawer alerts-drawer" aria-label="Price alerts">
         <div className="drawer-head">
-          <strong>🔔 Price alerts</strong>
-          <button className="icon-btn drawer-close" aria-label="Close alerts" onClick={onClose}>✕</button>
+          <strong>Price alerts</strong>
+          <button className="icon-btn drawer-close" aria-label="Close alerts" onClick={onClose}><Icon name="close" /></button>
         </div>
         <p className="alerts-note">
           Free alerts — no 3-alert cap, no expiry. They check live prices and
@@ -172,7 +174,7 @@ export function AlertsPanel(props: Props) {
 
         {hlines.length > 0 && replayPaused && (
           <p className="alerts-note">
-            ⏸ Alert on touch is paused during Bar Replay — exit replay to
+            Alert on touch is paused during Bar Replay — exit replay to
             set alerts from your lines.
           </p>
         )}
@@ -197,7 +199,7 @@ export function AlertsPanel(props: Props) {
                 {a.state === "paused" && "Paused"}
                 {a.state === "triggered" && (
                   <>
-                    ✓ Triggered
+                    Triggered
                     {a.triggerPrice !== undefined ? ` at ${formatAlertPrice(a.triggerPrice)}` : ""}
                     {a.triggeredAt
                       ? ` · ${new Date(a.triggeredAt).toLocaleString(undefined, {
@@ -223,7 +225,7 @@ export function AlertsPanel(props: Props) {
                 aria-label={`Delete alert ${symbolInfo(a.symbol).label} ${CONDITION_LABEL[a.condition]} ${formatAlertPrice(a.price)}`}
                 onClick={() => onDelete(a.id)}
               >
-                ✕
+                <Icon name="trash" size={18} />
               </button>
             </span>
           </div>

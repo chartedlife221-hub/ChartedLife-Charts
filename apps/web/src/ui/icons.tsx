@@ -1,0 +1,54 @@
+// One SVG icon language (v0.13.0): 20px glyph, 1.8 stroke, rounded
+// caps/joins, currentColor. Replaces the mixed emoji/glyph rail so
+// every device renders the same optical weight.
+import type { ReactNode } from "react";
+
+export type IconName =
+  | "cursor" | "trendline" | "fib" | "hline" | "text" | "replay"
+  | "share" | "bell" | "search" | "star" | "starFilled" | "close"
+  | "trash" | "clone" | "lock" | "unlock" | "eye" | "extend"
+  | "play" | "pause" | "stepBack" | "stepForward" | "reset"
+  | "plus" | "minus" | "chevron" | "user" | "check";
+
+const PATHS: Record<IconName, ReactNode> = {
+  cursor: <path d="M5 3l14 7-6.5 1.5L9 18z" />,
+  trendline: <><path d="M4 20L20 4" /><circle cx="4" cy="20" r="1.6" /><circle cx="20" cy="4" r="1.6" /></>,
+  fib: <><path d="M4 5h16M4 10h16M4 15h16M4 20h16" /><path d="M7 3v18" strokeDasharray="2 3" /></>,
+  hline: <><path d="M3 12h18" /><circle cx="12" cy="12" r="1.8" /></>,
+  text: <path d="M5 6V4h14v2M12 4v16M9 20h6" />,
+  replay: <><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /><path d="M10 9l5 3-5 3z" /></>,
+  share: <><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 13v7h14v-7" /></>,
+  bell: <><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15z" /><path d="M10 21a2.2 2.2 0 0 0 4 0" /></>,
+  search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.8-3.8" /></>,
+  star: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />,
+  starFilled: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" fill="currentColor" stroke="none" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  trash: <><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" /></>,
+  clone: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></>,
+  lock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
+  unlock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 7.8-1.3" /></>,
+  eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></>,
+  extend: <path d="M4 12h13M13 6l6 6-6 6" />,
+  play: <path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none" />,
+  pause: <><path d="M8 5v14M16 5v14" strokeWidth="2.6" /></>,
+  stepBack: <><path d="M6 5v14" /><path d="M19 6l-9 6 9 6z" fill="currentColor" stroke="none" /></>,
+  stepForward: <><path d="M18 5v14" /><path d="M5 6l9 6-9 6z" fill="currentColor" stroke="none" /></>,
+  reset: <><path d="M4 10a8 8 0 1 1 2 6" /><path d="M4 16v-6h6" /></>,
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  chevron: <path d="M6 9l6 6 6-6" />,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+};
+
+export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+  return (
+    <svg
+      width={size} height={size} viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+      aria-hidden="true" focusable="false" style={{ display: "block", flex: "none" }}
+    >
+      {PATHS[name]}
+    </svg>
+  );
+}

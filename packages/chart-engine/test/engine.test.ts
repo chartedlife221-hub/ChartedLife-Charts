@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
-  cloneDrawing, distanceToSegment, extendSegmentToRight, drawingStyle, ellipseParams, emaSeries, fibPrices,
+  axisWidthPx, cloneDrawing, defaultVisibleBars, distanceToSegment, fitMarksRange, extendSegmentToRight, drawingStyle, ellipseParams, emaSeries, fibPrices,
   formatCountdown, hexToRgba, indexToTime, normalizeSymbolInput, priceToY,
   rsiSeries, timeToIndex, triangleVertices, yToPrice, zoomView, type Candle,
 } from "../src/index.js";
@@ -260,5 +260,32 @@ describe("local-storage validators (m3)", () => {
     expect(validateDrawings(undefined)).toEqual([]);
     expect(validateDrawings({ drawings: [] })).toEqual([]);
     expect(validateDrawings([42, [], { id: 7 }])).toEqual([]);
+  });
+});
+
+describe("fitMarksRange (v0.13.0 blocker)", () => {
+  it("clamps far/stale marks and never returns a negative floor", () => {
+    // BTC candles ~44k-46k, stale SOL mark at 57 and far mark at 200k.
+    const r = fitMarksRange(44000, 46000, [57.36, 200000, 43500, 46800]);
+    expect(r).not.toBeNull();
+    expect(r!.min).toBeGreaterThan(40000);
+    expect(r!.max).toBeLessThan(50000);
+  });
+  it("returns null when every mark is outside the sane window", () => {
+    expect(fitMarksRange(44000, 46000, [57, 0, -10])).toBeNull();
+  });
+  it("floor stays >= 0 for positive markets even with a near-zero mark", () => {
+    const r = fitMarksRange(10, 20, [1]);
+    expect(r!.min).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("responsive canvas defaults", () => {
+  it("visible bars and axis width scale with width", () => {
+    expect(defaultVisibleBars(360)).toBe(64);
+    expect(defaultVisibleBars(412)).toBe(76);
+    expect(defaultVisibleBars(1200)).toBe(110);
+    expect(axisWidthPx(360)).toBe(64);
+    expect(axisWidthPx(412)).toBe(72);
   });
 });

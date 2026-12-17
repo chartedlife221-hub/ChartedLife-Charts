@@ -19,14 +19,14 @@ export const SYMBOLS: SymbolInfo[] = [
   { symbol: "ETHUSDT", label: "ETH / USDT", pair: "ETHUSDT", note: "Binance live", verified: true },
   {
     symbol: "XAUUSDT",
-    label: "GOLD (XAUUSDT perp)",
+    label: "GOLD perp",
     pair: "XAUUSDT",
     market: "futures",
     note: "Binance gold perpetual — tracks gold closely, not spot XAUUSD; trades 24/7",
   },
   {
     symbol: "PAXGUSDT",
-    label: "PAXG (gold token)",
+    label: "PAXG token",
     pair: "PAXGUSDT",
     note: "PAXG token — tracks gold, not spot XAUUSD",
   },
@@ -161,18 +161,29 @@ export interface Ticker {
  * Validate a searched pair against Binance before switching to it, so an
  * invalid ticker shows an honest error instead of a broken chart.
  */
+/** Human search error: never surface a raw fetch failure. */
+export function symbolSearchError(pair: string): string {
+  const base = pair.endsWith("USDT") ? pair.slice(0, -4) : pair;
+  return `No Binance pair ${base}/USDT found. Check the ticker and try again.`;
+}
+
 export async function validateSymbol(pair: string): Promise<void> {
-  const res = await fetch(`${REST}?symbol=${pair}&interval=1m&limit=1`);
+  let res: Response;
+  try {
+    res = await fetch(`${REST}?symbol=${pair}&interval=1m&limit=1`);
+  } catch {
+    throw new Error(symbolSearchError(pair));
+  }
   if (!res.ok) {
     throw new Error(
       res.status === 451
         ? "Binance market data is unavailable in this region (HTTP 451)."
-        : `Symbol ${pair} was not found on Binance spot. Check the ticker and try again.`,
+        : symbolSearchError(pair),
     );
   }
   const rows = (await res.json()) as unknown[];
   if (!Array.isArray(rows) || rows.length === 0) {
-    throw new Error(`Symbol ${pair} has no market data on Binance spot.`);
+    throw new Error(symbolSearchError(pair));
   }
 }
 

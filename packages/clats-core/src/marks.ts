@@ -254,7 +254,11 @@ function zoneLife(
 }
 
 export const fmtPrice = (v: number): string =>
-  v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toPrecision(4);
+  v >= 100
+    ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : v >= 1
+      ? v.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 })
+      : v.toPrecision(4);
 
 const statusWords: Record<MarkStatus, string> = {
   fresh: "Price has not come back to it yet.",

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "../ui/icons.js";
 
 export interface ChatMessage {
   id: number;
@@ -54,9 +55,9 @@ export function AskPanel(p: Props) {
       <section className="ask-panel ask-min" aria-label="Ask CLATS answer">
         <header className="ask-head">
           <strong>Ask CLATS</strong>
-          <span className="ask-sub">Rule-based · not AI{p.meta ? ` · Marks: ${p.meta}` : ""}</span>
+          <span className="ask-sub">{p.meta ? `Marks: ${p.meta}` : "Rule-based · not AI"}</span>
           <button className="mini-btn" onClick={p.onExpand}>Expand</button>
-          <button className="icon-btn" aria-label="Close Ask CLATS" onClick={p.onClose}>✕</button>
+          <button className="icon-btn" aria-label="Close Ask CLATS" onClick={p.onClose}><Icon name="close" size={18} /></button>
         </header>
         {last && <p className="ask-min-line">{last.lines.slice(0, 2).join(" ")}</p>}
       </section>
@@ -66,17 +67,17 @@ export function AskPanel(p: Props) {
     <section className="ask-panel" aria-label="Ask CLATS">
       <header className="ask-head">
         <strong>Ask CLATS</strong>
-        <span className="ask-sub">Rule-based chart reader — not AI, no buy/sell advice.{p.meta ? ` Marks: ${p.meta}.` : ""}</span>
+        <span className="ask-sub">Rule-based, not AI. No buy/sell advice.{p.meta ? ` Marks: ${p.meta}.` : ""}</span>
         {p.marksShown > 0 && (
-          <button className="mini-btn" onClick={p.onClear}>Clear {p.marksShown} marks</button>
+          <button className="mini-btn ask-clear" onClick={p.onClear}>Clear {p.marksShown} marks</button>
         )}
         {p.onCollapse && <button className="mini-btn" onClick={p.onCollapse}>Collapse</button>}
-        <button className="icon-btn" aria-label="Close Ask CLATS" onClick={p.onClose}>✕</button>
+        <button className="icon-btn" aria-label="Close Ask CLATS" onClick={p.onClose}><Icon name="close" size={18} /></button>
       </header>
       <div className="ask-list" ref={listRef} role="log" aria-live="polite">
         {p.messages.length === 0 && (
           <p className="ask-empty">
-            Rule-based, not AI. Ask me to read or draw on this chart, for example "4H support and resistance",
+            Ask me to read or draw on this chart, for example "4H support and resistance",
             "trendlines on 1D" or "full analysis".
           </p>
         )}

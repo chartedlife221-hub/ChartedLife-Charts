@@ -200,3 +200,48 @@ export function cloneDrawing(d: Drawing, id: string, interval: Interval): Drawin
   delete copy.source;
   return copy;
 }
+
+/**
+ * Tap-to-fit range for off-screen CLATS marks (v0.13.0 blocker fix).
+ * Only marks near the visible candle range may expand the scale:
+ * expansion is clamped to twice the candle span on each side and the
+ * floor never goes below zero for positive-priced markets, so a stale
+ * or far-away mark can never crush candles or produce a negative
+ * axis. Returns null when no mark is inside the sane window.
+ */
+export function fitMarksRange(
+  candleMin: number,
+  candleMax: number,
+  markPrices: readonly number[],
+): { min: number; max: number } | null {
+  if (!Number.isFinite(candleMin) || !Number.isFinite(candleMax) || candleMax <= candleMin) return null;
+  const span = candleMax - candleMin;
+  const loBound = candleMin - span * 2;
+  const hiBound = candleMax + span * 2;
+  let min = candleMin;
+  let max = candleMax;
+  let used = 0;
+  for (const price of markPrices) {
+    if (!Number.isFinite(price) || price < loBound || price > hiBound) continue;
+    min = Math.min(min, price);
+    max = Math.max(max, price);
+    used++;
+  }
+  if (used === 0) return null;
+  const pad = (max - min) * 0.06 || span * 0.06;
+  const floor = candleMin > 0 ? 0 : -Infinity;
+  return { min: Math.max(floor, min - pad), max: max + pad };
+}
+
+/** Default visible bars by chart width: phone widths get fewer, wider candles. */
+export function defaultVisibleBars(widthPx: number): number {
+  if (widthPx <= 380) return 64;
+  if (widthPx <= 460) return 76;
+  if (widthPx <= 720) return 90;
+  return 110;
+}
+
+/** Price-axis width by chart width: narrower axis on small phones. */
+export function axisWidthPx(widthPx: number): number {
+  return widthPx <= 380 ? 64 : 72;
+}
