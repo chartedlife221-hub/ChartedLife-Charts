@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.3 — legal hash routing fix (2026-12-17)
+
+- Changing the hash to #privacy / #terms while already on the page now
+  opens the legal panel (hashchange listener; back/forward supported).
+  Closing clears only the legal hash and never touches Supabase auth
+  redirect hashes.
+
 ## v0.9.2 — privacy/terms + export/delete (2026-12-17)
 
 - Privacy Policy and Terms of Use in-app (footer + profile, #privacy /

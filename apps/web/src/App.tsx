@@ -123,11 +123,30 @@ export function App() {
   });
   const [profileDraft, setProfileDraft] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
-  const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(() =>
-    window.location.hash === "#privacy" ? "privacy" : window.location.hash === "#terms" ? "terms" : null);
+  const legalDocFromHash = useCallback((): LegalDoc | null =>
+    window.location.hash === "#privacy" ? "privacy" : window.location.hash === "#terms" ? "terms" : null, []);
+  const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(() => legalDocFromHash());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const openLegal = useCallback((d: LegalDoc) => { setLegalDoc(d); window.location.hash = d; }, []);
-  const closeLegal = useCallback(() => { setLegalDoc(null); history.replaceState(null, "", window.location.pathname + window.location.search); }, []);
+  const closeLegal = useCallback(() => {
+    setLegalDoc(null);
+    // Only clear our own legal hash; never touch Supabase auth hashes
+    // (#access_token=... etc.) that may still be processing.
+    if (window.location.hash === "#privacy" || window.location.hash === "#terms") {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, []);
+  // In-page hash changes (pasted #privacy/#terms, back/forward) open/close
+  // the panel. Auth redirect hashes are ignored entirely.
+  useEffect(() => {
+    const onHashChange = () => {
+      const doc = legalDocFromHash();
+      if (doc) setLegalDoc(doc);
+      else if (window.location.hash === "") setLegalDoc(null);
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [legalDocFromHash]);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [authEmail, setAuthEmail] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -1208,7 +1227,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.9.2
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.9.3
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>
