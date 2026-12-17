@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.10.0 — free price alerts (2026-12-17)
+
+- Free price alerts, Week 2 first slice: bell at the foot of the tool rail with
+  active count; create crosses-above / crosses-below alerts for the
+  current symbol (price prefilled from live price, optional note) and
+  touch alerts from your horizontal lines. No 3-alert cap, no expiry.
+- Alerts list with pause/resume, re-arm after trigger, delete.
+  Evaluation runs on live ticks for the current symbol, watchlist and
+  every symbol with an active alert; trigger shows an in-app banner
+  (symbol, level, current price) and marks the alert with time/price.
+- Honest scope, stated in the panel: alerts fire while ChartedLife
+  Charts is open in this browser; no server push yet, a closed tab
+  cannot alert. Browser notifications only after explicit opt-in tap.
+- Alerts persist on device (guest included), sync additively in the
+  cloud record for signed-in users, and are included in data export.
+  Crossing logic unit-tested (exact-level landing, baseline/re-arm,
+  pause, corrupt stored data).
+
 ## v0.9.3 — legal hash routing fix (2026-12-17)
 
 - Changing the hash to #privacy / #terms while already on the page now

@@ -3,6 +3,8 @@ import { supabase } from "./supabase.js";
 export interface CloudState {
   watchlist?: unknown;
   drawings?: Record<string, unknown>;
+  /** Additive from v0.10.0; older clients ignore it, newer validate it. */
+  alerts?: unknown;
   settings?: Record<string, unknown>;
 }
 

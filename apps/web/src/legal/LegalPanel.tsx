@@ -31,9 +31,9 @@ function Privacy() {
   return (
     <div className="legal-body">
       <h4>Guest use</h4>
-      <p>You can use ChartedLife Charts without an account. As a guest, your watchlist, drawings and settings are stored only in your browser on this device (local storage). We do not receive them.</p>
+      <p>You can use ChartedLife Charts without an account. As a guest, your watchlist, drawings, alerts and settings are stored only in your browser on this device (local storage). We do not receive them.</p>
       <h4>Account and sync</h4>
-      <p>If you sign in with Google or an email magic link, authentication is handled by Supabase. We store your account email and one synced data record containing your watchlist, drawings and settings, so they follow you across devices. Row-level security means only your account can read or write your record.</p>
+      <p>If you sign in with Google or an email magic link, authentication is handled by Supabase. We store your account email and one synced data record containing your watchlist, drawings, alerts and settings, so they follow you across devices. Row-level security means only your account can read or write your record.</p>
       <h4>Market data</h4>
       <p>Charts use public Binance market data, requested directly from your browser. Binance may see your IP address as part of serving that data. GOLD is the Binance XAUUSDT perpetual contract — it tracks gold closely but is not spot XAUUSD.</p>
       <h4>What we do not do</h4>

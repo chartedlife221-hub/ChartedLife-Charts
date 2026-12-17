@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_DRAWING_STYLE, INTERVAL_MS, cloneDrawing, drawingStyle, findGaps, mergeCandles,
-  normalizeSymbolInput, validateDrawings, validateDrawingStyle, validateWatchlist,
-  type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle,
+  DEFAULT_DRAWING_STYLE, INTERVAL_MS, cloneDrawing, drawingStyle, evaluateAlerts, findGaps,
+  mergeCandles, normalizeSymbolInput, rearmAlert, validateAlerts, validateDrawings,
+  validateDrawingStyle, validateWatchlist,
+  type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle, type PriceAlert,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
@@ -17,6 +18,7 @@ import {
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
 import { applyDrawings, collectDrawings, deleteCloudState, fetchCloudState, pushCloudState } from "./auth/sync.js";
 import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
+import { AlertsPanel, formatAlertPrice } from "./alerts/AlertsPanel.js";
 
 const TOOL_GROUPS: { label: string; tools: { id: Tool; label: string }[] }[] = [
   {
@@ -184,6 +186,23 @@ export function App() {
   // Persist every change under current identity key.
   useEffect(() => { saveJson(watchlistKey, watchlist); }, [watchlist, watchlistKey]);
   const [watchlistOpen, setWatchlistOpen] = useState(false);
+  // Free price alerts: guest + signed-in, persisted locally and synced
+  // additively in cloud state. Evaluated in-browser while open (no push).
+  const [alerts, setAlerts] = useState<PriceAlert[]>(() =>
+    validateAlerts(loadStored("chartedlife.alerts")));
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertToast, setAlertToast] = useState<string | null>(null);
+  const alertToastTimer = useRef<number | undefined>(undefined);
+  const alertPrevPrices = useRef<Map<string, number>>(new Map());
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">(
+    () => ("Notification" in window ? Notification.permission : "unsupported"));
+  useEffect(() => { saveJson("chartedlife.alerts", alerts); }, [alerts]);
+  useEffect(() => {
+    if (!alertsOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setAlertsOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [alertsOpen]);
   const [style, setStyle] = useState<DrawingStyle>(() =>
     validateDrawingStyle(loadStored("chartedlife.drawingStyle"), DEFAULT_DRAWING_STYLE));
   const [query, setQuery] = useState("");
@@ -214,8 +233,8 @@ export function App() {
 
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const syncReadyRef = useRef<string | null>(null);
-  const stateRef = useRef({ watchlist, style, showEma, showRsi, showClats });
-  stateRef.current = { watchlist, style, showEma, showRsi, showClats };
+  const stateRef = useRef({ watchlist, style, showEma, showRsi, showClats, alerts });
+  stateRef.current = { watchlist, style, showEma, showRsi, showClats, alerts };
   // L2: on sign-in, cloud wins if present; first time, import this device.
   useEffect(() => {
     if (!cloudUser) { syncReadyRef.current = null; return; }
@@ -224,11 +243,12 @@ export function App() {
       try {
         const cloud = await fetchCloudState(cloudUser.id);
         if (cancelled) return;
-        if (cloud && (cloud.watchlist !== undefined || cloud.drawings)) {
+        if (cloud && (cloud.watchlist !== undefined || cloud.drawings || cloud.alerts !== undefined)) {
           if (cloud.watchlist !== undefined) {
             setWatchlist(validateWatchlist(cloud.watchlist, DEFAULT_WATCHLIST));
           }
           if (cloud.drawings) { applyDrawings(cloud.drawings); setDrawings(loadDrawings(drawingKey)); }
+          if (cloud.alerts !== undefined) setAlerts(validateAlerts(cloud.alerts));
           const st = cloud.settings;
           if (st) {
             if (typeof st.showEma === "boolean") setShowEma(st.showEma);
@@ -240,7 +260,7 @@ export function App() {
         } else {
           const cur = stateRef.current;
           await pushCloudState(cloudUser.id, {
-            watchlist: cur.watchlist, drawings: collectDrawings(),
+            watchlist: cur.watchlist, drawings: collectDrawings(), alerts: cur.alerts,
             settings: { style: cur.style, showEma: cur.showEma, showRsi: cur.showRsi, showClats: cur.showClats },
           });
           if (!cancelled) setSyncMsg("This device imported to your account.");
@@ -258,16 +278,21 @@ export function App() {
     if (!cloudUser || syncReadyRef.current !== cloudUser.id) return;
     const t = setTimeout(() => {
       void pushCloudState(cloudUser.id, {
-        watchlist, drawings: collectDrawings(),
+        watchlist, drawings: collectDrawings(), alerts,
         settings: { style, showEma, showRsi, showClats },
       }).then(() => setSyncMsg("Synced.")).catch(() => setSyncMsg("Sync failed — will retry on next change."));
     }, 1200);
     return () => clearTimeout(t);
-  }, [cloudUser, watchlist, drawings, style, showEma, showRsi, showClats]);
+  }, [cloudUser, watchlist, drawings, style, showEma, showRsi, showClats, alerts]);
 
+  // Live mini-tickers cover the watchlist plus every symbol with an
+  // active alert, so alerts evaluate even off-watchlist while open.
   const watchPairs = useMemo(
-    () => watchlist.map((s) => symbolInfo(s).pair).filter((p): p is string => !!p),
-    [watchlist],
+    () => [...new Set([
+      ...watchlist,
+      ...alerts.filter((a) => a.state === "active").map((a) => a.symbol),
+    ])].map((s) => symbolInfo(s).pair).filter((p): p is string => !!p),
+    [watchlist, alerts],
   );
   const watchPairsKey = watchPairs.join(",");
   useEffect(
@@ -414,14 +439,14 @@ export function App() {
     const data = {
       app: "ChartedLife Charts", exportedAt: new Date().toISOString(),
       account: cloudUser?.email ?? null, localProfile: profile || null,
-      watchlist, drawings: collectDrawings(),
+      watchlist, drawings: collectDrawings(), alerts,
       settings: { style, showEma, showRsi, showClats },
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url; a.download = "chartedlife-my-data.json"; a.click();
     URL.revokeObjectURL(url);
-  }, [cloudUser, profile, watchlist, style, showEma, showRsi, showClats]);
+  }, [cloudUser, profile, watchlist, style, showEma, showRsi, showClats, alerts]);
   const deleteMyCloudData = useCallback(async () => {
     if (!cloudUser) return;
     try {
@@ -575,6 +600,74 @@ export function App() {
   }, [overlay, drawings, selectedId, updateDrawings]);
 
   const last = candles[candles.length - 1];
+  // Alert evaluation on every live tick batch. Baseline per alert id:
+  // first tick after create/re-arm/resume/load never fires.
+  useEffect(() => {
+    if (!alerts.some((a) => a.state === "active")) return;
+    const priceBySymbol: Record<string, number | undefined> = {};
+    for (const a of alerts) {
+      const pair = symbolInfo(a.symbol).pair;
+      if (pair && tickers[pair]) priceBySymbol[a.symbol] = tickers[pair].price;
+    }
+    if (last) priceBySymbol[symbol] = last.close;
+    const result = evaluateAlerts(alerts, priceBySymbol, alertPrevPrices.current, Date.now());
+    alertPrevPrices.current = result.prevPrices;
+    if (result.triggered.length === 0) return;
+    setAlerts(result.alerts);
+    const lines = result.triggered.map((a) =>
+      `${symbolInfo(a.symbol).label} ${a.condition === "touch" ? "touched" : `crossed ${a.condition}`} ${formatAlertPrice(a.price)}` +
+      (a.triggerPrice !== undefined ? ` · now ${formatAlertPrice(a.triggerPrice)}` : "") +
+      (a.note ? ` · ${a.note}` : ""));
+    window.clearTimeout(alertToastTimer.current);
+    setAlertToast(`🔔 Alert triggered — ${lines.join(" · ")}`);
+    alertToastTimer.current = window.setTimeout(() => setAlertToast(null), 10000);
+    if ("Notification" in window && Notification.permission === "granted") {
+      for (const line of lines) {
+        try { new Notification("ChartedLife Charts alert", { body: line }); } catch { /* blocked */ }
+      }
+    }
+  }, [alerts, tickers, last, symbol]);
+
+  const createAlert = useCallback((condition: "above" | "below", price: number, note: string) => {
+    const alert: PriceAlert = {
+      id: crypto.randomUUID(), symbol, condition, price,
+      ...(note ? { note } : {}), state: "active", createdAt: Date.now(),
+    };
+    setAlerts((prev) => [alert, ...prev]);
+    showNotice(`Alert set — ${info.label} crosses ${condition} ${formatAlertPrice(price)}. Free, no expiry.`);
+  }, [symbol, info.label, showNotice]);
+  const createLineAlert = useCallback((price: number) => {
+    const alert: PriceAlert = {
+      id: crypto.randomUUID(), symbol, condition: "touch", price,
+      note: "horizontal line", state: "active", createdAt: Date.now(), fromDrawing: true,
+    };
+    setAlerts((prev) => [alert, ...prev]);
+    showNotice(`Alert set — ${info.label} touches your line at ${formatAlertPrice(price)}.`);
+  }, [symbol, info.label, showNotice]);
+  const deleteAlert = useCallback((id: string) => {
+    alertPrevPrices.current.delete(id);
+    setAlerts((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+  const togglePauseAlert = useCallback((id: string) => {
+    alertPrevPrices.current.delete(id); // resume starts from a fresh baseline
+    setAlerts((prev) => prev.map((a) =>
+      a.id === id ? { ...a, state: a.state === "paused" ? "active" : "paused" } : a));
+  }, []);
+  const rearm = useCallback((id: string) => {
+    alertPrevPrices.current.delete(id);
+    setAlerts((prev) => prev.map((a) => (a.id === id ? rearmAlert(a) : a)));
+  }, []);
+  const requestNotifications = useCallback(() => {
+    if (!("Notification" in window)) { setNotifPermission("unsupported"); return; }
+    void Notification.requestPermission().then((p) => {
+      setNotifPermission(p);
+      showNotice(p === "granted"
+        ? "Browser notifications on while this browser is running."
+        : "Notifications not enabled — in-app banners still show while Charts is open.");
+    }).catch(() => setNotifPermission(Notification.permission));
+  }, [showNotice]);
+  const activeAlertCount = alerts.filter((a) => a.state === "active").length;
+
   const gaps = useMemo(
     () => findGaps(candles, INTERVAL_MS[interval]),
     [candles, interval],
@@ -755,14 +848,14 @@ export function App() {
           {cloudUser ? (
             <>
               <h3>{cloudUser.email ?? "Signed in"}</h3>
-              <p>Signed in. Watchlist, drawings and settings sync to your account and follow you across devices.</p>
+              <p>Signed in. Watchlist, drawings, alerts and settings sync to your account and follow you across devices.</p>
               {syncMsg && <p role="status">{syncMsg}</p>}
               <button className="option" onClick={exportMyData}>Export my data (JSON)</button>
               {!confirmDelete ? (
                 <button className="option danger" onClick={() => setConfirmDelete(true)}>Delete my cloud data</button>
               ) : (
                 <>
-                  <p>Delete your synced watchlist, drawings and settings from the cloud and sign out? This cannot be undone. Export first if you want a copy. To delete the account itself, email chartedlife221@gmail.com.</p>
+                  <p>Delete your synced watchlist, drawings, alerts and settings from the cloud and sign out? This cannot be undone. Export first if you want a copy. To delete the account itself, email chartedlife221@gmail.com.</p>
                   <button className="option danger" onClick={() => void deleteMyCloudData()}>Yes, delete cloud data</button>
                   <button className="option" onClick={() => setConfirmDelete(false)}>Cancel</button>
                 </>
@@ -1044,6 +1137,13 @@ export function App() {
               <button aria-label="Dismiss" onClick={() => setNotice(null)}>✕</button>
             </div>
           )}
+          {alertToast && (
+            <div className="undo-toast alert-toast" role="alert">
+              <span>{alertToast}</span>
+              <button onClick={() => { setAlertToast(null); setAlertsOpen(true); }}>View</button>
+              <button aria-label="Dismiss alert" onClick={() => setAlertToast(null)}>✕</button>
+            </div>
+          )}
           {askOpen && (
             <AskPanel
               messages={askMessages}
@@ -1114,6 +1214,15 @@ export function App() {
               title="Text"
             >
               T
+            </button>
+            <button
+              className={alertsOpen ? "rail-btn on alerts-rail-btn" : "rail-btn alerts-rail-btn"}
+              onClick={() => { setAlertsOpen((o) => !o); setOpenPanel(null); }}
+              aria-expanded={alertsOpen}
+              aria-label={`Price alerts, ${activeAlertCount} active`}
+              title="Free price alerts"
+            >
+              🔔{activeAlertCount > 0 && <span className="alert-count">{activeAlertCount}</span>}
             </button>
             {openPanel === "tools" && (
               <div className="panel tools-sheet" role="menu" aria-label="Drawing tools">
@@ -1223,11 +1332,30 @@ export function App() {
           </aside>
           </>
         )}
+        {alertsOpen && (
+          <AlertsPanel
+            alerts={alerts}
+            symbol={symbol}
+            symbolLabel={info.label}
+            currentPrice={info.pair && last ? last.close : null}
+            hlines={drawings
+              .filter((d) => d.kind === "hline" && !d.hidden)
+              .map((d) => ({ id: d.id, price: d.a.price, text: d.text }))}
+            notifPermission={notifPermission}
+            onCreate={createAlert}
+            onCreateFromLine={createLineAlert}
+            onDelete={deleteAlert}
+            onTogglePause={togglePauseAlert}
+            onRearm={rearm}
+            onRequestNotifications={requestNotifications}
+            onClose={() => setAlertsOpen(false)}
+          />
+        )}
       </div>
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.9.3
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.10.0
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>
