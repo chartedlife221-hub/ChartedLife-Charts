@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.15.0 — Frankfurter Pulse FX reference (2026-12-18)
+
+- Pulse gains one compact FX row from Frankfurter blended daily
+  reference rates (no key, commercial-use OK, $0): USD/KWD with
+  fixing date, an approximate ≈KWD hint for the hero symbol, and
+  our own equal-weight geometric USD Basket proxy (EUR/JPY/GBP/
+  CAD/SEK/CHF vs USD, rebased to 100 on first fetch) labelled
+  "daily ref · not DXY" in the UI. Never presented as live.
+- One request, cached 6h in localStorage; stale cache renders
+  labelled "stale"; no cache + fetch failure hides the row —
+  no spinners, zeros or invented rates. Strict response
+  validation with fixture tests (weekend fixings, basket math,
+  malformed payloads).
+- CSP connect-src adds api.frankfurter.dev only; privacy page
+  discloses the browser request/IP visibility. CoinGecko/CoinCap
+  dominance stays out: no $0 commercial-display licence.
+
 ## v0.14.3 — Fib drag + toolbar/panel audit fixes (2026-12-18)
 
 - Fibonacci drag-place: the selection toolbar covered the tool

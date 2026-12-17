@@ -36,6 +36,7 @@ function Privacy() {
       <p>If you sign in with Google or an email magic link, authentication is handled by Supabase. We store your account email and one synced data record containing your watchlist, drawings, alerts and settings, so they follow you across devices. Row-level security means only your account can read or write your record.</p>
       <h4>Market data</h4>
       <p>Charts use public Binance market data, requested directly from your browser. Binance may see your IP address as part of serving that data. GOLD is the Binance XAUUSDT perpetual contract — it tracks gold closely but is not spot XAUUSD.</p>
+      <p>Pulse shows daily FX reference rates (USD/KWD and our USD Basket proxy, not DXY) from Frankfurter, requested directly from your browser; Frankfurter may see your IP address. No account or personal data is sent. These are daily reference rates, not live quotes.</p>
       <h4>What we do not do</h4>
       <p>We do not sell your data, show ads, place trades, or connect to your broker or exchange account. CLATS analysis runs in your browser and describes the chart; it does not tell you to buy or sell.</p>
       <h4>Your data, your control</h4>

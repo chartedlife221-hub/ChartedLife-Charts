@@ -6,9 +6,10 @@ import {
   drawingStyle, evaluateAlerts, findGaps, mergeCandles, normalizeSymbolInput, rearmAlert,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
+  basketLevel, frankfurterUrl, fxCacheIsFresh, mergeFxCache, parseFrankfurterRates, validateFxCache,
   mergeDrawingBuckets, mergeIndicatorSettings, validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorSettings, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle, type PriceAlert,
-  type IndicatorSettings, type ReplayState,
+  type FxCache, type IndicatorSettings, type ReplayState,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
@@ -259,6 +260,31 @@ export function App() {
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">(
     () => ("Notification" in window ? Notification.permission : "unsupported"));
   useEffect(() => { saveJson("chartedlife.alerts", alerts); }, [alerts]);
+  // Frankfurter daily FX reference for Pulse (USD/KWD + USD Basket
+  // proxy, not DXY). Cached 6h in localStorage; stale cache renders
+  // labelled; no cache + fetch failure hides the FX row entirely.
+  const [fxCache, setFxCache] = useState<FxCache | null>(() =>
+    validateFxCache(loadStored("chartedlife.fx.v1")));
+  const [fxStale, setFxStale] = useState(false);
+  useEffect(() => {
+    const cached = validateFxCache(loadStored("chartedlife.fx.v1"));
+    if (cached && fxCacheIsFresh(cached, Date.now())) return;
+    let cancelled = false;
+    void fetch(frankfurterUrl(new Date()))
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`fx ${res.status}`);
+        const ref = parseFrankfurterRates(await res.json() as unknown);
+        if (!ref) throw new Error("fx malformed");
+        if (cancelled) return;
+        const merged = mergeFxCache(cached, ref, Date.now());
+        saveJson("chartedlife.fx.v1", merged);
+        setFxCache(merged);
+        setFxStale(false);
+      })
+      .catch(() => { if (!cancelled && cached) setFxStale(true); });
+    return () => { cancelled = true; };
+  }, []);
+
   const [shareOpen, setShareOpen] = useState(false);
   // Detected when the share sheet opens: some in-app browsers cannot
   // share files, so the button must say Download there, not Share.
@@ -1153,6 +1179,16 @@ export function App() {
             <span className={pulseWorst.ticker!.changePct >= 0 ? "chg-up" : "chg-down"}>{pulseWorst.ticker!.changePct >= 0 ? "+" : ""}{pulseWorst.ticker!.changePct.toFixed(2)}%</span>
           </button>
         )}
+        {fxCache && (
+          <div className="pulse-fx" title={`Daily reference rates from Frankfurter (blended), fixing ${fxCache.reference.date}. Not live quotes. USD Basket is our equal-weight geometric proxy of EUR/JPY/GBP/CAD/SEK/CHF vs USD, rebased to 100 on ${fxCache.basketBaseDate} — not DXY. KWD hint mixes the daily FX reference with the live USD price, so it is approximate. 1 KWD = ${(1 / fxCache.reference.usdKwd).toFixed(3)} USD.`}>
+            <span className="pulse-fx-item"><small>USD/KWD</small><b>{fxCache.reference.usdKwd.toFixed(4)}</b></span>
+            {last && symbol.endsWith("USDT") && (
+              <span className="pulse-fx-item"><small>≈ KWD</small><b>{(last.close * fxCache.reference.usdKwd).toLocaleString(undefined, { maximumFractionDigits: last.close * fxCache.reference.usdKwd >= 100 ? 0 : 2 })}</b></span>
+            )}
+            <span className="pulse-fx-item"><small>USD Basket</small><b>{basketLevel(fxCache).toFixed(1)}</b><span className={fxCache.reference.basketChangePct >= 0 ? "chg-up" : "chg-down"}>{fxCache.reference.basketChangePct >= 0 ? "+" : ""}{fxCache.reference.basketChangePct.toFixed(2)}%</span></span>
+            <span className="pulse-fx-note">daily ref · {new Date(`${fxCache.reference.date}T00:00:00Z`).toLocaleDateString([], { day: "numeric", month: "short", timeZone: "UTC" })}{fxStale ? " · stale" : ""} · not DXY · Frankfurter</span>
+          </div>
+        )}
       </section>
       )}
       </div>
@@ -1852,7 +1888,7 @@ export function App() {
       </div>
 
       <footer title="Charting and research only — no order placement, no profitability claims. Gold is the Binance XAUUSDT perpetual: tracks gold closely, not spot XAUUSD, trades 24/7. Data may be delayed or interrupted.">
-        <span className="footer-copy">Charting only · GOLD = perp · v0.14.3</span>
+        <span className="footer-copy">Charting only · GOLD = perp · v0.15.0</span>
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>

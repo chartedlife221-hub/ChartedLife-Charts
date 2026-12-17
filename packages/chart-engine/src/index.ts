@@ -7,3 +7,4 @@ export * from "./alerts.js";
 export * from "./labels.js";
 export * from "./replay.js";
 export * from "./share.js";
+export * from "./fx.js";

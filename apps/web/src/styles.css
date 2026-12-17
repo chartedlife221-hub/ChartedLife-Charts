@@ -1303,3 +1303,13 @@ footer{color:#9fb0c2}
 .tools-sheet .sheet-actions{position:sticky;bottom:-8px;margin:14px -14px -8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(15,20,28,.98);border-top:1px solid var(--border);z-index:1}
 .tools-sheet .hidden-row{max-height:52px}
 .tools-sheet .hidden-list{max-height:156px;overflow-y:auto;overscroll-behavior:contain}
+
+/* v0.15.0 Frankfurter Pulse FX row: one compact row group under the
+   Pulse row. Daily reference + date + not-DXY always visible. */
+.pulse-strip{flex-wrap:wrap;row-gap:2px}
+.pulse-fx{flex:1 1 100%;display:flex;align-items:center;gap:10px;min-width:0;padding-top:2px;border-top:1px solid rgba(201,162,75,.18);font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.pulse-fx-item{display:inline-flex;align-items:baseline;gap:4px;flex:none}
+.pulse-fx-item small{color:var(--gold-soft);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:800}
+.pulse-fx-item b{color:#fff;font-variant-numeric:tabular-nums;font-weight:700}
+.pulse-fx-note{margin-left:auto;overflow:hidden;text-overflow:ellipsis;font-size:10.5px}
+@media(max-width:480px){.pulse-fx{gap:7px;font-size:11px}.pulse-fx-note{font-size:10px}}
