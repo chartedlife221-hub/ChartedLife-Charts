@@ -4,7 +4,7 @@ import {
   defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  fibLevelLines, macdSeries, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
+  decayVelocity, fibLevelLines, macdSeries, panPriceRange, panView, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind,
   type DrawingStyle, type IndicatorSettings, type Interval,
@@ -48,7 +48,7 @@ interface Props {
 
 const UP = "#26a69a";
 const DOWN = "#ef5350";
-const GRID = "rgba(148,163,184,.14)";
+const GRID = "rgba(148,163,184,.09)";
 const TEXT = "#b9c6d6";
 const DRAW_COLOR = "#f0b90b"; // legacy default / handle accent
 const AXIS_W = 72; // desktop; axisWidthPx(size.w) narrows it on small phones
@@ -59,7 +59,9 @@ const defaultView = (w: number): ChartView => ({ visible: defaultVisibleBars(w),
 interface Hover { x: number; y: number; index: number; price: number }
 interface Draft { kind: DrawingKind; a: Anchor; b: Anchor; startX: number; startY: number; awaiting?: boolean }
 type Drag =
-  | { type: "pan"; x: number; y: number; view: ChartView; moved: boolean }
+  | { type: "pan"; x: number; y: number; view: ChartView; moved: boolean;
+      range: { min: number; max: number }; priceH: number;
+      lastX: number; lastY: number; lastT: number; vx: number; vy: number }
   | { type: "price-axis"; y: number; range: { min: number; max: number } }
   | { type: "time-axis"; x: number; view: ChartView }
   | { type: "endpoint"; id: string; which: "a" | "b" | "c" }
@@ -82,7 +84,14 @@ export function ChartCanvas(p: Props) {
   const [flash, setFlash] = useState<{ dir: 1 | -1; until: number } | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
-  const pinchRef = useRef<{ dist: number; view: ChartView; frac: number } | null>(null);
+  const pinchRef = useRef<{ dist: number; view: ChartView; frac: number;
+    midX: number; midY: number; range: { min: number; max: number }; priceH: number } | null>(null);
+  const inertiaRef = useRef<number | null>(null);
+  const stopInertia = useCallback(() => {
+    if (inertiaRef.current != null) cancelAnimationFrame(inertiaRef.current);
+    inertiaRef.current = null;
+  }, []);
+  useEffect(() => stopInertia, [stopInertia]);
   const lastTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
   const prevCloseRef = useRef<number | null>(null);
 
@@ -138,10 +147,14 @@ export function ChartCanvas(p: Props) {
   const geom = useCallback(() => {
     const plotW = size.w - axisWidthPx(size.w);
     const paneCount = (p.indicators.showRsi ? 1 : 0) + (p.indicators.showMacd ? 1 : 0);
-    const paneH = paneCount ? Math.floor(plotH * (paneCount === 2 ? 0.13 : 0.15)) : 0;
+    // Panes get real height (min 68px, 18% single / 15% each) and
+    // volume shrinks to 8% — MACD was squeezed vs volume/time axis.
+    const paneH = paneCount
+      ? Math.min(Math.floor(plotH * 0.2), Math.max(60, Math.floor(plotH * (paneCount === 2 ? 0.135 : 0.16))))
+      : 0;
     const rsiH = p.indicators.showRsi ? paneH : 0;
     const macdH = p.indicators.showMacd ? paneH : 0;
-    const volH = Math.floor(plotH * 0.10);
+    const volH = Math.floor(plotH * 0.06);
     const priceH = plotH - rsiH - macdH - volH - TIME_AXIS_H;
     const total = p.candles.length;
     const endF = total - view.endOffset;
@@ -205,9 +218,9 @@ export function ChartCanvas(p: Props) {
       ctx.fillStyle = rg;
       ctx.fillRect(0, 0, size.w, size.h);
     };
-    glow(size.w * 0.08, 0, size.w * 0.75, "rgba(232,200,119,0.20)");
-    glow(size.w * 0.98, size.h * 0.06, size.w * 0.72, "rgba(38,190,170,0.20)");
-    glow(size.w * 0.9, size.h * 1.02, size.w * 0.68, "rgba(90,140,235,0.16)");
+    glow(size.w * 0.08, 0, size.w * 0.75, "rgba(232,200,119,0.10)");
+    glow(size.w * 0.98, size.h * 0.06, size.w * 0.72, "rgba(38,190,170,0.10)");
+    glow(size.w * 0.9, size.h * 1.02, size.w * 0.68, "rgba(90,140,235,0.08)");
     const g = geom();
     const last = p.candles.at(-1)!;
     const lastY = priceToY(g.scale, last.close);
@@ -296,9 +309,8 @@ export function ChartCanvas(p: Props) {
       }
       ctx.stroke();
       ctx.lineWidth = 1;
-      ctx.fillStyle = "#b388d9";
-      const vwapLast = [...vwap].reverse().find((v) => v != null);
-      ctx.fillText(vwapLast != null ? `VWAP (UTC day) · ${fmt(vwapLast)}` : "VWAP (UTC day)", 58, 26);
+      // No canvas label here: it sat under the floating pills. The
+      // VWAP value rides the DOM legend line with EMA instead.
     }
     // RSI
     if (p.indicators.showRsi) {
@@ -870,10 +882,11 @@ export function ChartCanvas(p: Props) {
   }, [p.replayMode]);
 
   const resetView = useCallback(() => {
+    stopInertia();
     viewTouchedRef.current = false;
     setView(defaultView(size.w));
     setManualRange(null);
-  }, [size.w]);
+  }, [size.w, stopInertia]);
 
   const zoomBy = useCallback((factor: number, frac = 0.85) => {
     viewTouchedRef.current = true;
@@ -899,7 +912,15 @@ export function ChartCanvas(p: Props) {
     p.onToolChange("cursor");
   };
 
+  const startPan = (x: number, y: number): Drag => {
+    const g = geom();
+    return { type: "pan", x, y, view, moved: false,
+      range: { min: g.scale.min, max: g.scale.max }, priceH: Math.max(1, g.priceH),
+      lastX: x, lastY: y, lastT: performance.now(), vx: 0, vy: 0 };
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
+    stopInertia();
     const { x, y } = localPos(e);
     pointersRef.current.set(e.pointerId, { x, y });
     canvasRef.current?.setPointerCapture(e.pointerId);
@@ -911,6 +932,8 @@ export function ChartCanvas(p: Props) {
         dist: Math.hypot(a!.x - b!.x, a!.y - b!.y),
         view,
         frac: Math.max(0, Math.min(1, ((a!.x + b!.x) / 2) / g.plotW)),
+        midX: (a!.x + b!.x) / 2, midY: (a!.y + b!.y) / 2,
+        range: { min: g.scale.min, max: g.scale.max }, priceH: Math.max(1, g.priceH),
       };
       dragRef.current = null;
       setDraft(null);
@@ -960,7 +983,7 @@ export function ChartCanvas(p: Props) {
       p.onSelect(hit.id);
       const hitDrawing = p.drawings.find((d) => d.id === hit.id);
       if (hitDrawing?.locked) {
-        dragRef.current = { type: "pan", x, y, view, moved: false };
+        dragRef.current = startPan(x, y);
       } else {
         dragRef.current = { type: "endpoint", ...hit };
         p.onDraggingChange?.(true);
@@ -973,7 +996,7 @@ export function ChartCanvas(p: Props) {
       dragRef.current = { type: "body", id: picked.id, start: anchorAt(x, y), orig: picked };
       p.onDraggingChange?.(true);
     } else {
-      dragRef.current = { type: "pan", x, y, view, moved: false };
+      dragRef.current = startPan(x, y);
     }
   };
 
@@ -988,7 +1011,16 @@ export function ChartCanvas(p: Props) {
       const dist = Math.max(1, Math.hypot(a!.x - b!.x, a!.y - b!.y));
       viewTouchedRef.current = true;
       const factor = pinchRef.current.dist / dist;
-      setView(zoomView(pinchRef.current.view, factor, pinchRef.current.frac, p.candles.length));
+      const zoomed = zoomView(pinchRef.current.view, factor, pinchRef.current.frac, p.candles.length);
+      // Two-finger drag also pans: midpoint movement shifts time + price.
+      const midX = (a!.x + b!.x) / 2;
+      const midY = (a!.y + b!.y) / 2;
+      const step = g.plotW / Math.max(1, zoomed.visible);
+      setView(panView(zoomed, midX - pinchRef.current.midX, step, p.candles.length));
+      if (Math.abs(midY - pinchRef.current.midY) > 3) {
+        setManualRange(panPriceRange(pinchRef.current.range,
+          midY - pinchRef.current.midY, pinchRef.current.priceH));
+      }
       return;
     }
 
@@ -1007,14 +1039,22 @@ export function ChartCanvas(p: Props) {
     const drag = dragRef.current;
     if (!drag) return;
     if (drag.type === "pan") {
+      // Free 2D pan: hold the middle of the chart and move it up/down/
+      // left/right — content follows the finger in both axes.
       const dx = x - drag.x;
-      if (Math.abs(dx) > 3) { drag.moved = true; viewTouchedRef.current = true; }
-      const candlesMoved = dx / Math.max(1, g.step);
-      setView({
-        visible: drag.view.visible,
-        endOffset: Math.max(-drag.view.visible * 0.25,
-          Math.min(Math.max(0, p.candles.length - 10), drag.view.endOffset + candlesMoved)),
-      });
+      const dy = y - drag.y;
+      if (Math.hypot(dx, dy) > 3) { drag.moved = true; viewTouchedRef.current = true; }
+      const nowMs = performance.now();
+      const dt = nowMs - drag.lastT;
+      if (dt > 0) {
+        drag.vx = drag.vx * 0.7 + ((x - drag.lastX) / dt) * 0.3;
+        drag.vy = drag.vy * 0.7 + ((y - drag.lastY) / dt) * 0.3;
+        drag.lastX = x; drag.lastY = y; drag.lastT = nowMs;
+      }
+      setView(panView(drag.view, dx, g.step, p.candles.length));
+      // Vertical pan locks the price window where the user put it;
+      // a purely horizontal pan keeps auto-scale alive.
+      if (Math.abs(dy) > 3) setManualRange(panPriceRange(drag.range, dy, drag.priceH));
     } else if (drag.type === "price-axis") {
       const center = (drag.range.min + drag.range.max) / 2;
       const half = ((drag.range.max - drag.range.min) / 2) * Math.exp((y - drag.y) / 150);
@@ -1065,6 +1105,26 @@ export function ChartCanvas(p: Props) {
     const drag = dragRef.current;
     dragRef.current = null;
     p.onDraggingChange?.(false);
+    // Inertia: a flick keeps gliding and settles, TradingView-style.
+    if (drag?.type === "pan" && drag.moved &&
+        Math.hypot(drag.vx, drag.vy) > 0.08 &&
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const g = geom();
+      let vx = drag.vx; let vy = drag.vy;
+      let last = performance.now();
+      const stepPx = g.step; const priceH = drag.priceH;
+      const total = p.candles.length;
+      const frame = (t: number) => {
+        const dt = Math.min(50, t - last); last = t;
+        setView((v) => panView(v, vx * dt, stepPx, total));
+        if (Math.abs(vy) > 0.02) {
+          setManualRange((r) => (r ? panPriceRange(r, vy * dt, priceH) : r));
+        }
+        vx = decayVelocity(vx, dt); vy = decayVelocity(vy, dt);
+        inertiaRef.current = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(frame) : null;
+      };
+      inertiaRef.current = requestAnimationFrame(frame);
+    }
     // Double-tap / double-click reset (tap = pan drag that didn't move).
     if (drag?.type === "pan" && !drag.moved) {
       const t = Date.now();
@@ -1122,8 +1182,10 @@ export function ChartCanvas(p: Props) {
 
   const hoverCandle = hover ? p.candles[hover.index] : undefined;
   const atr = atrSeries(p.candles, 14).at(-1);
+  const vwapLast = p.indicators.showVwap
+    ? [...vwapSeries(p.candles)].reverse().find((v) => v != null) : undefined;
   const last = p.candles.at(-1);
-  const awayFromRealtime = !p.replayMode && view.endOffset > 0.5;
+  const awayFromRealtime = !p.replayMode && (view.endOffset > 0.5 || manualRange !== null);
 
   return (
     <div className="chart-wrap" ref={wrapRef}>
@@ -1138,15 +1200,23 @@ export function ChartCanvas(p: Props) {
         onWheel={(e) => {
           const { x } = localPos(e as unknown as React.PointerEvent);
           const g = geom();
+          if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+            viewTouchedRef.current = true;
+            setView((v) => panView(v, -e.deltaX, g.step, p.candles.length));
+            return;
+          }
           zoomBy(e.deltaY > 0 ? 1.15 : 0.87, Math.max(0, Math.min(1, x / g.plotW)));
         }}
         onDoubleClick={resetView}
       />
-      {(hoverCandle && p.tool === "cursor") || (p.indicators.showEma && !p.replayMode) ? (
+      {(hoverCandle && p.tool === "cursor") || ((p.indicators.showEma || p.indicators.showVwap) && !p.replayMode) ? (
         <div className="ohlc">
           {hoverCandle && p.tool === "cursor"
             ? `O ${fmt(hoverCandle.open)}  H ${fmt(hoverCandle.high)}  L ${fmt(hoverCandle.low)}  C ${fmt(hoverCandle.close)}${atr != null && !p.replayMode ? `  ·  ATR14 ${atr.toFixed(2)}` : ""}`
-            : `EMA ${p.indicators.emaFast} · EMA ${p.indicators.emaSlow}`}
+            : [
+                p.indicators.showEma ? `EMA ${p.indicators.emaFast} · EMA ${p.indicators.emaSlow}` : null,
+                p.indicators.showVwap ? `VWAP (UTC day)${vwapLast != null ? ` · ${fmt(vwapLast)}` : ""}` : null,
+              ].filter(Boolean).join("  ·  ")}
         </div>
       ) : null}
       {textEdit && (
@@ -1196,8 +1266,12 @@ export function ChartCanvas(p: Props) {
         <button aria-label="Reset view" onClick={resetView}><Icon name="reset" /></button>
       </div>
       {awayFromRealtime && (
-        <button className="realtime-btn" onClick={() => setView((v) => ({ ...v, endOffset: 0 }))}>
-          Go to realtime ››
+        <button className="realtime-btn" onClick={() => {
+          stopInertia();
+          setView((v) => ({ ...v, endOffset: 0 }));
+          setManualRange(null);
+        }}>
+          {view.endOffset > 0.5 ? "Go to realtime ››" : "Auto scale"}
         </button>
       )}
     </div>

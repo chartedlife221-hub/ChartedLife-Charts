@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_INDICATOR_SETTINGS, macdSeries, validateIndicatorSettings, vwapSeries,
+  DEFAULT_INDICATOR_SETTINGS, macdSeries, mergeIndicatorSettings, validateIndicatorSettings, vwapSeries,
   type Candle,
 } from "../src/index.js";
 
@@ -66,6 +66,19 @@ describe("indicator settings validation", () => {
     expect(legacy.showEma).toBe(false);
     expect(legacy.showRsi).toBe(true);
     expect(legacy.macdFast).toBe(12);
+  });
+  it("merge: new indicators win, legacy only fills gaps", () => {
+    const m = mergeIndicatorSettings({
+      indicators: { showEma: true, showVwap: true, showMacd: true },
+      showEma: false, showRsi: true,
+    })!;
+    expect(m.showEma).toBe(true); // legacy must not clear EMA
+    expect(m.showVwap).toBe(true);
+    expect(m.showMacd).toBe(true);
+    expect(m.showRsi).toBe(true); // legacy fills missing field
+    expect(mergeIndicatorSettings({ showEma: false })!.showEma).toBe(false);
+    expect(mergeIndicatorSettings({ style: {} })).toBeNull();
+    expect(mergeIndicatorSettings(null)).toBeNull();
   });
   it("clamps periods and enforces fast < slow", () => {
     const s = validateIndicatorSettings({ emaFast: 9999, emaSlow: 5, rsiPeriod: 0, macdFast: 30, macdSlow: 26 });

@@ -105,6 +105,25 @@ export function validateIndicatorSettings(value: unknown): IndicatorSettings {
   };
 }
 
+/** Merge synced settings: new `indicators` object wins per-field, legacy
+ *  top-level showEma/showRsi (written by older clients) only fill fields
+ *  the new object lacks — never override it. Returns null when the
+ *  settings carry no indicator information at all. */
+export function mergeIndicatorSettings(settings: unknown): IndicatorSettings | null {
+  if (!settings || typeof settings !== "object") return null;
+  const st = settings as Record<string, unknown>;
+  const ind = st.indicators && typeof st.indicators === "object"
+    ? st.indicators as Record<string, unknown> : null;
+  const legacyEma = typeof st.showEma === "boolean" ? st.showEma : undefined;
+  const legacyRsi = typeof st.showRsi === "boolean" ? st.showRsi : undefined;
+  if (!ind && legacyEma === undefined && legacyRsi === undefined) return null;
+  return validateIndicatorSettings({
+    ...(legacyEma !== undefined ? { showEma: legacyEma } : {}),
+    ...(legacyRsi !== undefined ? { showRsi: legacyRsi } : {}),
+    ...(ind ?? {}),
+  });
+}
+
 export interface MacdSeries {
   macd: (number | null)[]; signal: (number | null)[]; histogram: (number | null)[];
 }

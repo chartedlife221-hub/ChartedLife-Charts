@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.14.1 — live phone audit fixes + chart view upgrade (2026-12-18)
+
+- Chart view bigger/cleaner/premium (owner: "too small and
+  compacted", TradingView phone reference, our dark/gold identity):
+  Pulse is one row again (was wrapping to two, ~106px), header/footer
+  slimmer, chart full-bleed on phone, page locked to 100dvh (no
+  scroll past the chart), calmer background glow/grid, volume 6%,
+  RSI/MACD panes 16%/13.5%, fewer wider default candles
+  (52 phone / 96 desktop). Chart ≈75% → ≈83% of phone height;
+  price pane +13% plain, +20% with both indicator panes.
+- Free 2D pan: hold the middle of the chart and move up/down/left/
+  right — content follows the finger in both axes (vertical pan
+  locks the price window; horizontal-only keeps auto-scale), flick
+  inertia that settles (off with reduced motion), two-finger drag
+  pans while pinch zooms anchored, trackpad sideways swipe pans,
+  price-axis drag scales, time-axis drag zooms, double-tap resets.
+  "Auto scale" / "Go to realtime" button returns from any pan.
+  Drawings/alerts/replay/CLATS stay aligned (same scale transform).
+
+- Drawing-tools panel taps (Trendline/Rectangle/…) only closed the
+  panel: the fixed panel backdrop (z39) covered the tool rail (z20)
+  and its sheet, so taps hit the backdrop. Rail raised above the
+  backdrop; sheet starts below the pill row, heading visible.
+- Indicator toggles looked OFF while EMA/CLATS drew: the toggle is a
+  span and rendered inline (no track). Now a real switch. Synced
+  settings merge per-field — legacy showEma/showRsi from older
+  clients fill gaps only, never clear new indicators; changes made
+  while the sign-in fetch is in flight win over that fetch.
+- Profile/Sign-in no longer clipped (status dot hidden on phone,
+  guest label icon-only on narrow screens); indicators panel ends
+  above the footer and scrolls inside; VWAP value moved into the
+  EMA legend line (was under the pills); MACD/RSI panes taller
+  (min 68px), volume 8%; zoom is one row above the time axis;
+  selection toolbar single scroll row with sticky Delete; toast
+  below the pill row instead of over MACD/time.
+
 ## v0.14.0 — indicators + settings, drawing-tools deep audit (2026-12-18)
 
 Drawing audit (owner-reported Fib/placement/shape issues, every tool

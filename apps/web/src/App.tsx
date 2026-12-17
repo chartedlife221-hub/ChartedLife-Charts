@@ -6,7 +6,7 @@ import {
   drawingStyle, evaluateAlerts, findGaps, mergeCandles, normalizeSymbolInput, rearmAlert,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
-  validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorSettings, validateWatchlist,
+  mergeIndicatorSettings, validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorSettings, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle, type PriceAlert,
   type IndicatorSettings, type ReplayState,
 } from "@chartedlife/chart-engine";
@@ -111,7 +111,11 @@ export function App() {
   // settings.indicators (legacy showEma/showRsi kept for old clients).
   const [indicators, setIndicators] = useState<IndicatorSettings>(() =>
     validateIndicatorSettings(loadStored("chartedlife.indicators")));
+  // Set when the user changes indicators/CLATS while the sign-in cloud
+  // fetch is still in flight: their latest choice wins over the fetch.
+  const indicatorDirtyRef = useRef(false);
   const patchIndicators = useCallback((patch: Partial<IndicatorSettings>) => {
+    indicatorDirtyRef.current = true;
     setIndicators((prev) => {
       const next = validateIndicatorSettings({ ...prev, ...patch });
       saveJson("chartedlife.indicators", next);
@@ -409,17 +413,15 @@ export function App() {
           if (cloud.drawings) { applyDrawings(cloud.drawings); setDrawings(loadDrawings(drawingKey)); }
           if (cloud.alerts !== undefined) setAlerts(validateAlerts(cloud.alerts));
           const st = cloud.settings;
-          if (st) {
-            if (st.indicators !== undefined || typeof st.showEma === "boolean" || typeof st.showRsi === "boolean") {
-              const merged = validateIndicatorSettings(
-                st.indicators !== undefined ? st.indicators
-                  : { showEma: st.showEma, showRsi: st.showRsi });
+          if (st && !indicatorDirtyRef.current) {
+            const merged = mergeIndicatorSettings(st);
+            if (merged) {
               setIndicators(merged);
               saveJson("chartedlife.indicators", merged);
             }
             if (typeof st.showClats === "boolean") { setShowClats(st.showClats); saveJson("chartedlife.showClats", st.showClats); }
-            if (st.style) setStyle(validateDrawingStyle(st.style, DEFAULT_DRAWING_STYLE));
           }
+          if (st?.style) setStyle(validateDrawingStyle(st.style, DEFAULT_DRAWING_STYLE));
           setSyncMsg("Synced from your account."); setSyncAt(Date.now());
         } else {
           const cur = stateRef.current;
@@ -757,6 +759,7 @@ export function App() {
     setSelectedId((id) => (id?.startsWith(CLATS_ID_PREFIX) ? null : id));
   }, []);
   const toggleClats = useCallback(() => {
+    indicatorDirtyRef.current = true;
     // Toggle reflects Ask marks too: turning off clears both layers.
     if (showClats || askMarks.length > 0) {
       setShowClats(false);
@@ -1091,7 +1094,7 @@ export function App() {
           aria-expanded={profileOpen}
           onClick={() => setProfileOpen(!profileOpen)}
         >
-          {cloudUser ? (cloudUser.email ?? "C").slice(0, 1).toUpperCase() : profile ? profile.slice(0, 1).toUpperCase() : <><Icon name="user" size={18} /> Sign in</>}
+          {cloudUser ? (cloudUser.email ?? "C").slice(0, 1).toUpperCase() : profile ? profile.slice(0, 1).toUpperCase() : <><Icon name="user" size={18} /><span className="signin-label">Sign in</span></>}
         </button>
         <div className={`status status-${replay ? "replay" : status}`}>
           <span className="dot" /> {replay ? "REPLAY" : status}
@@ -1119,14 +1122,14 @@ export function App() {
           {pulseAvg === null ? pulseMood : `${pulseMood} · watchlist avg ${pulseAvg >= 0 ? "+" : ""}${pulseAvg.toFixed(2)}% 24h`}
         </span>
         {pulseBest && (
-          <button className="pulse-chip" title="Strongest in your watchlist, 24h" onClick={() => void switchSymbol(pulseBest.info)}>
+          <button className="pulse-chip" aria-label={`Strongest in your watchlist: ${pulseBest.info.label}`} title="Strongest in your watchlist, 24h" onClick={() => void switchSymbol(pulseBest.info)}>
             <small>Strongest</small>
             <b>{pulseBest.info.label}</b>
             <span className={pulseBest.ticker!.changePct >= 0 ? "chg-up" : "chg-down"}>{pulseBest.ticker!.changePct >= 0 ? "+" : ""}{pulseBest.ticker!.changePct.toFixed(2)}%</span>
           </button>
         )}
         {pulseWorst && pulseWorst.sym !== pulseBest?.sym && (
-          <button className="pulse-chip" title="Weakest in your watchlist, 24h" onClick={() => void switchSymbol(pulseWorst.info)}>
+          <button className="pulse-chip" aria-label={`Weakest in your watchlist: ${pulseWorst.info.label}`} title="Weakest in your watchlist, 24h" onClick={() => void switchSymbol(pulseWorst.info)}>
             <small>Weakest</small>
             <b>{pulseWorst.info.label}</b>
             <span className={pulseWorst.ticker!.changePct >= 0 ? "chg-up" : "chg-down"}>{pulseWorst.ticker!.changePct >= 0 ? "+" : ""}{pulseWorst.ticker!.changePct.toFixed(2)}%</span>
@@ -1821,7 +1824,7 @@ export function App() {
       </div>
 
       <footer title="Charting and research only — no order placement, no profitability claims. Gold is the Binance XAUUSDT perpetual: tracks gold closely, not spot XAUUSD, trades 24/7. Data may be delayed or interrupted.">
-        <span className="footer-copy">Charting only · GOLD = perp · v0.14.0</span>
+        <span className="footer-copy">Charting only · GOLD = perp · v0.14.1</span>
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>

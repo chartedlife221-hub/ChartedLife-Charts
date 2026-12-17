@@ -138,6 +138,41 @@ export function zoomView(
   return { visible, endOffset };
 }
 
+/**
+ * Free 2D pan, horizontal half: dragging right (dxPx > 0) pulls older
+ * candles into view, content follows the finger. Clamped like zoomView:
+ * some future space past the latest candle, never a blank chart.
+ */
+export function panView(
+  view: ChartView, dxPx: number, stepPx: number, totalCandles: number,
+): ChartView {
+  const moved = dxPx / Math.max(1, stepPx);
+  const endOffset = Math.max(-view.visible * 0.25,
+    Math.min(Math.max(0, totalCandles - MIN_VISIBLE), view.endOffset + moved));
+  return { visible: view.visible, endOffset };
+}
+
+export interface PriceRange { min: number; max: number }
+
+/**
+ * Free 2D pan, vertical half: dragging down (dyPx > 0) moves candles
+ * down with the finger, so the visible price window shifts up by the
+ * same fraction of its span. Span is preserved (pan, not scale — the
+ * price-axis drag scales). Positive markets never pan below zero.
+ */
+export function panPriceRange(range: PriceRange, dyPx: number, plotHeightPx: number): PriceRange {
+  const span = range.max - range.min;
+  if (!(span > 0) || plotHeightPx <= 0) return range;
+  let shift = (dyPx / plotHeightPx) * span;
+  if (range.min > 0) shift = Math.max(shift, -range.min);
+  return { min: range.min + shift, max: range.max + shift };
+}
+
+/** Inertia velocity (px/ms) after dtMs of exponential decay. */
+export function decayVelocity(velocity: number, dtMs: number, tauMs = 180): number {
+  return velocity * Math.exp(-Math.max(0, dtMs) / tauMs);
+}
+
 export interface Point { x: number; y: number }
 
 /** Ellipse inscribed in the bounding box of two pixel points. */
@@ -275,10 +310,12 @@ export function fitMarksRange(
 
 /** Default visible bars by chart width: phone widths get fewer, wider candles. */
 export function defaultVisibleBars(widthPx: number): number {
-  if (widthPx <= 380) return 64;
-  if (widthPx <= 460) return 76;
-  if (widthPx <= 720) return 90;
-  return 110;
+  // Fewer, wider candles by default: the chart should breathe, not
+  // pack a compact wall of bars (owner: "too small and compacted").
+  if (widthPx <= 380) return 52;
+  if (widthPx <= 460) return 60;
+  if (widthPx <= 720) return 76;
+  return 96;
 }
 
 /** Price-axis width by chart width: narrower axis on small phones. */

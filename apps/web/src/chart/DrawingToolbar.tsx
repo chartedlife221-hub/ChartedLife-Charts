@@ -102,7 +102,7 @@ export function DrawingToolbar(p: Props) {
   const cx = p.bounds.x + p.bounds.w / 2;
   const left = Math.max(8, Math.min(cx - barW / 2, p.bounds.wrapW - barW - 8));
   const expanded = open !== null;
-  const barH = 124 + (open === "settings" ? 230 : expanded ? 56 : 8); // labelled buttons wrap to two rows; Delete always visible
+  const barH = 68 + (open === "settings" ? 230 : expanded ? 56 : 0); // single scroll row; Delete sticky-right, always visible
   let top = p.bounds.y - barH - 10;
   if (top < 44) top = p.bounds.y + p.bounds.h + 10;
   top = Math.max(8, Math.min(top, Math.max(8, p.bounds.wrapH - barH - 30)));

@@ -3,7 +3,7 @@ import {
   arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
   axisWidthPx, cloneDrawing, defaultVisibleBars, distanceToSegment, fitMarksRange, extendSegmentToRight, drawingStyle, ellipseParams, emaSeries, fibPrices,
   formatCountdown, hexToRgba, indexToTime, normalizeSymbolInput, priceToY,
-  rsiSeries, timeToIndex, triangleVertices, yToPrice, zoomView, type Candle,
+  panPriceRange, panView, decayVelocity, rsiSeries, timeToIndex, triangleVertices, yToPrice, zoomView, type Candle,
 } from "../src/index.js";
 
 function candles(closes: number[]): Candle[] {
@@ -88,6 +88,31 @@ describe("zoomView anchor", () => {
   it("clamps visible range", () => {
     expect(zoomView({ visible: 20, endOffset: 0 }, 0.1, 0.5, 500).visible).toBe(10);
     expect(zoomView({ visible: 400, endOffset: 0 }, 5, 0.5, 500).visible).toBe(500);
+  });
+});
+
+describe("free 2D pan (v0.14.1 chart view)", () => {
+  it("horizontal pan follows the finger and clamps both ends", () => {
+    const v = { visible: 60, endOffset: 0 };
+    expect(panView(v, 50, 5, 500).endOffset).toBe(10); // drag right: older
+    expect(panView(v, -50, 5, 500).endOffset).toBe(-10); // future space
+    expect(panView(v, -5000, 5, 500).endOffset).toBe(-15); // -visible/4
+    expect(panView(v, 50000, 5, 500).endOffset).toBe(490);
+    expect(panView(v, 50, 5, 500).visible).toBe(60);
+  });
+  it("vertical pan shifts the window, preserves span, floors at zero", () => {
+    // Drag down half the plot: window moves up half its span.
+    expect(panPriceRange({ min: 100, max: 200 }, 250, 500)).toEqual({ min: 150, max: 250 });
+    expect(panPriceRange({ min: 100, max: 200 }, -250, 500)).toEqual({ min: 50, max: 150 });
+    const floored = panPriceRange({ min: 100, max: 200 }, -5000, 500);
+    expect(floored.min).toBe(0);
+    expect(floored.max - floored.min).toBe(100);
+    expect(panPriceRange({ min: 5, max: 5 }, 100, 500)).toEqual({ min: 5, max: 5 });
+  });
+  it("inertia velocity decays exponentially", () => {
+    expect(decayVelocity(1, 0)).toBe(1);
+    expect(decayVelocity(1, 180)).toBeCloseTo(Math.exp(-1));
+    expect(decayVelocity(-2, 360)).toBeCloseTo(-2 * Math.exp(-2));
   });
 });
 
@@ -282,9 +307,9 @@ describe("fitMarksRange (v0.13.0 blocker)", () => {
 
 describe("responsive canvas defaults", () => {
   it("visible bars and axis width scale with width", () => {
-    expect(defaultVisibleBars(360)).toBe(64);
-    expect(defaultVisibleBars(412)).toBe(76);
-    expect(defaultVisibleBars(1200)).toBe(110);
+    expect(defaultVisibleBars(360)).toBe(52);
+    expect(defaultVisibleBars(412)).toBe(60);
+    expect(defaultVisibleBars(1200)).toBe(96);
     expect(axisWidthPx(360)).toBe(64);
     expect(axisWidthPx(412)).toBe(72);
   });

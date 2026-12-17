@@ -1166,3 +1166,69 @@ footer{flex-wrap:nowrap;padding:0 8px env(safe-area-inset-bottom);min-height:44p
 .fib-level.off{opacity:.45}
 .fib-dot{width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.35)}
 .fib-toggle{min-height:36px;padding:4px 8px;border:0;background:transparent;font-size:12px}
+
+/* v0.14.1 live phone audit fixes.
+   1) Drawing-tools panel taps did nothing: panel-backdrop (z39, fixed)
+      covered the tool-rail (z20) and its sheet, so every tap hit the
+      backdrop and only closed the panel. Rail now sits above backdrop.
+   2) Indicator toggles looked OFF while EMA/CLATS drew: toggle is a
+      <span>, inline by default, so width/height/track never rendered.
+   3) Clipping/overlap: profile, panel heading vs pills, indicators
+      panel vs footer, zoom vs MACD, toolbar rows vs volume, toast
+      vs MACD/time. */
+.tool-rail{z-index:45}
+.tool-rail .tools-sheet{top:56px;max-height:min(62dvh,calc(100% - 70px));overflow-y:auto}
+.toggle{display:inline-block;vertical-align:middle;flex:none}
+.ind-main .toggle{flex:0 0 50px}
+/* Header: status dot duplicates Pulse LIVE on phone; guest profile
+   was squeezed into a 44px box clipping "Sign in". */
+.profile-btn{width:auto;min-width:44px;padding:0 12px;justify-content:center}
+@media(max-width:640px){header .status{display:none}header{grid-template-columns:minmax(0,1fr) 44px auto auto}}
+@media(max-width:420px){.signin-label{display:none}.profile-btn{padding:0}}
+/* Indicators/style panels end above the footer, scroll inside. */
+.control-bar .panel{max-height:max(240px,min(560px,calc(100dvh - var(--top-stack-h,150px) - 118px)))}
+/* Zoom: one horizontal row above the time axis instead of a tall
+   stack covering MACD/volume; realtime clears it. */
+.chart-controls{flex-direction:row;right:72px;bottom:26px;gap:6px}
+.chart-controls button{width:40px;height:40px;min-height:40px}
+.realtime-btn{right:72px;bottom:74px}
+@media(max-width:400px){.chart-controls{right:64px}.realtime-btn{right:64px}}
+/* Selection toolbar: single scroll row, Delete sticky-right always
+   visible — no second row covering volume. */
+.dt-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start}
+.dt-btn{flex:0 0 52px;max-width:52px}
+.dt-delete{position:sticky;right:0;background:#10151d;box-shadow:-8px 0 12px rgba(16,21,29,.9)}
+/* Toast below the pill row (transient) instead of over MACD/time. */
+.undo-toast{top:52px;bottom:auto}
+main.replay-active .undo-toast{top:auto;bottom:calc(var(--replay-reserve,228px) + 10px)}
+
+/* v0.14.1 chart view: bigger, cleaner, premium. The chart is the
+   product — top stack shrinks to header + ONE Pulse row, chart goes
+   full-bleed, page no longer scrolls past the viewport. Inspired by
+   the owner's TradingView phone reference (chart ~75%+ of screen,
+   minimal symbol/price top-left, axis right) in our dark/gold identity. */
+.app{height:100dvh;min-height:0;overflow:hidden}
+.content{min-height:0}
+main{margin:4px 0 0;border-left:0;border-right:0;border-bottom:0;border-radius:16px 16px 0 0;min-height:0}
+header{padding:4px 10px;padding-top:calc(4px + env(safe-area-inset-top))}
+.pulse-strip{flex-wrap:nowrap;overflow:hidden;min-height:44px;margin:4px 8px 0;padding:4px 10px;border-radius:12px}
+.pulse-strip>strong{font-size:19px}
+.pulse-mood,.pulse-strip .chg-up,.pulse-strip .chg-down{min-width:0;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.pulse-chip{flex:0 1 auto;min-height:36px;padding:4px 8px}
+footer{min-height:40px}
+.footer-link{min-height:40px}
+.tool-rail{width:48px;background:rgba(14,18,25,.72)}
+@media(max-width:640px){
+  /* One Pulse row on phone: price + mood + strongest/weakest symbols.
+     "Live · Binance" duplicates the chart LIVE pill; chip captions
+     move to title/aria. Nothing wraps, nothing scrolls sideways. */
+  .pulse-live{display:none}
+  .pulse-chip small{display:none}
+  .pulse-chip{flex:0 0 auto}
+  .pulse-tag{display:none}
+  main{margin-top:4px}
+}
+@media(min-width:641px){
+  .pulse-chip{flex:0 0 auto}
+  main{margin:6px 10px 0;border-left:1px solid var(--border);border-right:1px solid var(--border);border-radius:16px 16px 0 0}
+}
