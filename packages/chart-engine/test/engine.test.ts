@@ -154,7 +154,7 @@ describe("v0.3 shapes / style / symbols", () => {
 });
 
 import {
-  findGaps, mergeCandles, validateDrawings, validateDrawingStyle,
+  findGaps, mergeCandles, mergeDrawingBuckets, validateDrawings, validateDrawingStyle,
   validateWatchlist, DEFAULT_DRAWING_STYLE,
 } from "../src/index.js";
 
@@ -364,5 +364,10 @@ describe("drawing placement + fib/fill settings (v0.14.0 audit)", () => {
     expect(pointInTriangle(5, 5, v)).toBe(false); // bbox corner is outside
     expect(pointInQuad(50, 50, [{x:0,y:0},{x:100,y:0},{x:100,y:100},{x:0,y:100}])).toBe(true);
     expect(pointInQuad(150, 50, [{x:0,y:0},{x:100,y:0},{x:100,y:100},{x:0,y:100}])).toBe(false);
+  });
+  it("drawings merge across legacy timeframe buckets, dedupe by id", () => {
+    const d = (id: string) => ({ id, kind: "trendline", a: { time: 1, price: 2 }, b: { time: 3, price: 4 }, color: "#ffffff" });
+    const out = mergeDrawingBuckets([[d("a")], [d("b"), d("a")], [d("c")], "junk"]);
+    expect(out.map((x) => x.id)).toEqual(["a", "b", "c"]);
   });
 });

@@ -6,7 +6,7 @@ import {
   drawingStyle, evaluateAlerts, findGaps, mergeCandles, normalizeSymbolInput, rearmAlert,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
-  mergeIndicatorSettings, validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorSettings, validateWatchlist,
+  mergeDrawingBuckets, mergeIndicatorSettings, validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorSettings, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle, type PriceAlert,
   type IndicatorSettings, type ReplayState,
 } from "@chartedlife/chart-engine";
@@ -78,8 +78,26 @@ function loadStored(key: string): unknown {
 
 // Stored values are untrusted (corrupt, hand-edited, old versions):
 // always validate with per-item fallback so they cannot crash the app.
-function loadDrawings(key: string): Drawing[] {
-  return validateDrawings(loadStored(key));
+// Drawings belong to the SYMBOL, not the timeframe: a trendline drawn
+// on 15m must still be there on 1h/4h/1d (anchors are time+price).
+// Legacy keys were per-timeframe (chartedlife.drawings.SYM.TF); merge
+// every legacy TF bucket for the symbol once, dedupe by id, save under
+// the symbol key and remove the legacy keys.
+function loadDrawings(symbol: string): Drawing[] {
+  const key = `chartedlife.drawings.${symbol}`;
+  let migrated = false;
+  const buckets: unknown[] = [loadStored(key)];
+  try {
+    const legacy: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(`${key}.`)) legacy.push(k);
+    }
+    for (const k of legacy) { buckets.push(loadStored(k)); localStorage.removeItem(k); migrated = true; }
+  } catch { /* storage unavailable */ }
+  const out = mergeDrawingBuckets(buckets);
+  if (migrated) saveJson(key, out);
+  return out;
 }
 
 function saveJson(key: string, value: unknown) {
@@ -377,11 +395,11 @@ export function App() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [alertsOpen]);
-  const drawingKey = `chartedlife.drawings.${symbol}.${interval}`;
-  const [drawings, setDrawings] = useState<Drawing[]>(() => loadDrawings(drawingKey));
+  const drawingKey = `chartedlife.drawings.${symbol}`;
+  const [drawings, setDrawings] = useState<Drawing[]>(() => loadDrawings(symbol));
 
   useEffect(() => {
-    setDrawings(loadDrawings(drawingKey));
+    setDrawings(loadDrawings(symbol));
     setSelectedId(null);
   }, [drawingKey]);
 
@@ -410,7 +428,7 @@ export function App() {
           if (cloud.watchlist !== undefined) {
             setWatchlist(validateWatchlist(cloud.watchlist, DEFAULT_WATCHLIST));
           }
-          if (cloud.drawings) { applyDrawings(cloud.drawings); setDrawings(loadDrawings(drawingKey)); }
+          if (cloud.drawings) { applyDrawings(cloud.drawings); setDrawings(loadDrawings(symbol)); }
           if (cloud.alerts !== undefined) setAlerts(validateAlerts(cloud.alerts));
           const st = cloud.settings;
           if (st && !indicatorDirtyRef.current) {
@@ -1119,7 +1137,7 @@ export function App() {
           className={pulseAvg === null ? "pulse-mood" : pulseAvg >= 0 ? "chg-up" : "chg-down"}
           title="Simple average of 24h changes across your watchlist"
         >
-          {pulseAvg === null ? pulseMood : `${pulseMood} · watchlist avg ${pulseAvg >= 0 ? "+" : ""}${pulseAvg.toFixed(2)}% 24h`}
+          {pulseAvg === null ? pulseMood : <>{pulseMood}<span className="pulse-avg"> · watchlist avg {pulseAvg >= 0 ? "+" : ""}{pulseAvg.toFixed(2)}% 24h</span></>}
         </span>
         {pulseBest && (
           <button className="pulse-chip" aria-label={`Strongest in your watchlist: ${pulseBest.info.label}`} title="Strongest in your watchlist, 24h" onClick={() => void switchSymbol(pulseBest.info)}>
@@ -1404,6 +1422,14 @@ export function App() {
       )}
       <div className="content">
         <main
+          onPointerDownCapture={(e) => {
+            // Panel open: first tap outside a panel root only closes
+            // it — never also pans/draws on the chart underneath.
+            if (openPanel && !(e.target as HTMLElement).closest("[data-panel-root]")) {
+              e.stopPropagation();
+              setOpenPanel(null);
+            }
+          }}
           className={replay ? "replay-active" : undefined}
           style={replay && replayReserve > 0
             ? ({ "--replay-reserve": `${replayReserve}px` } as React.CSSProperties)
@@ -1824,7 +1850,7 @@ export function App() {
       </div>
 
       <footer title="Charting and research only — no order placement, no profitability claims. Gold is the Binance XAUUSDT perpetual: tracks gold closely, not spot XAUUSD, trades 24/7. Data may be delayed or interrupted.">
-        <span className="footer-copy">Charting only · GOLD = perp · v0.14.1</span>
+        <span className="footer-copy">Charting only · GOLD = perp · v0.14.2</span>
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>

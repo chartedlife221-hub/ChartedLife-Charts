@@ -1232,3 +1232,57 @@ footer{min-height:40px}
   .pulse-chip{flex:0 0 auto}
   main{margin:6px 10px 0;border-left:1px solid var(--border);border-right:1px solid var(--border);border-radius:16px 16px 0 0}
 }
+
+/* v0.14.2 stacking + header fix (desktop 1920 live audit).
+   Root cause panel taps: main has backdrop-filter, creating a
+   stacking context, so tool-rail z45 inside main still painted
+   BELOW the fixed panel-backdrop z39 outside main. Raising rail
+   z could never win. Backdrop is now dim-only (pointer-events
+   none); outside-tap close is the document handler, and main's
+   capture guard stops that tap also acting on the chart.
+   Header root cause: 5 children in a 4-column grid — status
+   wrapped, profile squeezed into 44px, Sign in clipped and
+   avatar overlapped Watchlist. Explicit 5 columns desktop. */
+.panel-backdrop{pointer-events:none}
+header{grid-template-columns:minmax(0,1fr) 44px max-content max-content max-content}
+header>*{min-width:0}
+.watchlist-btn{width:max-content;white-space:nowrap}
+.profile-btn{width:max-content;min-width:44px;white-space:nowrap;justify-content:center}
+header .status{white-space:nowrap}
+@media(max-width:900px){header .status{display:none}header{grid-template-columns:minmax(0,1fr) 44px max-content max-content}}
+@media(max-width:420px){.signin-label{display:none}.profile-btn{width:44px;padding:0}}
+@media(max-width:380px){.watchlist-label{display:none}.watchlist-btn{width:44px;padding:0;justify-content:center}}
+header:has(.search-box.expanded){grid-template-columns:minmax(0,1fr)}
+
+/* v0.14.2 owner phone audit: Ask panel clipped behind rail, pills
+   over panel, Pulse truncated; full space/opacity/contrast pass. */
+/* Ask: clear the 48px rail and the pill row at every width. */
+.ask-panel{left:auto;right:10px;top:56px;bottom:10px;width:min(360px,calc(100% - 68px));background:rgba(13,18,26,.98)}
+.ask-head{flex-wrap:wrap;row-gap:4px}
+.ask-sub{flex:1 1 100%;order:3;color:#a7b4c4}
+.ask-msg{max-width:100%;overflow-wrap:anywhere}
+.ask-msg p{color:#dbe5f0}
+.ask-quick{flex-wrap:wrap}
+@media(max-width:640px){
+  .ask-panel{left:56px;right:8px;top:56px;bottom:8px;width:auto}
+  .pulse-avg{display:none}
+  .pulse-chip b{max-width:74px}
+}
+/* Contrast/opacity: muted text and translucent surfaces were washing
+   out over candles. Panels near-opaque, secondary text lifted. */
+:root{--muted:#9fb0c2}
+.panel,.tools-sheet,.share-panel,.profile-panel,.watchlist-drawer,.alerts-drawer,.drawing-toolbar,.text-editor,.legal-panel{background:rgba(15,20,28,.98)}
+.panel-group-label,.search-note,.alerts-note,.plan-note{color:#a7b4c4}
+.rail-btn{color:#a7b4c4}
+.tool-rail{background:rgba(12,16,23,.94)}
+/* Every floating surface contained: no left/right clipping, scroll
+   inside instead of overflowing the chart. */
+.control-bar .panel,.tools-sheet{max-width:calc(100dvw - 72px)}
+.share-panel,.profile-panel{max-width:calc(100dvw - 16px);box-sizing:border-box;max-height:calc(100dvh - 130px);overflow-y:auto}
+.watchlist-drawer,.alerts-drawer{max-width:calc(100dvw - 16px)}
+.search-results{max-width:calc(100dvw - 20px);box-sizing:border-box}
+.legal-panel{max-width:calc(100dvw - 16px);box-sizing:border-box}
+.replay-bar{max-width:calc(100% - 64px);box-sizing:border-box;flex-wrap:wrap}
+.drawing-toolbar{max-width:calc(100% - 64px)}
+.undo-toast{max-width:calc(100% - 72px);white-space:normal;text-align:center}
+footer{color:#9fb0c2}

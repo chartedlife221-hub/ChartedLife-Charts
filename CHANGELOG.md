@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.14.2 — stacking + header fix (2026-12-18)
+
+- Drawings belong to the symbol, not the timeframe: a drawing made
+  on 15m now shows on 1m–1d and vice versa. Legacy per-timeframe
+  buckets merge once (dedupe by id) into the symbol bucket, local
+  and synced.
+- Owner phone audit: Ask CLATS panel no longer clipped behind the
+  tool rail or under the pill row; Pulse mood no longer truncates
+  on phone; every panel/drawer contained with internal scroll;
+  near-opaque panel surfaces and lifted muted-text contrast.
+
+- Drawing-tools panel buttons tappable at all widths: main's
+  backdrop-filter creates a stacking context trapping the rail
+  below the fixed backdrop regardless of z-index. Backdrop is
+  dim-only now; outside tap closes via document handler and a
+  capture guard stops it also panning/drawing on the chart.
+- Header: explicit columns for all five children (symbol, search,
+  Watchlist, profile/Sign in, status) — no avatar/Watchlist
+  overlap, no clipped Sign in, guest or signed-in, phone/desktop.
+
 ## v0.14.1 — live phone audit fixes + chart view upgrade (2026-12-18)
 
 - Chart view bigger/cleaner/premium (owner: "too small and

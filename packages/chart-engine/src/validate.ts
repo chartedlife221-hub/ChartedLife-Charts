@@ -162,3 +162,17 @@ export function validateDrawings(input: unknown): Drawing[] {
   }
   return out;
 }
+
+/** Merge drawing buckets (symbol bucket + legacy per-timeframe
+ * buckets) into one list, first id wins. Drawings are anchored by
+ * time+price, so one symbol bucket serves every timeframe. */
+export function mergeDrawingBuckets(buckets: unknown[]): Drawing[] {
+  const seen = new Set<string>();
+  const out: Drawing[] = [];
+  for (const b of buckets) for (const d of validateDrawings(b)) {
+    if (seen.has(d.id)) continue;
+    seen.add(d.id); out.push(d);
+    if (out.length >= MAX_DRAWINGS) return out;
+  }
+  return out;
+}
