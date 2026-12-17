@@ -4,7 +4,7 @@ import {
   defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  decayVelocity, fibLevelLines, macdSeries, panPriceRange, panView, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
+  clampLabelX, decayVelocity, fibLevelLines, macdSeries, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind,
   type DrawingStyle, type IndicatorSettings, type Interval,
@@ -78,7 +78,15 @@ export function ChartCanvas(p: Props) {
   const [textEdit, setTextEdit] = useState<{ anchor: Anchor; x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState("");
   const [hover, setHover] = useState<Hover | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraftState] = useState<Draft | null>(null);
+  // Ref mirror is the source of truth for pointer handlers: a fast
+  // drag's move/up can fire before React commits the pointerdown
+  // draft state, and the release then placed nothing.
+  const draftRef = useRef<Draft | null>(null);
+  const setDraft = useCallback((d: Draft | null) => {
+    draftRef.current = d;
+    setDraftState(d);
+  }, []);
   const [manualRange, setManualRange] = useState<{ min: number; max: number } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [flash, setFlash] = useState<{ dir: 1 | -1; until: number } | null>(null);
@@ -556,12 +564,16 @@ export function ChartCanvas(p: Props) {
           ctx.lineWidth = st.width + (level === 0.618 ? 0.8 : 0);
           ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
           ctx.globalAlpha = 1;
-          if (fib?.showLabels !== false) queueLabel({
-            text: `${(level * 100).toFixed(1)}% · ${fmt(price)}`,
-            x: Math.max(58, x1 + 4), y: y - 3, color,
+          if (fib?.showLabels !== false) {
+            const text = `${(level * 100).toFixed(1)}% · ${fmt(price)}`;
+            ctx.font = "11.5px system-ui, sans-serif";
+            queueLabel({
+            text,
+            x: clampLabelX(x1 + 4, ctx.measureText(text).width, g.plotW), y: y - 3, color,
             font: "11.5px system-ui, sans-serif", priority: selected ? 4 : 2,
             alpha: level === 0.618 ? 0.98 : 0.85,
-          });
+            });
+          }
         }
         ctx.strokeStyle = st.color;
       } else if (d.kind === "text") {
@@ -813,6 +825,10 @@ export function ChartCanvas(p: Props) {
 
   const pickFrom = (list: readonly Drawing[], x: number, y: number): Drawing | null => {
     const g = geom();
+    // Nearest candidate within its touch radius wins (thin trendlines
+    // were hard to pick at 14px, and first-in-list beat closer lines).
+    let best: Drawing | null = null;
+    let bestDist = Infinity;
     for (let i = list.length - 1; i >= 0; i--) {
       const d = list[i]!;
       if (d.hidden) continue;
@@ -836,27 +852,30 @@ export function ChartCanvas(p: Props) {
                 return distanceToSegment(x, y, Math.min(A.x, B.x), ly, lx2, ly);
               }))
         : d.kind === "triangle"
-          ? (pointInTriangle(x, y, triangleVertices(A, B)) ? 0
+          ? (pointInTriangle(x, y, triangleVertices(A, B)) ? 12
              : Math.min(...triangleVertices(A, B).map((v, i, vs) =>
                  distanceToSegment(x, y, v.x, v.y, vs[(i + 1) % 3]!.x, vs[(i + 1) % 3]!.y))))
         : d.kind === "rectangle"
           ? (x >= Math.min(A.x, B.x) - 10 && x <= Math.max(A.x, B.x) + 10 &&
-             y >= Math.min(A.y, B.y) - 10 && y <= Math.max(A.y, B.y) + 10 ? 0 : Infinity)
+             y >= Math.min(A.y, B.y) - 10 && y <= Math.max(A.y, B.y) + 10 ? 12 : Infinity)
           : d.kind === "ellipse"
             ? (() => { const e = ellipseParams(A, B);
                 const v = ((x - e.cx) / Math.max(8, e.rx)) ** 2 + ((y - e.cy) / Math.max(8, e.ry)) ** 2;
-                return v <= 1.25 ? 0 : Infinity; })()
+                return v <= 1.25 ? 12 : Infinity; })()
             : d.kind === "channel" && d.c
               ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
                   (() => { const { a2, b2 } = channelParallel(d.a, d.b, d.c);
                     const A2 = xyOf(g, a2); const rawB2 = xyOf(g, b2);
                     const B2 = d.extendRight ? extendSegmentToRight(A2, rawB2, g.plotW) : rawB2;
-                    return pointInQuad(x, y, [A, B, B2, A2]) ? 0
+                    return pointInQuad(x, y, [A, B, B2, A2]) ? 12
                       : distanceToSegment(x, y, A2.x, A2.y, B2.x, B2.y); })())
               : distanceToSegment(x, y, A.x, A.y, B.x, B.y);
-      if (dist < 14) return d;
+      if (dist <= pickThresholdPx(d.kind) && dist < bestDist) {
+        best = d;
+        bestDist = dist;
+      }
     }
-    return null;
+    return best;
   };
 
   useEffect(() => {
@@ -969,8 +988,9 @@ export function ChartCanvas(p: Props) {
       // the start, second tap is the end). A lone tap never places a
       // zero-size drawing.
       const anchor = anchorAt(x, y);
-      if (draft?.awaiting && draft.kind === p.tool) {
-        placeDraft({ ...draft, b: anchor });
+      const armed = draftRef.current;
+      if (armed?.awaiting && armed.kind === p.tool) {
+        placeDraft({ ...armed, b: anchor });
         return;
       }
       setDraft({ kind: p.tool, a: anchor, b: anchor, startX: x, startY: y });
@@ -1024,15 +1044,16 @@ export function ChartCanvas(p: Props) {
       return;
     }
 
-    if (draft && (draft.awaiting || pointersRef.current.size > 0)) {
+    const curDraft = draftRef.current;
+    if (curDraft && (curDraft.awaiting || pointersRef.current.size > 0)) {
       let anchor = anchorAt(x, y);
-      if (draft.kind === "ellipse" && e.shiftKey) {
+      if (curDraft.kind === "ellipse" && e.shiftKey) {
         // Hold Shift: force a circle (equal pixel width/height).
-        const A = xyOf(g, draft.a);
+        const A = xyOf(g, curDraft.a);
         const side = Math.max(Math.abs(x - A.x), Math.abs(y - A.y));
         anchor = anchorAt(A.x + Math.sign(x - A.x || 1) * side, A.y + Math.sign(y - A.y || 1) * side);
       }
-      setDraft((d) => (d ? { ...d, b: d.kind === "hline" || d.kind === "vline" ? d.a : anchor, a: d.kind === "hline" || d.kind === "vline" ? anchor : d.a } : d));
+      setDraft({ ...curDraft, b: curDraft.kind === "hline" || curDraft.kind === "vline" ? curDraft.a : anchor, a: curDraft.kind === "hline" || curDraft.kind === "vline" ? anchor : curDraft.a });
       return;
     }
 
@@ -1091,13 +1112,18 @@ export function ChartCanvas(p: Props) {
     pointersRef.current.delete(e.pointerId);
     if (pointersRef.current.size < 2) pinchRef.current = null;
 
-    if (draft && !draft.awaiting) {
-      const dragPx = Math.hypot(x - draft.startX, y - draft.startY);
-      if (placementOnRelease(draft.kind, dragPx) === "await-end") {
+    const curDraft = draftRef.current;
+    if (curDraft && !curDraft.awaiting) {
+      const dragPx = Math.hypot(x - curDraft.startX, y - curDraft.startY);
+      if (placementOnRelease(curDraft.kind, dragPx) === "await-end") {
         // Tap armed the start point; wait for the end tap/drag.
-        setDraft({ ...draft, awaiting: true });
+        setDraft({ ...curDraft, awaiting: true });
       } else {
-        placeDraft(draft);
+        // Release point is authoritative even if the last move was missed.
+        const anchor = anchorAt(x, y);
+        placeDraft(curDraft.kind === "hline" || curDraft.kind === "vline"
+          ? { ...curDraft, a: anchor, b: anchor }
+          : { ...curDraft, b: anchor });
       }
       return;
     }
@@ -1195,7 +1221,7 @@ export function ChartCanvas(p: Props) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endPointer}
-        onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); pinchRef.current = null; dragRef.current = null; setDraft((d) => (d?.awaiting ? d : null)); p.onDraggingChange?.(false); }}
+        onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); pinchRef.current = null; dragRef.current = null; if (!draftRef.current?.awaiting) setDraft(null); p.onDraggingChange?.(false); }}
         onPointerLeave={() => setHover(null)}
         onWheel={(e) => {
           const { x } = localPos(e as unknown as React.PointerEvent);

@@ -322,3 +322,40 @@ export function defaultVisibleBars(widthPx: number): number {
 export function axisWidthPx(widthPx: number): number {
   return widthPx <= 380 ? 64 : 72;
 }
+
+/** Touch pick radius per kind: thin lines need a fat finger target. */
+export function pickThresholdPx(kind: DrawingKind): number {
+  if (kind === "trendline" || kind === "arrow" || kind === "channel" || kind === "fib") return 24;
+  if (kind === "hline" || kind === "vline") return 20;
+  return 14;
+}
+
+/** Clamp a chart label's left edge so its text stays inside the plot
+ * (Fib labels near the right edge were clipped by the price axis). */
+export function clampLabelX(x: number, textWidthPx: number, plotWidthPx: number, minX = 58): number {
+  const maxX = Math.max(minX, plotWidthPx - textWidthPx - 8);
+  return Math.max(minX, Math.min(x, maxX));
+}
+
+/**
+ * Floating selection-toolbar placement. It must never cover the
+ * 48px tool rail (rail shortcuts Fib/H-Line/Text were untappable
+ * while a drawing was selected — the drag then panned and placed
+ * nothing), never reach into the price axis (LIVE pill), and never
+ * sit under the pill row.
+ */
+export function floatingBarPlacement(opts: {
+  wrapW: number; wrapH: number; centerX: number;
+  anchorTop: number; anchorBottom: number; barH: number;
+}): { left: number; top: number; width: number } {
+  const railW = 48;
+  const axisReserve = 76;
+  const width = Math.max(200, Math.min(372, opts.wrapW - railW - axisReserve - 16));
+  const minLeft = railW + 8;
+  const maxLeft = Math.max(minLeft, opts.wrapW - axisReserve - width - 8);
+  const left = Math.max(minLeft, Math.min(opts.centerX - width / 2, maxLeft));
+  let top = opts.anchorTop - opts.barH - 10;
+  if (top < 52) top = opts.anchorBottom + 10;
+  top = Math.max(52, Math.min(top, Math.max(52, opts.wrapH - opts.barH - 30)));
+  return { left, top, width };
+}

@@ -1286,3 +1286,20 @@ header:has(.search-box.expanded){grid-template-columns:minmax(0,1fr)}
 .drawing-toolbar{max-width:calc(100% - 64px)}
 .undo-toast{max-width:calc(100% - 72px);white-space:normal;text-align:center}
 footer{color:#9fb0c2}
+
+/* v0.14.3 live audit fixes.
+   Selection toolbar: wrapped buttons, all visible (scroll row hid
+   Lock; sticky Delete obscured neighbours), contained clear of the
+   tool rail and price axis, scrolls inside when settings expand. */
+.drawing-toolbar{max-width:calc(100% - 140px);max-height:calc(100% - 64px);overflow-y:auto;box-sizing:border-box}
+.dt-row{flex-wrap:wrap;overflow:visible;justify-content:flex-start}
+.dt-btn{flex:0 0 46px;width:46px;max-width:46px;height:50px;min-height:50px}
+.dt-btn small{font-size:9.5px}
+.dt-delete{position:static;box-shadow:none}
+/* Drawing panel: Delete/Clear row stays visible (sticky) instead of
+   below the fold behind the hidden-drawings list; hidden list gets
+   its own capped scroll. Sheet fits the chart height. */
+.tool-rail .tools-sheet{top:56px;max-height:calc(100% - 64px);overflow-y:auto;overscroll-behavior:contain;padding-bottom:8px}
+.tools-sheet .sheet-actions{position:sticky;bottom:-8px;margin:14px -14px -8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:rgba(15,20,28,.98);border-top:1px solid var(--border);z-index:1}
+.tools-sheet .hidden-row{max-height:52px}
+.tools-sheet .hidden-list{max-height:156px;overflow-y:auto;overscroll-behavior:contain}

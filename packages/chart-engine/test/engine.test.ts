@@ -371,3 +371,33 @@ describe("drawing placement + fib/fill settings (v0.14.0 audit)", () => {
     expect(out.map((x) => x.id)).toEqual(["a", "b", "c"]);
   });
 });
+
+describe("v0.14.3 audit fixes", () => {
+  it("toolbar placement clears rail, price axis and pill row on phone", async () => {
+    const { floatingBarPlacement } = await import("../src/geometry.js");
+    for (const centerX of [0, 60, 195, 390]) {
+      const r = floatingBarPlacement({
+        wrapW: 390, wrapH: 700, centerX, anchorTop: 300, anchorBottom: 420, barH: 118,
+      });
+      expect(r.left).toBeGreaterThanOrEqual(56); // 48px rail + gap
+      expect(r.left + r.width).toBeLessThanOrEqual(390 - 76); // axis/LIVE reserve
+      expect(r.top).toBeGreaterThanOrEqual(52); // pill row
+    }
+    const desk = floatingBarPlacement({
+      wrapW: 1440, wrapH: 800, centerX: 720, anchorTop: 300, anchorBottom: 420, barH: 118,
+    });
+    expect(desk.width).toBe(372);
+    expect(desk.left).toBeGreaterThanOrEqual(56);
+  });
+  it("thin-line pick radius and fib label clamp", async () => {
+    const { pickThresholdPx, clampLabelX } = await import("../src/geometry.js");
+    expect(pickThresholdPx("trendline")).toBe(24);
+    expect(pickThresholdPx("fib")).toBe(24);
+    expect(pickThresholdPx("hline")).toBe(20);
+    expect(pickThresholdPx("rectangle")).toBe(14);
+    // Label starting near right edge of a 318px plot, 110px of text:
+    expect(clampLabelX(300, 110, 318)).toBe(200);
+    expect(clampLabelX(62, 110, 318)).toBe(62);
+    expect(clampLabelX(10, 110, 318)).toBe(58);
+  });
+});

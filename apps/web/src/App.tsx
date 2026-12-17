@@ -1661,6 +1661,7 @@ export function App() {
                 {drawings.some((d) => d.hidden) && (
                   <>
                     <div className="panel-group-label">Hidden drawings ({drawings.filter((d) => d.hidden).length})</div>
+                    <div className="hidden-list">
                     {drawings.filter((d) => d.hidden).map((d) => (
                       <div key={d.id} className="hidden-row">
                         <span className="hidden-label">
@@ -1674,6 +1675,7 @@ export function App() {
                         }}>Show</button>
                       </div>
                     ))}
+                    </div>
                   </>
                 )}
                 <div className="sheet-actions">
@@ -1850,7 +1852,7 @@ export function App() {
       </div>
 
       <footer title="Charting and research only — no order placement, no profitability claims. Gold is the Binance XAUUSDT perpetual: tracks gold closely, not spot XAUUSD, trades 24/7. Data may be delayed or interrupted.">
-        <span className="footer-copy">Charting only · GOLD = perp · v0.14.2</span>
+        <span className="footer-copy">Charting only · GOLD = perp · v0.14.3</span>
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DEFAULT_FIB_SETTINGS, cloneFibSettings, drawingStyle, type Drawing, type DrawingStyle, type LineStyle } from "@chartedlife/chart-engine";
+import { DEFAULT_FIB_SETTINGS, cloneFibSettings, drawingStyle, floatingBarPlacement, type Drawing, type DrawingStyle, type LineStyle } from "@chartedlife/chart-engine";
 import { Icon } from "../ui/icons.js";
 
 export interface SelectedBounds {
@@ -98,14 +98,16 @@ export function DrawingToolbar(p: Props) {
   const [textDraft, setTextDraft] = useState(p.drawing.text ?? "");
   useEffect(() => { setOpen(null); setTextDraft(p.drawing.text ?? ""); }, [p.drawing.id, p.drawing.text]);
   const st = drawingStyle(p.drawing);
-  const barW = Math.min(372, p.bounds.wrapW - 16);
-  const cx = p.bounds.x + p.bounds.w / 2;
-  const left = Math.max(8, Math.min(cx - barW / 2, p.bounds.wrapW - barW - 8));
   const expanded = open !== null;
-  const barH = 68 + (open === "settings" ? 230 : expanded ? 56 : 0); // single scroll row; Delete sticky-right, always visible
-  let top = p.bounds.y - barH - 10;
-  if (top < 44) top = p.bounds.y + p.bounds.h + 10;
-  top = Math.max(8, Math.min(top, Math.max(8, p.bounds.wrapH - barH - 30)));
+  // Buttons wrap (no hidden scroll row): estimate rows from width.
+  const barH = 118 + (open === "settings" ? 240 : expanded ? 60 : 0);
+  // Never covers the tool rail (Fib/H-Line/Text shortcuts), the price
+  // axis LIVE pill, or the pill row — see floatingBarPlacement.
+  const { left, top, width: barW } = floatingBarPlacement({
+    wrapW: p.bounds.wrapW, wrapH: p.bounds.wrapH,
+    centerX: p.bounds.x + p.bounds.w / 2,
+    anchorTop: p.bounds.y, anchorBottom: p.bounds.y + p.bounds.h, barH,
+  });
   const toggle = (v: typeof open) => setOpen((o) => (o === v ? null : v));
 
   return (

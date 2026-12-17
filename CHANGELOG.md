@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.14.3 — Fib drag + toolbar/panel audit fixes (2026-12-18)
+
+- Fibonacci drag-place: the selection toolbar covered the tool
+  rail, so taps meant for the rail Fib shortcut (also H-Line/Text)
+  hit the toolbar and the tool never armed — drags panned and
+  placed nothing, while panel tools worked (opening the panel
+  hides the toolbar). Toolbar now clears the rail, price axis
+  (LIVE pill) and pill row at every width; buttons wrap so Lock/
+  Delete are never hidden in a scroll row. Draft placement also
+  uses a ref mirror so a fast drag's release cannot race React
+  state, and the release point is authoritative.
+- Drawing panel: Delete selected / Clear all row is sticky at the
+  sheet bottom, always visible instead of below the fold behind
+  the hidden-drawings list.
+- Picking: thin lines get a 24px touch radius and the nearest
+  candidate wins (shape interiors no longer beat a closer line).
+- Fibonacci level labels clamp inside the plot instead of
+  clipping under the price axis (seen on 4h).
+
 ## v0.14.2 — stacking + header fix (2026-12-18)
 
 - Drawings belong to the symbol, not the timeframe: a drawing made
