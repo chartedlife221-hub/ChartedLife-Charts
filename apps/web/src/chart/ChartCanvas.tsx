@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, fibPrices,
-  formatCountdown, hexToRgba, indexToTime, priceToY, rsiSeries, timeToIndex,
+  formatCountdown, hexToRgba, indexToTime, layoutChartLabels, priceToY, rsiSeries, timeToIndex,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind,
   type DrawingStyle, type Interval,
@@ -286,21 +286,24 @@ export function ChartCanvas(p: Props) {
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
 
-    // CLATS label collision guard: nudge labels apart, cap drawn labels.
-    const placedLabels: { y: number; text: string }[] = [];
-    const placeLabelY = (y: number, text = ""): number | null => {
-      if (placedLabels.length >= 10) return null;
-      // Same label repeated nearby (dense FVG/OB) is noise: skip it.
-      if (text && placedLabels.some((o) => o.text === text && Math.abs(o.y - y) < 44)) return null;
-      // Stagger both ways, clamped below the OHLC pill and inside the plot.
-      for (const off of [0, 15, -15, 30, -30, 45, -45, 60, -60]) {
-        const yy = y + off;
-        if (yy < 54 || yy > g.priceH - 6) continue;
-        if (placedLabels.some((o) => Math.abs(o.y - yy) < 15)) continue;
-        placedLabels.push({ y: yy, text });
-        return yy;
+    // Chart labels (CLATS marks, user h-line prices, Fibonacci levels) are
+    // queued during drawing, then laid out in pixel space so near-identical
+    // prices can never stack illegibly. Moved labels get a leader line back
+    // to their true price; overflow is hidden and counted, never stacked.
+    interface QueuedLabel {
+      id: string; text: string; x: number; y: number;
+      color: string; font: string; priority: number; alpha: number;
+      dedupe?: string;
+    }
+    const labelQueue: QueuedLabel[] = [];
+    let hiddenLabelCount = 0;
+    const queueLabel = (l: Omit<QueuedLabel, "id" | "alpha"> & { alpha?: number }) => {
+      // Same CLATS label repeated nearby (dense FVG/OB) is noise: skip it.
+      if (l.dedupe && labelQueue.some((o) => o.dedupe === l.dedupe && Math.abs(o.y - l.y) < 44)) {
+        hiddenLabelCount++;
+        return;
       }
-      return null;
+      labelQueue.push({ alpha: ctx.globalAlpha, ...l, id: `lbl-${labelQueue.length}` });
     };
     const labelBg = (text: string, x: number, y: number) => {
       const w = ctx.measureText(text).width;
@@ -362,16 +365,17 @@ export function ChartCanvas(p: Props) {
         ctx.beginPath(); ctx.moveTo(0, A.y); ctx.lineTo(g.plotW, A.y); ctx.stroke();
         if (clatsLabel) {
           const label = `${clatsLabel} · ${fmt(d.a.price)}`;
-          const ly = placeLabelY(A.y - 4, clatsLabel);
           // Keep clear of the right price tag / zoom controls.
-          if (ly !== null) {
-            const lx = Math.max(58, g.plotW - ctx.measureText(label).width - 52);
-            labelBg(label, lx, ly);
-            ctx.fillStyle = st.color;
-            ctx.fillText(label, lx, ly);
-          }
+          const lx = Math.max(58, g.plotW - ctx.measureText(label).width - 52);
+          queueLabel({
+            text: label, x: lx, y: A.y - 4, color: st.color,
+            font: "11px system-ui, sans-serif", priority: 2, dedupe: clatsLabel,
+          });
         } else {
-          ctx.fillText(fmt(d.a.price), 58, A.y - 4);
+          queueLabel({
+            text: fmt(d.a.price), x: 58, y: A.y - 4, color: st.color,
+            font: "11px system-ui, sans-serif", priority: selected || isDraft ? 4 : 3,
+          });
         }
       } else if (d.kind === "vline") {
         ctx.beginPath(); ctx.moveTo(A.x, 0); ctx.lineTo(A.x, g.priceH + g.volH); ctx.stroke();
@@ -399,7 +403,12 @@ export function ChartCanvas(p: Props) {
           ctx.lineTo(Math.max(A.x, B.x), y);
           ctx.stroke();
           ctx.globalAlpha = 1;
-          ctx.fillText(`${(level * 100).toFixed(1)}% · ${fmt(price)}`, Math.min(A.x, B.x) + 4, y - 3);
+          queueLabel({
+            text: `${(level * 100).toFixed(1)}% · ${fmt(price)}`,
+            x: Math.max(58, Math.min(A.x, B.x) + 4), y: y - 3, color: st.color,
+            font: "11px system-ui, sans-serif", priority: selected ? 4 : 2,
+            alpha: level === 0.618 ? 0.95 : 0.75,
+          });
         }
       } else if (d.kind === "text") {
         ctx.save(); ctx.setLineDash([]);
@@ -411,15 +420,15 @@ export function ChartCanvas(p: Props) {
       if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline" || d.kind === "channel")) {
         ctx.save(); ctx.setLineDash([]);
         ctx.font = "600 10px system-ui, sans-serif";
-        const ly = placeLabelY(d.kind === "rectangle" ? Math.min(A.y, B.y) + 11 : Math.min(A.y, rawB.y) - 4, clatsLabel);
-        if (ly !== null) {
-          const w = ctx.measureText(clatsLabel).width;
-          const lx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : (A.x + rawB.x) / 2 - w / 2;
-          const fx = Math.max(58, Math.min(lx, g.plotW - w - 52));
-          labelBg(clatsLabel, fx, ly);
-          ctx.fillStyle = st.color;
-          ctx.fillText(clatsLabel, fx, ly);
-        }
+        const w = ctx.measureText(clatsLabel).width;
+        const lx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : (A.x + rawB.x) / 2 - w / 2;
+        const fx = Math.max(58, Math.min(lx, g.plotW - w - 52));
+        queueLabel({
+          text: clatsLabel, x: fx,
+          y: d.kind === "rectangle" ? Math.min(A.y, B.y) + 11 : Math.min(A.y, rawB.y) - 4,
+          color: st.color, font: "600 10px system-ui, sans-serif",
+          priority: 1, dedupe: clatsLabel,
+        });
         ctx.restore();
       }
       ctx.setLineDash([]);
@@ -432,6 +441,52 @@ export function ChartCanvas(p: Props) {
     }
     for (const d of p.drawings) if (!d.hidden) drawOne(d, false);
     if (draft) drawOne(draft, true);
+
+    // Lay out queued labels in pixel space (recomputed every render, so
+    // zoom/resize/symbol changes re-deconflict). Reserve a bottom strip
+    // for the hidden-count chip when overflow is already known.
+    const MAX_CHART_LABELS = 12;
+    const maxFit = Math.floor((g.priceH - 6 - 54) / 16) + 1;
+    const reserveBottom = hiddenLabelCount > 0 || labelQueue.length > Math.min(MAX_CHART_LABELS, maxFit) ? 18 : 0;
+    const layout = layoutChartLabels(labelQueue, {
+      minGap: 16, top: 54, bottom: g.priceH - 6 - reserveBottom, maxLabels: MAX_CHART_LABELS,
+    });
+    const byId = new Map(labelQueue.map((l) => [l.id, l]));
+    for (const placed of layout.placed) {
+      const l = byId.get(placed.id)!;
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = l.alpha;
+      ctx.font = l.font;
+      if (Math.abs(placed.moved) > 8) {
+        // Leader back to the true price so a nudged label stays honest.
+        ctx.strokeStyle = l.color;
+        ctx.globalAlpha = l.alpha * 0.55;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(l.x - 5, placed.y - 3);
+        ctx.lineTo(l.x - 5, placed.trueY);
+        ctx.lineTo(l.x - 1, placed.trueY);
+        ctx.stroke();
+        ctx.globalAlpha = l.alpha;
+      }
+      labelBg(l.text, l.x, placed.y);
+      ctx.fillStyle = l.color;
+      ctx.fillText(l.text, l.x, placed.y);
+      ctx.restore();
+    }
+    const totalHidden = hiddenLabelCount + layout.hiddenIds.length;
+    if (totalHidden > 0) {
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.font = "10px system-ui, sans-serif";
+      const chip = `+${totalHidden} label${totalHidden === 1 ? "" : "s"} hidden — zoom in`;
+      labelBg(chip, 58, g.priceH - 8);
+      ctx.fillStyle = TEXT;
+      ctx.fillText(chip, 58, g.priceH - 8);
+      ctx.restore();
+    }
+    ctx.font = "11px system-ui, sans-serif";
 
     // Crosshair
     if (hover && p.tool === "cursor") {

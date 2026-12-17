@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.10.1 — chart label deconfliction (2026-12-17)
+
+- Fixes stacked, illegible chart labels (seen live on BTC 15m: red
+  numerals on top of each other). All chart text labels — CLATS
+  support/resistance and zone labels, your horizontal-line prices and
+  Fibonacci levels — now go through one pixel-space layout: labels at
+  near-identical prices are spread to a minimum spacing, with a thin
+  leader line back to the true price whenever a label moved, so a
+  nudged label never implies a different price.
+- Crowded regions show at most 12 labels (your drawings first); the
+  rest are counted honestly in a "+N labels hidden — zoom in" chip
+  instead of stacking. Layout recomputes on zoom, resize and symbol
+  change. Label layout logic unit-tested (identical/near/far prices,
+  cap, plot-height overflow, order stability).
+
 ## v0.10.0 — free price alerts (2026-12-17)
 
 - Free price alerts, Week 2 first slice: bell at the foot of the tool rail with
