@@ -289,3 +289,55 @@ describe("responsive canvas defaults", () => {
     expect(axisWidthPx(412)).toBe(72);
   });
 });
+
+describe("drawing placement + fib/fill settings (v0.14.0 audit)", () => {
+  it("tap on two-point tools arms end point, never places degenerate", async () => {
+    const { placementOnRelease, isDegenerateDrawing } = await import("../src/geometry.js");
+    for (const k of ["trendline","fib","rectangle","ellipse","triangle","arrow","channel"] as const) {
+      expect(placementOnRelease(k, 0)).toBe("await-end");
+      expect(placementOnRelease(k, 40)).toBe("place");
+    }
+    expect(placementOnRelease("hline", 0)).toBe("place");
+    expect(placementOnRelease("vline", 0)).toBe("place");
+    expect(isDegenerateDrawing({ kind: "fib", a: { time: 1, price: 2 }, b: { time: 1, price: 2 } })).toBe(true);
+    expect(isDegenerateDrawing({ kind: "hline", a: { time: 1, price: 2 }, b: { time: 1, price: 2 } })).toBe(false);
+  });
+  it("fib levels have distinct colours and honour visibility/custom colour", async () => {
+    const { fibLevelLines } = await import("../src/geometry.js");
+    const { DEFAULT_FIB_SETTINGS, cloneFibSettings } = await import("../src/types.js");
+    const lines = fibLevelLines({ time: 0, price: 100 }, { time: 1, price: 200 });
+    expect(lines).toHaveLength(7);
+    expect(new Set(lines.map((l) => l.color)).size).toBe(7);
+    expect(lines.find((l) => l.level === 0.618)?.price).toBeCloseTo(161.8);
+    const custom = cloneFibSettings(DEFAULT_FIB_SETTINGS);
+    custom.levels = custom.levels.map((l) =>
+      l.level === 0.5 ? { ...l, visible: false } : l.level === 1.618 ? { ...l, visible: true, color: "#123456" } : l);
+    const out = fibLevelLines({ time: 0, price: 100 }, { time: 1, price: 200 }, custom);
+    expect(out.some((l) => l.level === 0.5)).toBe(false);
+    expect(out.find((l) => l.level === 1.618)?.color).toBe("#123456");
+  });
+  it("validate drops degenerate junk, keeps fib/fill, clamps opacity", async () => {
+    const { validateDrawings } = await import("../src/validate.js");
+    const out = validateDrawings([
+      { id: "junk", kind: "trendline", a: { time: 1, price: 2 }, b: { time: 1, price: 2 }, color: "#ffffff" },
+      { id: "h", kind: "hline", a: { time: 1, price: 2 }, b: { time: 1, price: 2 }, color: "#ffffff" },
+      { id: "r", kind: "rectangle", a: { time: 1, price: 2 }, b: { time: 3, price: 4 },
+        color: "#ffffff", fillColor: "#26a69a", fillOpacity: 9 },
+      { id: "f", kind: "fib", a: { time: 1, price: 2 }, b: { time: 3, price: 4 }, color: "#ffffff",
+        fib: { showLabels: false, extend: true, levels: [{ level: 0.618, color: "#42a5f5", visible: true }, { level: 0.5, color: "bad", visible: false }] } },
+    ]);
+    expect(out.map((d) => d.id)).toEqual(["h", "r", "f"]);
+    expect(out[1]?.fillOpacity).toBe(0.6);
+    expect(out[2]?.fib?.extend).toBe(true);
+    expect(out[2]?.fib?.levels.find((l) => l.level === 0.5)?.visible).toBe(false);
+    expect(out[2]?.fib?.levels).toHaveLength(9);
+  });
+  it("triangle/quad picking geometry", async () => {
+    const { pointInTriangle, pointInQuad, triangleVertices } = await import("../src/geometry.js");
+    const v = triangleVertices({ x: 0, y: 0 }, { x: 100, y: 100 });
+    expect(pointInTriangle(50, 80, v)).toBe(true);
+    expect(pointInTriangle(5, 5, v)).toBe(false); // bbox corner is outside
+    expect(pointInQuad(50, 50, [{x:0,y:0},{x:100,y:0},{x:100,y:100},{x:0,y:100}])).toBe(true);
+    expect(pointInQuad(150, 50, [{x:0,y:0},{x:100,y:0},{x:100,y:100},{x:0,y:100}])).toBe(false);
+  });
+});

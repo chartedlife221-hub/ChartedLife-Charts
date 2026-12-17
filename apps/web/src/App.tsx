@@ -6,13 +6,13 @@ import {
   drawingStyle, evaluateAlerts, findGaps, mergeCandles, normalizeSymbolInput, rearmAlert,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
-  validateAlerts, validateDrawings, validateDrawingStyle, validateWatchlist,
+  validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorSettings, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle, type PriceAlert,
-  type ReplayState,
+  type IndicatorSettings, type ReplayState,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
-import { DrawingToolbar, type SelectedBounds } from "./chart/DrawingToolbar.js";
+import { DrawingSettings, DrawingToolbar, type SelectedBounds } from "./chart/DrawingToolbar.js";
 import { CLATS_ID_PREFIX, copyAsUserDrawing, marksToDrawings } from "./chart/clatsLayer.js";
 import { AskPanel, type ChatMessage } from "./chat/AskPanel.js";
 import { askClats } from "./chat/askData.js";
@@ -107,8 +107,17 @@ export function App() {
   const [status, setStatus] = useState<FeedStatus>("loading");
   const [error, setError] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("cursor");
-  const [showEma, setShowEma] = useState(true);
-  const [showRsi, setShowRsi] = useState(false);
+  // Indicator settings: persisted on device, synced additively under
+  // settings.indicators (legacy showEma/showRsi kept for old clients).
+  const [indicators, setIndicators] = useState<IndicatorSettings>(() =>
+    validateIndicatorSettings(loadStored("chartedlife.indicators")));
+  const patchIndicators = useCallback((patch: Partial<IndicatorSettings>) => {
+    setIndicators((prev) => {
+      const next = validateIndicatorSettings({ ...prev, ...patch });
+      saveJson("chartedlife.indicators", next);
+      return next;
+    });
+  }, []);
   // CLATS layer is off until the user turns it on (remembered on this device).
   const [showClats, setShowClats] = useState<boolean>(() =>
     INITIAL_SHARE ? INITIAL_SHARE.clats : loadStored("chartedlife.showClats") === true);
@@ -383,8 +392,8 @@ export function App() {
   const [watchUndo, setWatchUndo] = useState<{ sym: string; index: number } | null>(null);
   const [alertUndo, setAlertUndo] = useState<PriceAlert | null>(null);
   const syncReadyRef = useRef<string | null>(null);
-  const stateRef = useRef({ watchlist, style, showEma, showRsi, showClats, alerts });
-  stateRef.current = { watchlist, style, showEma, showRsi, showClats, alerts };
+  const stateRef = useRef({ watchlist, style, indicators, showClats, alerts });
+  stateRef.current = { watchlist, style, indicators, showClats, alerts };
   // L2: on sign-in, cloud wins if present; first time, import this device.
   useEffect(() => {
     if (!cloudUser) { syncReadyRef.current = null; return; }
@@ -401,8 +410,13 @@ export function App() {
           if (cloud.alerts !== undefined) setAlerts(validateAlerts(cloud.alerts));
           const st = cloud.settings;
           if (st) {
-            if (typeof st.showEma === "boolean") setShowEma(st.showEma);
-            if (typeof st.showRsi === "boolean") setShowRsi(st.showRsi);
+            if (st.indicators !== undefined || typeof st.showEma === "boolean" || typeof st.showRsi === "boolean") {
+              const merged = validateIndicatorSettings(
+                st.indicators !== undefined ? st.indicators
+                  : { showEma: st.showEma, showRsi: st.showRsi });
+              setIndicators(merged);
+              saveJson("chartedlife.indicators", merged);
+            }
             if (typeof st.showClats === "boolean") { setShowClats(st.showClats); saveJson("chartedlife.showClats", st.showClats); }
             if (st.style) setStyle(validateDrawingStyle(st.style, DEFAULT_DRAWING_STYLE));
           }
@@ -411,7 +425,7 @@ export function App() {
           const cur = stateRef.current;
           await pushCloudState(cloudUser.id, {
             watchlist: cur.watchlist, drawings: collectDrawings(), alerts: cur.alerts,
-            settings: { style: cur.style, showEma: cur.showEma, showRsi: cur.showRsi, showClats: cur.showClats },
+            settings: { style: cur.style, indicators: cur.indicators, showEma: cur.indicators.showEma, showRsi: cur.indicators.showRsi, showClats: cur.showClats },
           });
           if (!cancelled) setSyncMsg("This device imported to your account."); setSyncAt(Date.now());
         }
@@ -429,11 +443,11 @@ export function App() {
     const t = setTimeout(() => {
       void pushCloudState(cloudUser.id, {
         watchlist, drawings: collectDrawings(), alerts,
-        settings: { style, showEma, showRsi, showClats },
+        settings: { style, indicators, showEma: indicators.showEma, showRsi: indicators.showRsi, showClats },
       }).then(() => { setSyncMsg("Synced."); setSyncAt(Date.now()); }).catch(() => setSyncMsg("Sync failed — will retry on next change."));
     }, 1200);
     return () => clearTimeout(t);
-  }, [cloudUser, watchlist, drawings, style, showEma, showRsi, showClats, alerts]);
+  }, [cloudUser, watchlist, drawings, style, indicators, showClats, alerts]);
 
   // Live mini-tickers cover the watchlist plus every symbol with an
   // active alert, so alerts evaluate even off-watchlist while open.
@@ -600,13 +614,13 @@ export function App() {
       app: "ChartedLife Charts", exportedAt: new Date().toISOString(),
       account: cloudUser?.email ?? null, localProfile: profile || null,
       watchlist, drawings: collectDrawings(), alerts,
-      settings: { style, showEma, showRsi, showClats },
+      settings: { style, indicators, showEma: indicators.showEma, showRsi: indicators.showRsi, showClats },
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url; a.download = "chartedlife-my-data.json"; a.click();
     URL.revokeObjectURL(url);
-  }, [cloudUser, profile, watchlist, style, showEma, showRsi, showClats, alerts]);
+  }, [cloudUser, profile, watchlist, style, indicators, showClats, alerts]);
   const deleteMyCloudData = useCallback(async () => {
     if (!cloudUser) return;
     try {
@@ -1204,7 +1218,7 @@ export function App() {
           aria-expanded={openPanel === "indicators"}
           aria-haspopup="true"
         >
-          Indicators{(showEma || showRsi || showClats || askMarks.length > 0) && <span className="active-dot" />}
+          Indicators{(indicators.showEma || indicators.showRsi || indicators.showMacd || indicators.showVwap || showClats || askMarks.length > 0) && <span className="active-dot" />}
         </button>
         <button
           className={askOpen ? "pill on" : "pill"}
@@ -1248,21 +1262,45 @@ export function App() {
         {openPanel === "indicators" && (
           <div className="panel" role="menu" aria-label="Indicators">
             <div className="panel-head"><h3>Indicators</h3><button className="panel-close" aria-label="Close Indicators panel" onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
-            <div className="toggle-row" onClick={() => setShowEma(!showEma)}>
-              <span>EMA 20 / 50</span>
-              <button
-                className={showEma ? "toggle on" : "toggle"}
-                aria-label="Toggle EMA"
-                aria-pressed={showEma}
-              />
+            <div className="ind-row">
+              <button type="button" className="ind-main" aria-pressed={indicators.showEma}
+                onClick={() => patchIndicators({ showEma: !indicators.showEma })}>
+                <span>EMA<small className="toggle-sub">Fast / slow periods</small></span>
+                <span className={indicators.showEma ? "toggle on" : "toggle"} aria-hidden="true" />
+              </button>
+              <label>Fast<input type="number" min={1} max={200} inputMode="numeric" aria-label="EMA fast period"
+                value={indicators.emaFast} onChange={(e) => patchIndicators({ emaFast: Number(e.target.value) })} /></label>
+              <label>Slow<input type="number" min={2} max={200} inputMode="numeric" aria-label="EMA slow period"
+                value={indicators.emaSlow} onChange={(e) => patchIndicators({ emaSlow: Number(e.target.value) })} /></label>
             </div>
-            <div className="toggle-row" onClick={() => setShowRsi(!showRsi)}>
-              <span>RSI 14</span>
-              <button
-                className={showRsi ? "toggle on" : "toggle"}
-                aria-label="Toggle RSI"
-                aria-pressed={showRsi}
-              />
+            <div className="ind-row">
+              <button type="button" className="ind-main" aria-pressed={indicators.showVwap}
+                onClick={() => patchIndicators({ showVwap: !indicators.showVwap })}>
+                <span>VWAP<small className="toggle-sub">Anchored to the UTC day (24/7 market, no exchange session)</small></span>
+                <span className={indicators.showVwap ? "toggle on" : "toggle"} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="ind-row">
+              <button type="button" className="ind-main" aria-pressed={indicators.showRsi}
+                onClick={() => patchIndicators({ showRsi: !indicators.showRsi })}>
+                <span>RSI<small className="toggle-sub">Momentum pane, 30 / 70 guides</small></span>
+                <span className={indicators.showRsi ? "toggle on" : "toggle"} aria-hidden="true" />
+              </button>
+              <label>Period<input type="number" min={1} max={100} inputMode="numeric" aria-label="RSI period"
+                value={indicators.rsiPeriod} onChange={(e) => patchIndicators({ rsiPeriod: Number(e.target.value) })} /></label>
+            </div>
+            <div className="ind-row">
+              <button type="button" className="ind-main" aria-pressed={indicators.showMacd}
+                onClick={() => patchIndicators({ showMacd: !indicators.showMacd })}>
+                <span>MACD<small className="toggle-sub">Histogram + MACD / signal lines pane</small></span>
+                <span className={indicators.showMacd ? "toggle on" : "toggle"} aria-hidden="true" />
+              </button>
+              <label>Fast<input type="number" min={1} max={100} inputMode="numeric" aria-label="MACD fast period"
+                value={indicators.macdFast} onChange={(e) => patchIndicators({ macdFast: Number(e.target.value) })} /></label>
+              <label>Slow<input type="number" min={2} max={200} inputMode="numeric" aria-label="MACD slow period"
+                value={indicators.macdSlow} onChange={(e) => patchIndicators({ macdSlow: Number(e.target.value) })} /></label>
+              <label>Signal<input type="number" min={1} max={100} inputMode="numeric" aria-label="MACD signal period"
+                value={indicators.macdSignal} onChange={(e) => patchIndicators({ macdSignal: Number(e.target.value) })} /></label>
             </div>
             <div className="toggle-row" onClick={toggleClats}>
               <span>
@@ -1316,6 +1354,8 @@ export function App() {
                 </button>
               ))}
             </div>
+            <DrawingSettings kind={selected?.kind ?? tool} style={activeStyle} colors={COLORS}
+              onPatch={(patch) => applyStyle(patch)} />
           </div>
         )}
         {openPanel === "plan" && (
@@ -1377,8 +1417,7 @@ export function App() {
               onDrawingsChange={updateDrawings}
               selectedId={selectedId}
               onSelect={setSelectedId}
-              showEma={showEma}
-              showRsi={showRsi}
+              indicators={indicators}
               style={style}
               overlay={overlay}
               feedStatus={replayPicking ? "replay-picking" : status}
@@ -1782,7 +1821,7 @@ export function App() {
       </div>
 
       <footer title="Charting and research only — no order placement, no profitability claims. Gold is the Binance XAUUSDT perpetual: tracks gold closely, not spot XAUUSD, trades 24/7. Data may be delayed or interrupted.">
-        <span className="footer-copy">Charting only · GOLD = perp · v0.13.1</span>
+        <span className="footer-copy">Charting only · GOLD = perp · v0.14.0</span>
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>

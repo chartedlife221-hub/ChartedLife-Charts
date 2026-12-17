@@ -39,10 +39,43 @@ export type DrawingKind =
 export type LineStyle = "solid" | "dashed" | "dotted";
 
 /** Per-drawing style. Optional fields keep pre-v0.3 saved drawings loading. */
+export interface FibLevelSetting { level: number; color: string; visible: boolean }
+export interface FibSettings {
+  levels: FibLevelSetting[];
+  showLabels: boolean;
+  /** Extend level lines to the right edge of the chart. */
+  extend: boolean;
+}
+/** Distinct colour per level — never one colour for the whole Fib. */
+export const DEFAULT_FIB_LEVELS: FibLevelSetting[] = [
+  { level: 0, color: "#ef5350", visible: true },
+  { level: 0.236, color: "#ff9800", visible: true },
+  { level: 0.382, color: "#f0b90b", visible: true },
+  { level: 0.5, color: "#26a69a", visible: true },
+  { level: 0.618, color: "#42a5f5", visible: true },
+  { level: 0.786, color: "#ab47bc", visible: true },
+  { level: 1, color: "#ffffff", visible: true },
+  { level: 1.272, color: "#5aa7e8", visible: false },
+  { level: 1.618, color: "#e8c877", visible: false },
+];
+export const DEFAULT_FIB_SETTINGS: FibSettings = {
+  levels: DEFAULT_FIB_LEVELS.map((l) => ({ ...l })), showLabels: true, extend: false,
+};
+export function cloneFibSettings(f?: FibSettings): FibSettings {
+  const src = f ?? DEFAULT_FIB_SETTINGS;
+  return { showLabels: src.showLabels, extend: src.extend, levels: src.levels.map((l) => ({ ...l })) };
+}
+
 export interface DrawingStyle {
   color: string;
   width: 1 | 2 | 3;
   lineStyle: LineStyle;
+  /** Shape/channel background fill colour; absent = border colour. */
+  fillColor?: string;
+  /** Fill opacity 0..0.6; absent = 0.14. 0 = no background. */
+  fillOpacity?: number;
+  /** Fibonacci level settings; absent = defaults. */
+  fib?: FibSettings;
 }
 
 export const DEFAULT_DRAWING_STYLE: DrawingStyle = {
@@ -61,6 +94,9 @@ export interface Drawing {
   color: string;
   width?: 1 | 2 | 3;
   lineStyle?: LineStyle;
+  fillColor?: string;
+  fillOpacity?: number;
+  fib?: FibSettings;
   /** Channel only: point on the parallel line (offset handle). */
   c?: Anchor;
   /**
@@ -84,5 +120,8 @@ export function drawingStyle(d: Drawing): DrawingStyle {
     color: d.color || DEFAULT_DRAWING_STYLE.color,
     width: d.width ?? DEFAULT_DRAWING_STYLE.width,
     lineStyle: d.lineStyle ?? DEFAULT_DRAWING_STYLE.lineStyle,
+    ...(d.fillColor ? { fillColor: d.fillColor } : {}),
+    ...(d.fillOpacity !== undefined ? { fillOpacity: d.fillOpacity } : {}),
+    ...(d.fib ? { fib: cloneFibSettings(d.fib) } : {}),
   };
 }

@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   arrowHeadPoints, atrSeries, axisWidthPx, candleTimeRemaining, channelParallel,
   defaultVisibleBars, fitMarksRange,
-  distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, fibPrices,
+  distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex,
+  fibLevelLines, macdSeries, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind,
-  type DrawingStyle, type Interval,
+  type DrawingStyle, type IndicatorSettings, type Interval,
 } from "@chartedlife/chart-engine";
 import type { LayerDrawing } from "./clatsLayer.js";
 import type { SelectedBounds } from "./DrawingToolbar.js";
@@ -24,8 +24,7 @@ interface Props {
   onDrawingsChange: (d: Drawing[]) => void;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
-  showEma: boolean;
-  showRsi: boolean;
+  indicators: IndicatorSettings;
   /** Style applied to the next drawing created. */
   style: DrawingStyle;
   /** Read-only CLATS layer, drawn under the user's drawings. Never saved. */
@@ -58,7 +57,7 @@ const HANDLE_HIT = 22; // px touch target for drawing endpoints
 const defaultView = (w: number): ChartView => ({ visible: defaultVisibleBars(w), endOffset: 0 });
 
 interface Hover { x: number; y: number; index: number; price: number }
-interface Draft { kind: DrawingKind; a: Anchor; b: Anchor }
+interface Draft { kind: DrawingKind; a: Anchor; b: Anchor; startX: number; startY: number; awaiting?: boolean }
 type Drag =
   | { type: "pan"; x: number; y: number; view: ChartView; moved: boolean }
   | { type: "price-axis"; y: number; range: { min: number; max: number } }
@@ -104,6 +103,12 @@ export function ChartCanvas(p: Props) {
     }
   }, [lastClose]);
 
+  // Switching tools cancels any armed/draft drawing.
+  const prevToolRef = useRef(p.tool);
+  useEffect(() => {
+    if (prevToolRef.current !== p.tool) { prevToolRef.current = p.tool; setDraft(null); }
+  }, [p.tool]);
+
   // ESC cancels an in-progress drawing / returns to cursor.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -132,9 +137,12 @@ export function ChartCanvas(p: Props) {
   const plotH = replayPlotHeightPx(size.h, p.bottomInsetPx ?? 0);
   const geom = useCallback(() => {
     const plotW = size.w - axisWidthPx(size.w);
-    const rsiH = p.showRsi ? Math.floor(plotH * 0.15) : 0;
+    const paneCount = (p.indicators.showRsi ? 1 : 0) + (p.indicators.showMacd ? 1 : 0);
+    const paneH = paneCount ? Math.floor(plotH * (paneCount === 2 ? 0.13 : 0.15)) : 0;
+    const rsiH = p.indicators.showRsi ? paneH : 0;
+    const macdH = p.indicators.showMacd ? paneH : 0;
     const volH = Math.floor(plotH * 0.10);
-    const priceH = plotH - rsiH - volH - TIME_AXIS_H;
+    const priceH = plotH - rsiH - macdH - volH - TIME_AXIS_H;
     const total = p.candles.length;
     const endF = total - view.endOffset;
     const startF = endF - view.visible;
@@ -157,8 +165,8 @@ export function ChartCanvas(p: Props) {
     const step = plotW / Math.max(1, view.visible);
     const xForIndex = (i: number) => (i - startF + 0.5) * step;
     const indexForX = (x: number) => startF + x / step - 0.5;
-    return { plotW, plotH, rsiH, volH, priceH, start, end, startF, endF, scale, step, volMax, xForIndex, indexForX, axisW: axisWidthPx(size.w), candleMin: min, candleMax: max };
-  }, [manualRange, p.candles, p.showRsi, plotH, size.w, view]);
+    return { plotW, plotH, rsiH, macdH, volH, priceH, start, end, startF, endF, scale, step, volMax, xForIndex, indexForX, axisW: axisWidthPx(size.w), candleMin: min, candleMax: max };
+  }, [manualRange, p.candles, p.indicators.showRsi, p.indicators.showMacd, plotH, size.w, view]);
 
   const anchorAt = useCallback((x: number, y: number): Anchor => {
     const g = geom();
@@ -252,8 +260,8 @@ export function ChartCanvas(p: Props) {
       ctx.lineWidth = 1;
     }
     // EMA
-    if (p.showEma) {
-      for (const [period, color] of [[20, "#5aa7e8"], [50, "#c9a24b"]] as const) {
+    if (p.indicators.showEma) {
+      for (const [period, color] of [[p.indicators.emaFast, "#5aa7e8"], [p.indicators.emaSlow, "#c9a24b"]] as const) {
         const ema = emaSeries(p.candles, period);
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.4;
@@ -270,10 +278,32 @@ export function ChartCanvas(p: Props) {
         ctx.lineWidth = 1;
       }
     }
+    // VWAP overlay, anchored to the UTC day (24/7 markets have no
+    // exchange session). Computed on the passed slice only, so replay
+    // shows exactly what was knowable at that bar.
+    if (p.indicators.showVwap) {
+      const vwap = vwapSeries(p.candles);
+      ctx.strokeStyle = "#b388d9";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      let started = false;
+      for (let i = g.start; i < g.end; i++) {
+        const v = vwap[i];
+        if (v == null) { started = false; continue; }
+        const x = g.xForIndex(i);
+        const y = priceToY(g.scale, v);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#b388d9";
+      const vwapLast = [...vwap].reverse().find((v) => v != null);
+      ctx.fillText(vwapLast != null ? `VWAP (UTC day) · ${fmt(vwapLast)}` : "VWAP (UTC day)", 58, 26);
+    }
     // RSI
-    if (p.showRsi) {
+    if (p.indicators.showRsi) {
       const top = g.priceH + g.volH;
-      const rsi = rsiSeries(p.candles, 14);
+      const rsi = rsiSeries(p.candles, p.indicators.rsiPeriod);
       ctx.strokeStyle = GRID;
       for (const level of [30, 70]) {
         const y = top + g.rsiH - (level / 100) * g.rsiH;
@@ -292,13 +322,63 @@ export function ChartCanvas(p: Props) {
       ctx.stroke();
       ctx.fillStyle = TEXT;
       const rsiLast = [...rsi].reverse().find((v) => v != null);
-      ctx.fillText(rsiLast != null ? `RSI 14 · ${rsiLast.toFixed(1)}` : "RSI 14", 58, top + 14);
+      ctx.fillText(rsiLast != null ? `RSI ${p.indicators.rsiPeriod} · ${rsiLast.toFixed(1)}` : `RSI ${p.indicators.rsiPeriod}`, 58, top + 14);
+    }
+
+    // MACD pane (below RSI when both are on)
+    if (p.indicators.showMacd) {
+      const top = g.priceH + g.volH + g.rsiH;
+      const { macd, signal, histogram } = macdSeries(
+        p.candles, p.indicators.macdFast, p.indicators.macdSlow, p.indicators.macdSignal);
+      let maxAbs = 0;
+      for (let i = g.start; i < g.end; i++) {
+        for (const v of [macd[i], signal[i], histogram[i]]) {
+          if (v != null) maxAbs = Math.max(maxAbs, Math.abs(v));
+        }
+      }
+      if (maxAbs > 0) {
+        const midY = top + g.macdH / 2;
+        const yFor = (v: number) => midY - (v / maxAbs) * (g.macdH / 2 - 4);
+        ctx.strokeStyle = GRID;
+        ctx.beginPath(); ctx.moveTo(0, midY); ctx.lineTo(g.plotW, midY); ctx.stroke();
+        for (let i = g.start; i < g.end; i++) {
+          const h = histogram[i];
+          if (h == null) continue;
+          ctx.fillStyle = h >= 0 ? "rgba(38,166,154,.55)" : "rgba(239,83,80,.55)";
+          const y = yFor(h);
+          ctx.fillRect(g.xForIndex(i) - g.step * 0.32, Math.min(y, midY),
+            Math.max(1, g.step * 0.64), Math.max(1, Math.abs(midY - y)));
+        }
+        for (const [series, color] of [[macd, "#5aa7e8"], [signal, "#ff9800"]] as const) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          let started = false;
+          for (let i = g.start; i < g.end; i++) {
+            const v = series[i];
+            if (v == null) continue;
+            const x = g.xForIndex(i); const y = yFor(v);
+            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.lineWidth = 1;
+        }
+      }
+      ctx.fillStyle = TEXT;
+      const mLast = [...macd].reverse().find((v) => v != null);
+      const sLast = [...signal].reverse().find((v) => v != null);
+      ctx.fillText(
+        `MACD ${p.indicators.macdFast},${p.indicators.macdSlow},${p.indicators.macdSignal}` +
+        (mLast != null ? ` · ${mLast.toFixed(2)}` : "") +
+        (sLast != null ? ` / ${sLast.toFixed(2)}` : ""),
+        58, top + 14);
     }
 
     // Pane separators
     ctx.strokeStyle = "rgba(148,163,184,.22)";
     ctx.beginPath(); ctx.moveTo(0, g.priceH); ctx.lineTo(g.plotW, g.priceH); ctx.stroke();
-    if (p.showRsi) { ctx.beginPath(); ctx.moveTo(0, g.priceH + g.volH); ctx.lineTo(g.plotW, g.priceH + g.volH); ctx.stroke(); }
+    if (g.rsiH) { ctx.beginPath(); ctx.moveTo(0, g.priceH + g.volH); ctx.lineTo(g.plotW, g.priceH + g.volH); ctx.stroke(); }
+    if (g.macdH) { const y = g.priceH + g.volH + g.rsiH; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke(); }
     // Last-price line across the plot
     const liveColor = last.close >= last.open ? UP : DOWN;
     ctx.strokeStyle = liveColor;
@@ -362,9 +442,11 @@ export function ChartCanvas(p: Props) {
       ctx.lineWidth = st.width + (selected ? 0.8 : 0);
       ctx.setLineDash(st.lineStyle === "dashed" ? [8, 5] : st.lineStyle === "dotted" ? [2, 4] : []);
       const fillShape = (path: () => void) => {
+        if ((st.fillOpacity ?? 0.14) <= 0) { path(); ctx.stroke(); return; }
         ctx.save();
         ctx.setLineDash([]);
-        ctx.fillStyle = hexToRgba(st.color, 0.14);
+        const opacity = st.fillOpacity ?? 0.14;
+        ctx.fillStyle = hexToRgba(st.fillColor ?? st.color, opacity);
         path();
         ctx.fill();
         ctx.restore();
@@ -437,22 +519,39 @@ export function ChartCanvas(p: Props) {
           ctx.closePath();
         });
       } else if (d.kind === "fib") {
-        for (const { level, price } of fibPrices(d.a, d.b)) {
+        const fib = st.fib;
+        const lines = fibLevelLines(d.a, d.b, fib);
+        const x1 = Math.min(A.x, B.x);
+        const x2 = fib?.extend ? g.plotW : Math.max(A.x, B.x);
+        // Faint background bands between levels, tinted per level.
+        for (let i = 0; i + 1 < lines.length; i++) {
+          const y1 = priceToY(g.scale, lines[i]!.price);
+          const y2 = priceToY(g.scale, lines[i + 1]!.price);
+          ctx.save(); ctx.setLineDash([]);
+          ctx.fillStyle = hexToRgba(lines[i]!.color, 0.05);
+          ctx.fillRect(x1, Math.min(y1, y2), Math.max(0, x2 - x1), Math.abs(y2 - y1));
+          ctx.restore();
+        }
+        // Swing diagonal so direction (which end is 0%) is visible.
+        ctx.save(); ctx.setLineDash([3, 4]); ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = st.color; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+        ctx.restore();
+        for (const { level, price, color } of lines) {
           const y = priceToY(g.scale, price);
-          ctx.globalAlpha = level === 0.618 ? 0.95 : 0.6;
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = level === 0.618 ? 0.98 : 0.85;
           ctx.lineWidth = st.width + (level === 0.618 ? 0.8 : 0);
-          ctx.beginPath();
-          ctx.moveTo(Math.min(A.x, B.x), y);
-          ctx.lineTo(Math.max(A.x, B.x), y);
-          ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
           ctx.globalAlpha = 1;
-          queueLabel({
+          if (fib?.showLabels !== false) queueLabel({
             text: `${(level * 100).toFixed(1)}% · ${fmt(price)}`,
-            x: Math.max(58, Math.min(A.x, B.x) + 4), y: y - 3, color: st.color,
+            x: Math.max(58, x1 + 4), y: y - 3, color,
             font: "11.5px system-ui, sans-serif", priority: selected ? 4 : 2,
-            alpha: level === 0.618 ? 0.95 : 0.75,
+            alpha: level === 0.618 ? 0.98 : 0.85,
           });
         }
+        ctx.strokeStyle = st.color;
       } else if (d.kind === "text") {
         ctx.save(); ctx.setLineDash([]);
         ctx.font = "13px system-ui, sans-serif";
@@ -569,7 +668,7 @@ export function ChartCanvas(p: Props) {
       if (ay > feedYPre - 2 && ay < feedYPre + 17) continue;
       ctx.fillText(fmt(price), g.plotW + 6, ay);
     }
-    if (p.showRsi) {
+    if (p.indicators.showRsi) {
       const top = g.priceH + g.volH;
       for (const level of [30, 70]) {
         ctx.fillText(String(level), g.plotW + 6, top + g.rsiH - (level / 100) * g.rsiH + 4);
@@ -668,7 +767,7 @@ export function ChartCanvas(p: Props) {
       handle(A.x, A.y, true);
       handle(B.x, B.y, true);
     }
-  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.showEma, p.showRsi, p.style, p.tool, p.feedStatus, p.replayMode, size, view.visible, xyOf]);
+  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, size, view.visible, xyOf]);
 
   // ---- interaction -----------------------------------------------------
   const localPos = (e: React.PointerEvent) => {
@@ -680,7 +779,9 @@ export function ChartCanvas(p: Props) {
     const g = geom();
     for (let i = p.drawings.length - 1; i >= 0; i--) {
       const d = p.drawings[i]!;
-      if (d.hidden) continue;
+      // Only the selected drawing shows handles, so only it may claim
+      // endpoint taps — unselected endpoints used to steal selection.
+      if (d.hidden || d.id !== p.selectedId) continue;
       const A = xyOf(g, d.a);
       if (Math.hypot(x - A.x, y - A.y) <= HANDLE_HIT) return { id: d.id, which: "a" };
       if (d.kind !== "hline" && d.kind !== "vline" && d.kind !== "text") {
@@ -712,8 +813,21 @@ export function ChartCanvas(p: Props) {
       const dist =
         d.kind === "hline" ? Math.abs(y - A.y)
         : d.kind === "vline" ? Math.abs(x - A.x)
-        : d.kind === "text" ? Math.hypot(x - A.x, y - A.y)
-        : d.kind === "rectangle" || d.kind === "triangle"
+        : d.kind === "text"
+          ? (x >= A.x - 8 && x <= A.x + Math.max(44, (d.text?.length ?? 4) * 7.5) &&
+             y >= A.y - 20 && y <= A.y + 8 ? 0 : Infinity)
+        : d.kind === "fib"
+          ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
+              ...fibLevelLines(d.a, d.b, d.fib).map(({ price }) => {
+                const ly = priceToY(g.scale, price);
+                const lx2 = d.fib?.extend ? g.plotW : Math.max(A.x, B.x);
+                return distanceToSegment(x, y, Math.min(A.x, B.x), ly, lx2, ly);
+              }))
+        : d.kind === "triangle"
+          ? (pointInTriangle(x, y, triangleVertices(A, B)) ? 0
+             : Math.min(...triangleVertices(A, B).map((v, i, vs) =>
+                 distanceToSegment(x, y, v.x, v.y, vs[(i + 1) % 3]!.x, vs[(i + 1) % 3]!.y))))
+        : d.kind === "rectangle"
           ? (x >= Math.min(A.x, B.x) - 10 && x <= Math.max(A.x, B.x) + 10 &&
              y >= Math.min(A.y, B.y) - 10 && y <= Math.max(A.y, B.y) + 10 ? 0 : Infinity)
           : d.kind === "ellipse"
@@ -725,7 +839,8 @@ export function ChartCanvas(p: Props) {
                   (() => { const { a2, b2 } = channelParallel(d.a, d.b, d.c);
                     const A2 = xyOf(g, a2); const rawB2 = xyOf(g, b2);
                     const B2 = d.extendRight ? extendSegmentToRight(A2, rawB2, g.plotW) : rawB2;
-                    return distanceToSegment(x, y, A2.x, A2.y, B2.x, B2.y); })())
+                    return pointInQuad(x, y, [A, B, B2, A2]) ? 0
+                      : distanceToSegment(x, y, A2.x, A2.y, B2.x, B2.y); })())
               : distanceToSegment(x, y, A.x, A.y, B.x, B.y);
       if (dist < 14) return d;
     }
@@ -764,6 +879,25 @@ export function ChartCanvas(p: Props) {
     viewTouchedRef.current = true;
     setView((v) => zoomView(v, factor, frac, p.candles.length));
   }, [p.candles.length]);
+
+  const placeDraft = (dft: Draft) => {
+    const g = geom();
+    const d: Drawing = {
+      id: crypto.randomUUID(), kind: dft.kind, a: dft.a,
+      b: dft.kind === "hline" || dft.kind === "vline" ? dft.a : dft.b,
+      color: p.style.color, width: p.style.width, lineStyle: p.style.lineStyle,
+      ...(p.style.fillColor ? { fillColor: p.style.fillColor } : {}),
+      ...(p.style.fillOpacity !== undefined ? { fillOpacity: p.style.fillOpacity } : {}),
+      ...(dft.kind === "fib" && p.style.fib ? { fib: p.style.fib } : {}),
+      ...(dft.kind === "channel"
+        ? { c: { time: dft.a.time, price: dft.a.price - (g.scale.max - g.scale.min) * 0.15 } }
+        : {}),
+    };
+    setDraft(null);
+    p.onDrawingsChange([...p.drawings, d]);
+    p.onSelect(d.id);
+    p.onToolChange("cursor");
+  };
 
   const onPointerDown = (e: React.PointerEvent) => {
     const { x, y } = localPos(e);
@@ -808,9 +942,15 @@ export function ChartCanvas(p: Props) {
         setTextEdit({ anchor: anchorAt(x, y), x, y });
         return;
       }
-      // Ready-made drag-draw: press at start, drag, release to place.
+      // Press-drag-release places; tap-tap also places (first tap arms
+      // the start, second tap is the end). A lone tap never places a
+      // zero-size drawing.
       const anchor = anchorAt(x, y);
-      setDraft({ kind: p.tool, a: anchor, b: anchor });
+      if (draft?.awaiting && draft.kind === p.tool) {
+        placeDraft({ ...draft, b: anchor });
+        return;
+      }
+      setDraft({ kind: p.tool, a: anchor, b: anchor, startX: x, startY: y });
       return;
     }
 
@@ -852,7 +992,7 @@ export function ChartCanvas(p: Props) {
       return;
     }
 
-    if (draft) {
+    if (draft && (draft.awaiting || pointersRef.current.size > 0)) {
       let anchor = anchorAt(x, y);
       if (draft.kind === "ellipse" && e.shiftKey) {
         // Hold Shift: force a circle (equal pixel width/height).
@@ -886,14 +1026,17 @@ export function ChartCanvas(p: Props) {
       const anchor = anchorAt(x, y);
       p.onDrawingsChange(p.drawings.map((d) => {
         if (d.id !== drag.id) return d;
-        if (d.kind === "hline" || d.kind === "vline" || d.kind === "text") return { ...d, a: anchor, b: anchor };
+        if (d.kind === "hline") { const a = { time: d.a.time, price: anchor.price }; return { ...d, a, b: a }; }
+        if (d.kind === "vline") { const a = { time: anchor.time, price: d.a.price }; return { ...d, a, b: a }; }
+        if (d.kind === "text") return { ...d, a: anchor, b: anchor };
         if (drag.which === "c") return { ...d, c: anchor };
         return drag.which === "a" ? { ...d, a: anchor } : { ...d, b: anchor };
       }));
     } else if (drag.type === "body") {
       const cur = anchorAt(x, y);
-      const dt = cur.time - drag.start.time;
-      const dp = cur.price - drag.start.price;
+      const kind = drag.orig.kind;
+      const dt = kind === "hline" ? 0 : cur.time - drag.start.time;
+      const dp = kind === "vline" ? 0 : cur.price - drag.start.price;
       const shift = (a: Anchor): Anchor => ({ time: a.time + dt, price: a.price + dp });
       p.onDrawingsChange(p.drawings.map((d) =>
         d.id === drag.id
@@ -908,20 +1051,14 @@ export function ChartCanvas(p: Props) {
     pointersRef.current.delete(e.pointerId);
     if (pointersRef.current.size < 2) pinchRef.current = null;
 
-    if (draft) {
-      const g = geom();
-      const d: Drawing = {
-        id: crypto.randomUUID(), kind: draft.kind, a: draft.a,
-        b: draft.kind === "hline" || draft.kind === "vline" ? draft.a : draft.b,
-        color: p.style.color, width: p.style.width, lineStyle: p.style.lineStyle,
-        ...(draft.kind === "channel"
-          ? { c: { time: draft.a.time, price: draft.a.price - (g.scale.max - g.scale.min) * 0.15 } }
-          : {}),
-      };
-      setDraft(null);
-      p.onDrawingsChange([...p.drawings, d]);
-      p.onSelect(d.id);
-      p.onToolChange("cursor");
+    if (draft && !draft.awaiting) {
+      const dragPx = Math.hypot(x - draft.startX, y - draft.startY);
+      if (placementOnRelease(draft.kind, dragPx) === "await-end") {
+        // Tap armed the start point; wait for the end tap/drag.
+        setDraft({ ...draft, awaiting: true });
+      } else {
+        placeDraft(draft);
+      }
       return;
     }
 
@@ -996,7 +1133,7 @@ export function ChartCanvas(p: Props) {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endPointer}
-        onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); pinchRef.current = null; dragRef.current = null; setDraft(null); p.onDraggingChange?.(false); }}
+        onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); pinchRef.current = null; dragRef.current = null; setDraft((d) => (d?.awaiting ? d : null)); p.onDraggingChange?.(false); }}
         onPointerLeave={() => setHover(null)}
         onWheel={(e) => {
           const { x } = localPos(e as unknown as React.PointerEvent);
@@ -1005,11 +1142,11 @@ export function ChartCanvas(p: Props) {
         }}
         onDoubleClick={resetView}
       />
-      {(hoverCandle && p.tool === "cursor") || (p.showEma && !p.replayMode) ? (
+      {(hoverCandle && p.tool === "cursor") || (p.indicators.showEma && !p.replayMode) ? (
         <div className="ohlc">
           {hoverCandle && p.tool === "cursor"
             ? `O ${fmt(hoverCandle.open)}  H ${fmt(hoverCandle.high)}  L ${fmt(hoverCandle.low)}  C ${fmt(hoverCandle.close)}${atr != null && !p.replayMode ? `  ·  ATR14 ${atr.toFixed(2)}` : ""}`
-            : "EMA 20 · EMA 50"}
+            : `EMA ${p.indicators.emaFast} · EMA ${p.indicators.emaSlow}`}
         </div>
       ) : null}
       {textEdit && (
@@ -1039,10 +1176,13 @@ export function ChartCanvas(p: Props) {
       )}
       {p.tool !== "cursor" && !textEdit && (
         <div className="draw-hint">
-          {draft ? "Drag to the end point, release to place"
+          {draft?.awaiting ? "Start set — tap the end point to place"
+            : draft ? "Drag to the end point, release to place"
             : p.tool === "hline" || p.tool === "vline" || p.tool === "text"
               ? "Tap the chart to place"
-              : "Press and drag on the chart, release to place"}
+              : p.tool === "fib"
+                ? "Drag from swing start to swing end, release to place"
+                : "Press and drag on the chart, release to place"}
         </div>
       )}
       {offscreenMarks > 0 && (

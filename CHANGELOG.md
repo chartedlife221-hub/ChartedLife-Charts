@@ -1,5 +1,57 @@
 # Changelog
 
+## v0.14.0 — indicators + settings, drawing-tools deep audit (2026-12-18)
+
+Drawing audit (owner-reported Fib/placement/shape issues, every tool
+checked one by one):
+
+- Placement fixed: a tap on a two-point tool (trendline, Fib,
+  rectangle, ellipse, triangle, arrow, channel) used to place an
+  invisible zero-size drawing and return to cursor — only H-Line
+  visibly worked. Now press-drag-release places, and tap-tap places
+  too (first tap arms the start, hint says so, second tap is the
+  end). Fib hint: drag swing start to swing end. Old zero-size junk
+  drawings are dropped on load.
+- Fibonacci: each level has its own colour (0 red → 61.8 blue →
+  100 white), faint tinted bands between levels, dashed swing
+  diagonal, optional 127.2/161.8 extensions. Custom settings per
+  drawing and for the next Fib: level show/hide, per-level colour,
+  labels on/off, extend right, reset. In the floating toolbar
+  (Levels) and Draw style panel.
+- Shapes (rectangle/ellipse/triangle/channel): background fill with
+  custom fill colour + opacity (none/10/18/30/45%), separate from
+  border colour/width/style. Toolbar (Fill) + Draw style panel.
+  Settings persist and sync with the drawing/style.
+- Selection fixes: unselected drawings' endpoints no longer steal
+  taps; Fib level lines are tappable (was diagonal only); triangle
+  picks by true shape not bounding box; channel interior tappable;
+  text pick area matches the text; H-Line drags price-only, V-Line
+  time-only (body and handle); switching tools cancels an armed
+  draft.
+- 4 new engine tests (placement decision, distinct Fib colours,
+  validation/degenerate-drop, picking geometry).
+
+Week 2 core: the indicators traders expect, free and unlimited.
+
+- MACD pane (default 12,26,9): histogram bars, MACD + signal lines,
+  zero line, last values in the pane label. Sits below RSI when both
+  panes are on; each pane takes 13% then, 15% alone.
+- VWAP overlay anchored to the UTC day and labelled exactly that —
+  crypto and the GOLD perp trade 24/7, so there is no exchange
+  session to anchor to; typical price, volume-weighted, resets daily.
+- Settings for every indicator: EMA fast/slow periods, RSI period,
+  MACD fast/slow/signal, show/hide each. Persisted on device and
+  synced additively under `settings.indicators`; legacy
+  `showEma`/`showRsi` still read and written so older clients keep
+  working. Stored values are validated/clamped per field.
+- Indicators panel stays collapsed behind its pill; 44px targets,
+  panel scrolls inside the viewport on small phones.
+- Replay-safe: MACD/VWAP/EMA/RSI compute on the visible slice only
+  (value at bar i depends only on bars up to i; unit-tested), so
+  replay can never leak future bars through an indicator.
+- 9 new engine tests (MACD seeding/sign/histogram, VWAP weighting/
+  UTC reset/zero-volume, settings validation, slice-only proofs).
+
 ## v0.13.1 — horizontal overflow regression fix (2026-12-17)
 
 Live re-audit of v0.13.0 rated 6/10: functional fixes landed, but

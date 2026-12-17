@@ -1,4 +1,4 @@
-import { INTERVAL_MS, type Anchor, type Candle, type Drawing, type Interval } from "./types.js";
+import { DEFAULT_FIB_SETTINGS, INTERVAL_MS, type Anchor, type Candle, type Drawing, type DrawingKind, type FibSettings, type Interval } from "./types.js";
 
 /**
  * Fractional candle index for a timestamp. Anchoring drawings to time
@@ -37,6 +37,46 @@ export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
 
 export function fibPrices(a: Anchor, b: Anchor): { level: number; price: number }[] {
   return FIB_LEVELS.map((level) => ({ level, price: a.price + (b.price - a.price) * level }));
+}
+
+/** Visible Fib levels with their own colours, priced from swing a->b. */
+export function fibLevelLines(a: Anchor, b: Anchor, fib?: FibSettings):
+  { level: number; price: number; color: string }[] {
+  const settings = fib ?? DEFAULT_FIB_SETTINGS;
+  return settings.levels.filter((l) => l.visible)
+    .map((l) => ({ level: l.level, color: l.color, price: a.price + (b.price - a.price) * l.level }));
+}
+
+/** Two-point tools need a real second point; one-point tools place on tap. */
+export const TWO_POINT_KINDS: ReadonlySet<DrawingKind> = new Set([
+  "trendline", "rectangle", "fib", "ellipse", "triangle", "arrow", "channel",
+]);
+export const MIN_DRAG_PX = 12;
+/**
+ * Placement decision on release. A tap (no real drag) on a two-point
+ * tool must NOT place a degenerate zero-size drawing (the old bug:
+ * only hline visibly worked) — it arms the start point and waits for
+ * the end tap. Drag-release and tap-tap both place.
+ */
+export function placementOnRelease(kind: DrawingKind, dragPx: number): "place" | "await-end" {
+  if (!TWO_POINT_KINDS.has(kind)) return "place";
+  return dragPx >= MIN_DRAG_PX ? "place" : "await-end";
+}
+/** Degenerate stored two-point drawing (a == b): invisible junk, drop it. */
+export function isDegenerateDrawing(d: Pick<Drawing, "kind" | "a" | "b">): boolean {
+  return TWO_POINT_KINDS.has(d.kind) && d.a.time === d.b.time && d.a.price === d.b.price;
+}
+export function pointInTriangle(px: number, py: number, v: readonly Point[]): boolean {
+  const [a, b, c] = v as [Point, Point, Point];
+  const sign = (p: Point, q: Point, r: Point) => (p.x - r.x) * (q.y - r.y) - (q.x - r.x) * (p.y - r.y);
+  const p = { x: px, y: py };
+  const d1 = sign(p, a, b), d2 = sign(p, b, c), d3 = sign(p, c, a);
+  const neg = d1 < 0 || d2 < 0 || d3 < 0;
+  const pos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(neg && pos);
+}
+export function pointInQuad(px: number, py: number, v: readonly Point[]): boolean {
+  return pointInTriangle(px, py, [v[0]!, v[1]!, v[2]!]) || pointInTriangle(px, py, [v[0]!, v[2]!, v[3]!]);
 }
 
 /** Distance from point to segment, in pixels. Used for drawing selection. */

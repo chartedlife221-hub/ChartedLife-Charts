@@ -1148,3 +1148,21 @@ footer{flex-wrap:nowrap;padding:0 8px env(safe-area-inset-bottom);min-height:44p
 .replay-pick{top:158px}
 .profile-panel>.option:first-of-type{width:calc(100% - 54px)}
 .search-box.expanded input,.search-box.expanded .search-cancel{position:relative;z-index:126}
+/* v0.14.0 indicator settings: collapsed panel, 44px targets, scrolls
+   within the viewport on small phones instead of overflowing. */
+.control-bar .panel{max-height:min(72dvh,560px);overflow-y:auto;overscroll-behavior:contain}
+.ind-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 2px;border-top:1px solid var(--border)}
+.ind-row:first-of-type{border-top:0}
+.ind-main{flex:1 1 100%;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:4px 0;background:none;border:0;text-align:left;font-weight:650;color:inherit}
+.ind-main>span:first-child{flex:1;min-width:0}
+.ind-main .toggle{flex:0 0 50px}
+.ind-row label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;min-height:44px}
+.ind-row input{width:58px;min-height:44px;padding:6px 8px;border-radius:10px;background:var(--bg);border:1px solid #2a3442;color:#fff;font-size:16px;text-align:center}
+
+/* v0.14.0 drawing settings: shape fill + Fibonacci levels */
+.draw-settings{max-height:46dvh;overflow-y:auto}
+.fib-levels{display:flex;flex-wrap:wrap;gap:6px;padding:4px 2px}
+.fib-level{display:inline-flex;align-items:center;gap:2px;border:1px solid #334052;border-radius:999px;padding:2px 4px 2px 2px}
+.fib-level.off{opacity:.45}
+.fib-dot{width:28px;height:28px;min-height:28px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.35)}
+.fib-toggle{min-height:36px;padding:4px 8px;border:0;background:transparent;font-size:12px}

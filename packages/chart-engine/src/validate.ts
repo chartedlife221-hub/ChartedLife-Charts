@@ -1,9 +1,9 @@
 import {
-  DEFAULT_DRAWING_STYLE,
+  DEFAULT_DRAWING_STYLE, DEFAULT_FIB_LEVELS, cloneFibSettings,
   type Anchor,
   type Drawing,
   type DrawingKind,
-  type DrawingStyle,
+  type DrawingStyle, type FibSettings,
   type LineStyle,
 } from "./types.js";
 
@@ -60,6 +60,30 @@ export function validateWatchlist(input: unknown, fallback: readonly string[]): 
   return out.length > 0 ? out : [...fallback];
 }
 
+export function validateFibSettings(input: unknown): FibSettings | undefined {
+  if (!isRecord(input) || !Array.isArray(input.levels)) return undefined;
+  const known = new Map(DEFAULT_FIB_LEVELS.map((l) => [l.level, l]));
+  const levels = DEFAULT_FIB_LEVELS.map((def) => {
+    const raw = (input.levels as unknown[]).find(
+      (l) => isRecord(l) && typeof l.level === "number" && Math.abs(l.level - def.level) < 1e-9);
+    if (!isRecord(raw)) return { ...def };
+    return {
+      level: def.level,
+      color: typeof raw.color === "string" && COLOR_RE.test(raw.color) ? raw.color : def.color,
+      visible: typeof raw.visible === "boolean" ? raw.visible : def.visible,
+    };
+  });
+  void known;
+  return { levels, showLabels: input.showLabels !== false, extend: input.extend === true };
+}
+function validFill(input: Record<string, unknown>): { fillColor?: string; fillOpacity?: number } {
+  const out: { fillColor?: string; fillOpacity?: number } = {};
+  if (typeof input.fillColor === "string" && COLOR_RE.test(input.fillColor)) out.fillColor = input.fillColor;
+  if (typeof input.fillOpacity === "number" && Number.isFinite(input.fillOpacity))
+    out.fillOpacity = Math.max(0, Math.min(0.6, input.fillOpacity));
+  return out;
+}
+
 /** Drawing style: each field validated independently against fallback. */
 export function validateDrawingStyle(
   input: unknown,
@@ -78,7 +102,11 @@ export function validateDrawingStyle(
     typeof input.lineStyle === "string" && LINE_STYLES.has(input.lineStyle)
       ? (input.lineStyle as LineStyle)
       : fallback.lineStyle;
-  return { color, width, lineStyle };
+  const fib = validateFibSettings(input.fib) ?? (fallback.fib ? cloneFibSettings(fallback.fib) : undefined);
+  return { color, width, lineStyle, ...validFill(input),
+    ...(input.fillColor === undefined && fallback.fillColor ? { fillColor: fallback.fillColor } : {}),
+    ...(input.fillOpacity === undefined && fallback.fillOpacity !== undefined ? { fillOpacity: fallback.fillOpacity } : {}),
+    ...(fib ? { fib } : {}) };
 }
 
 function validateDrawing(input: unknown): Drawing | null {
@@ -107,6 +135,13 @@ function validateDrawing(input: unknown): Drawing | null {
   if (input.extendRight === true) drawing.extendRight = true;
   if (input.locked === true) drawing.locked = true;
   if (input.hidden === true) drawing.hidden = true;
+  Object.assign(drawing, validFill(input));
+  const fib = validateFibSettings(input.fib);
+  if (fib) drawing.fib = fib;
+  // Drop invisible zero-size two-point drawings left by the old
+  // tap-to-place bug; one-point kinds legitimately have a == b.
+  const twoPoint = ["trendline","rectangle","fib","ellipse","triangle","arrow","channel"].includes(drawing.kind);
+  if (twoPoint && a.time === b.time && a.price === b.price) return null;
   return drawing;
 }
 

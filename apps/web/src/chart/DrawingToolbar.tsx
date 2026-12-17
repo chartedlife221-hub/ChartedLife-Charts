@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { drawingStyle, type Drawing, type DrawingStyle, type LineStyle } from "@chartedlife/chart-engine";
+import { DEFAULT_FIB_SETTINGS, cloneFibSettings, drawingStyle, type Drawing, type DrawingStyle, type LineStyle } from "@chartedlife/chart-engine";
 import { Icon } from "../ui/icons.js";
 
 export interface SelectedBounds {
@@ -22,7 +22,71 @@ const LINE_STYLES: { id: LineStyle; label: string; glyph: string }[] = [
   { id: "dashed", label: "Dashed line", glyph: "╌" },
   { id: "dotted", label: "Dotted line", glyph: "┄" },
 ];
-const EXTENDABLE = new Set(["trendline", "rectangle", "channel"]);
+const EXTENDABLE = new Set(["trendline", "rectangle", "channel", "fib"]);
+const FILLABLE = new Set(["rectangle", "ellipse", "triangle", "channel"]);
+const FILL_OPACITIES = [0, 0.1, 0.18, 0.3, 0.45];
+
+/** Fill + Fibonacci custom settings, shared by toolbar and style panel. */
+export function DrawingSettings(props: {
+  kind: string; style: DrawingStyle; colors: string[];
+  onPatch: (patch: Partial<DrawingStyle>) => void;
+}) {
+  const st = props.style;
+  const fib = st.fib ?? DEFAULT_FIB_SETTINGS;
+  const patchFib = (next: typeof fib) => props.onPatch({ fib: cloneFibSettings(next) });
+  return (
+    <div className="draw-settings">
+      {FILLABLE.has(props.kind) && (<>
+        <div className="panel-group-label">Background fill</div>
+        <div className="dt-expand dt-swatches">
+          {props.colors.map((c) => (
+            <button key={c} className={`dt-swatch${(st.fillColor ?? st.color) === c ? " active" : ""}`}
+              style={{ background: c }} aria-label={`Fill color ${c}`}
+              aria-pressed={(st.fillColor ?? st.color) === c}
+              onClick={() => props.onPatch({ fillColor: c, ...(st.fillOpacity === 0 ? { fillOpacity: 0.18 } : {}) })} />
+          ))}
+        </div>
+        <div className="dt-expand" role="group" aria-label="Fill opacity">
+          {FILL_OPACITIES.map((o) => (
+            <button key={o} className={(st.fillOpacity ?? 0.14) === o ? "dt-chip on" : "dt-chip"}
+              aria-pressed={(st.fillOpacity ?? 0.14) === o}
+              onClick={() => props.onPatch({ fillOpacity: o })}>
+              {o === 0 ? "No fill" : `${Math.round(o * 100)}%`}
+            </button>
+          ))}
+        </div>
+      </>)}
+      {props.kind === "fib" && (<>
+        <div className="panel-group-label">Fibonacci levels — tap level to show/hide, tap dot to change its colour</div>
+        <div className="fib-levels">
+          {fib.levels.map((l) => (
+            <span key={l.level} className={l.visible ? "fib-level" : "fib-level off"}>
+              <button className="fib-dot" style={{ background: l.color }}
+                aria-label={`Colour for ${(l.level * 100).toFixed(1)}% level`}
+                onClick={() => {
+                  const idx = props.colors.indexOf(l.color);
+                  const color = props.colors[(idx + 1) % props.colors.length]!;
+                  patchFib({ ...fib, levels: fib.levels.map((x) => x.level === l.level ? { ...x, color, visible: true } : x) });
+                }} />
+              <button className="fib-toggle" aria-pressed={l.visible}
+                aria-label={`${l.visible ? "Hide" : "Show"} ${(l.level * 100).toFixed(1)}% level`}
+                onClick={() => patchFib({ ...fib, levels: fib.levels.map((x) => x.level === l.level ? { ...x, visible: !x.visible } : x) })}>
+                {(l.level * 100).toFixed(1)}%
+              </button>
+            </span>
+          ))}
+        </div>
+        <div className="dt-expand">
+          <button className={fib.showLabels ? "dt-chip on" : "dt-chip"} aria-pressed={fib.showLabels}
+            onClick={() => patchFib({ ...fib, showLabels: !fib.showLabels })}>Labels</button>
+          <button className={fib.extend ? "dt-chip on" : "dt-chip"} aria-pressed={fib.extend}
+            onClick={() => patchFib({ ...fib, extend: !fib.extend })}>Extend right</button>
+          <button className="dt-chip" onClick={() => patchFib(cloneFibSettings(DEFAULT_FIB_SETTINGS))}>Reset levels</button>
+        </div>
+      </>)}
+    </div>
+  );
+}
 
 /**
  * Floating toolbar anchored near the selected user drawing.
@@ -30,7 +94,7 @@ const EXTENDABLE = new Set(["trendline", "rectangle", "channel"]);
  * CLATS marks never render this — they keep their reason card.
  */
 export function DrawingToolbar(p: Props) {
-  const [open, setOpen] = useState<"color" | "width" | "line" | "text" | null>(null);
+  const [open, setOpen] = useState<"color" | "width" | "line" | "text" | "settings" | null>(null);
   const [textDraft, setTextDraft] = useState(p.drawing.text ?? "");
   useEffect(() => { setOpen(null); setTextDraft(p.drawing.text ?? ""); }, [p.drawing.id, p.drawing.text]);
   const st = drawingStyle(p.drawing);
@@ -38,7 +102,7 @@ export function DrawingToolbar(p: Props) {
   const cx = p.bounds.x + p.bounds.w / 2;
   const left = Math.max(8, Math.min(cx - barW / 2, p.bounds.wrapW - barW - 8));
   const expanded = open !== null;
-  const barH = 124 + (expanded ? 56 : 8); // labelled buttons wrap to two rows; Delete always visible
+  const barH = 124 + (open === "settings" ? 230 : expanded ? 56 : 8); // labelled buttons wrap to two rows; Delete always visible
   let top = p.bounds.y - barH - 10;
   if (top < 44) top = p.bounds.y + p.bounds.h + 10;
   top = Math.max(8, Math.min(top, Math.max(8, p.bounds.wrapH - barH - 30)));
@@ -74,15 +138,23 @@ export function DrawingToolbar(p: Props) {
         <button className="dt-btn" aria-label="Hide drawing" title="Hide (recover in Tools)" onClick={() => p.onPatch({ hidden: true })}><Icon name="eye" size={18} /><small>Hide</small></button>
         {EXTENDABLE.has(p.drawing.kind) && (
           <button
-            className={p.drawing.extendRight ? "dt-btn on" : "dt-btn"}
+            className={(p.drawing.kind === "fib" ? st.fib?.extend : p.drawing.extendRight) ? "dt-btn on" : "dt-btn"}
             aria-label="Extend to right edge"
-            aria-pressed={!!p.drawing.extendRight}
+            aria-pressed={!!(p.drawing.kind === "fib" ? st.fib?.extend : p.drawing.extendRight)}
             title="Extend right"
-            onClick={() => p.onPatch({ extendRight: !p.drawing.extendRight })}
+            onClick={() => p.drawing.kind === "fib"
+              ? p.onPatch({ fib: { ...(st.fib ?? DEFAULT_FIB_SETTINGS), extend: !(st.fib?.extend) } })
+              : p.onPatch({ extendRight: !p.drawing.extendRight })}
           ><Icon name="extend" size={18} /><small>Extend</small></button>
         )}
         {p.drawing.kind === "text" && (
           <button className="dt-btn" aria-label="Edit text" title="Edit text" aria-expanded={open === "text"} onClick={() => toggle("text")}><Icon name="text" size={18} /><small>Edit</small></button>
+        )}
+        {(FILLABLE.has(p.drawing.kind) || p.drawing.kind === "fib") && (
+          <button className="dt-btn" aria-label={p.drawing.kind === "fib" ? "Fibonacci settings" : "Fill settings"}
+            title="Settings" aria-expanded={open === "settings"} onClick={() => toggle("settings")}>
+            <Icon name="settings" size={18} /><small>{p.drawing.kind === "fib" ? "Levels" : "Fill"}</small>
+          </button>
         )}
         <button className="dt-btn dt-delete" aria-label={p.drawing.locked ? "Delete drawing (locked, unlock first)" : "Delete drawing"} title={p.drawing.locked ? "Locked — unlock to delete" : "Delete"} onClick={p.onDelete}><Icon name="trash" size={18} /><small>Delete</small></button>
       </div>
@@ -117,6 +189,10 @@ export function DrawingToolbar(p: Props) {
             </button>
           ))}
         </div>
+      )}
+      {open === "settings" && (
+        <DrawingSettings kind={p.drawing.kind} style={st} colors={p.colors}
+          onPatch={(patch) => p.onPatch(patch)} />
       )}
       {open === "text" && (
         <form

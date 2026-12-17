@@ -8,7 +8,7 @@ export type IconName =
   | "share" | "bell" | "search" | "star" | "starFilled" | "close"
   | "trash" | "clone" | "lock" | "unlock" | "eye" | "extend"
   | "play" | "pause" | "stepBack" | "stepForward" | "reset"
-  | "plus" | "minus" | "chevron" | "user" | "check";
+  | "plus" | "minus" | "chevron" | "user" | "check" | "settings";
 
 const PATHS: Record<IconName, ReactNode> = {
   cursor: <path d="M5 3l14 7-6.5 1.5L9 18z" />,
@@ -39,6 +39,7 @@ const PATHS: Record<IconName, ReactNode> = {
   chevron: <path d="M6 9l6 6 6-6" />,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  settings: <><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="17" r="2" /></>,
 };
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
