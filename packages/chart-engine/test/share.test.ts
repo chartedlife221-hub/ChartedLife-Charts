@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  decodeShareHash, encodeShareHash, shareFooterLines, shareImageFileName,
+  decodeShareHash, encodeShareHash, shareFooterLines, shareImageButtonLabel,
+  shareImageFileName, shareImageMode,
 } from "../src/share.js";
 
 describe("share link encode/decode", () => {
@@ -78,5 +79,21 @@ describe("share footer", () => {
       .toBe("chartedlife-BTCUSDT-15m.png");
     expect(shareImageFileName({ symbol: "XAUUSDT", interval: "1h", clats: true }, true))
       .toBe("chartedlife-XAUUSDT-1h-replay.png");
+  });
+});
+
+describe("share image capability", () => {
+  it("promises the sheet only when file sharing is confirmed", () => {
+    expect(shareImageMode({ hasShare: true, canShareFiles: true })).toBe("share");
+    expect(shareImageButtonLabel("share")).toBe("Share image (PNG)");
+  });
+
+  it("downloads (and says so) when share or file support is missing", () => {
+    // In-app browsers may expose share but reject files, or neither.
+    expect(shareImageMode({ hasShare: true, canShareFiles: false })).toBe("download");
+    expect(shareImageMode({ hasShare: true, canShareFiles: null })).toBe("download");
+    expect(shareImageMode({ hasShare: false, canShareFiles: true })).toBe("download");
+    expect(shareImageMode({ hasShare: false, canShareFiles: null })).toBe("download");
+    expect(shareImageButtonLabel("download")).toBe("Download image (PNG)");
   });
 });

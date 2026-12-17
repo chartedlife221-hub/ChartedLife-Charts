@@ -109,3 +109,18 @@ export function replaySlice(candles: readonly Candle[], s: ReplayState): Candle[
 export function alertsPausedForReplay(replayActive: boolean): boolean {
   return replayActive;
 }
+
+/**
+ * Bottom reserve (px) the chart must keep clear while the replay
+ * controls panel is shown: measured panel height + its 8px bottom
+ * offset + a gap, so the date-axis labels (drawn at the canvas
+ * bottom) sit fully above the panel instead of dimmed behind its
+ * translucent top edge. A fixed reserve failed live because the
+ * panel grows when its info/note text wraps at phone width, so the
+ * caller measures the panel (ResizeObserver) and passes the height.
+ */
+export function replayChartReservePx(panelHeightPx: number, gapPx = 16): number {
+  if (!Number.isFinite(panelHeightPx) || panelHeightPx <= 0) return 0;
+  const gap = Number.isFinite(gapPx) ? Math.max(0, gapPx) : 16;
+  return Math.ceil(panelHeightPx) + 8 + gap;
+}

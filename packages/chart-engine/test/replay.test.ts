@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  REPLAY_DEFAULT_BARS_BACK, alertsPausedForReplay, createReplay, replayAtEnd,
+  REPLAY_DEFAULT_BARS_BACK, alertsPausedForReplay, createReplay, replayChartReservePx, replayAtEnd,
   replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySetSpeed, replaySlice, replayStepBack,
   replayStepForward, replayTick, type Candle,
@@ -94,5 +94,16 @@ describe("bar replay", () => {
   it("alerts are paused while replay is active", () => {
     expect(alertsPausedForReplay(true)).toBe(true);
     expect(alertsPausedForReplay(false)).toBe(false);
+  });
+
+  it("chart reserve clears the measured panel plus offset and gap", () => {
+    // Phone panel with wrapped info/note can exceed the old fixed
+    // 192px reserve; measured height must always win.
+    expect(replayChartReservePx(210)).toBe(210 + 8 + 16);
+    expect(replayChartReservePx(210)).toBeGreaterThan(192);
+    expect(replayChartReservePx(150.2)).toBe(151 + 8 + 16);
+    expect(replayChartReservePx(180, 0)).toBe(188);
+    expect(replayChartReservePx(0)).toBe(0);
+    expect(replayChartReservePx(Number.NaN)).toBe(0);
   });
 });

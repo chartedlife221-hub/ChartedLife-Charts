@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.12.1 — v0.12.0 minor fixes (2026-12-17)
+
+- Replay date-axis labels are fully readable above the controls
+  panel: the chart now reserves bottom space measured from the
+  actual panel height (it grows when panel text wraps at phone
+  width, which is why the fixed reserve failed), and the panel is
+  opaque.
+- Toasts are a compact bar instead of an oversized circular bubble:
+  text wraps normally, clear of the rail and zoom controls, above
+  the replay panel during replay.
+- OHLC/replay legend is one ellipsised line ending before the price
+  axis, never overlapping axis labels.
+- Share image button tells the truth per browser: "Share image
+  (PNG)" only where file sharing is confirmed, "Download image
+  (PNG)" where it is not (e.g. some in-app browsers).
+
 ## v0.12.0 — share chart + replay polish (2026-12-17)
 
 - Share chart, free: ⤴ rail button opens a small sheet. Share image

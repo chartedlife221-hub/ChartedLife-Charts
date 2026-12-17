@@ -120,3 +120,25 @@ export function shareImageFileName(view: ShareView, replay: boolean): string {
   const safe = view.symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");
   return `chartedlife-${safe}-${view.interval}${replay ? "-replay" : ""}.png`;
 }
+
+/** How the share image can leave the browser on this device. */
+export type ShareImageMode = "share" | "download";
+
+/**
+ * Capability decision for the share-image button, pure so it is
+ * testable without a browser. The OS share sheet is only promised
+ * when navigator.share exists AND canShare confirms file sharing
+ * (some in-app browsers expose share but reject files, or expose
+ * neither — those download the PNG instead, and the button must
+ * say so rather than promising a sheet that never opens).
+ */
+export function shareImageMode(cap: {
+  hasShare: boolean;
+  canShareFiles: boolean | null;
+}): ShareImageMode {
+  return cap.hasShare && cap.canShareFiles === true ? "share" : "download";
+}
+
+export function shareImageButtonLabel(mode: ShareImageMode): string {
+  return mode === "share" ? "Share image (PNG)" : "Download image (PNG)";
+}

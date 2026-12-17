@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_DRAWING_STYLE, INTERVAL_MS, alertsPausedForReplay, cloneDrawing, createReplay,
-  decodeShareHash, encodeShareHash, shareFooterLines, shareImageFileName,
+  decodeShareHash, encodeShareHash, replayChartReservePx, shareFooterLines,
+  shareImageButtonLabel, shareImageFileName, shareImageMode, type ShareImageMode,
   drawingStyle, evaluateAlerts, findGaps, mergeCandles, normalizeSymbolInput, rearmAlert,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
@@ -224,6 +225,22 @@ export function App() {
     () => ("Notification" in window ? Notification.permission : "unsupported"));
   useEffect(() => { saveJson("chartedlife.alerts", alerts); }, [alerts]);
   const [shareOpen, setShareOpen] = useState(false);
+  // Detected when the share sheet opens: some in-app browsers cannot
+  // share files, so the button must say Download there, not Share.
+  const [shareMode, setShareMode] = useState<ShareImageMode>("download");
+  useEffect(() => {
+    if (!shareOpen) return;
+    const nav = navigator as Navigator & {
+      canShare?: (data: { files: File[] }) => boolean;
+      share?: unknown;
+    };
+    let canFiles: boolean | null = null;
+    try {
+      const probe = new File([""], "probe.png", { type: "image/png" });
+      canFiles = nav.canShare ? nav.canShare({ files: [probe] }) : null;
+    } catch { canFiles = false; }
+    setShareMode(shareImageMode({ hasShare: typeof nav.share === "function", canShareFiles: canFiles }));
+  }, [shareOpen]);
   const [style, setStyle] = useState<DrawingStyle>(() =>
     validateDrawingStyle(loadStored("chartedlife.drawingStyle"), DEFAULT_DRAWING_STYLE));
   const [query, setQuery] = useState("");
@@ -245,6 +262,20 @@ export function App() {
   // off in replay (it reads other timeframes live); alerts pause.
   const [replay, setReplay] = useState<{ state: ReplayState; snapshot: Candle[] } | null>(null);
   const [replayPicking, setReplayPicking] = useState(false);
+  // Measured replay-controls height: the chart reserves exactly this
+  // much bottom space so date-axis labels clear the panel at any
+  // phone width (a fixed reserve failed when panel text wrapped).
+  const replayBarRef = useRef<HTMLDivElement | null>(null);
+  const [replayReserve, setReplayReserve] = useState(0);
+  useEffect(() => {
+    const el = replayBarRef.current;
+    if (!replay || !el) { setReplayReserve(0); return; }
+    const update = () => setReplayReserve(replayChartReservePx(el.getBoundingClientRect().height));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [replay]);
   const displayCandles = useMemo(
     () => (replay ? replaySlice(replay.snapshot, replay.state) : candles),
     [replay, candles],
@@ -1280,7 +1311,12 @@ export function App() {
       </div>
 
       <div className="content">
-        <main className={replay ? "replay-active" : undefined}>
+        <main
+          className={replay ? "replay-active" : undefined}
+          style={replay && replayReserve > 0
+            ? ({ "--replay-reserve": `${replayReserve}px` } as React.CSSProperties)
+            : undefined}
+        >
           {info.pair ? (
             <ChartCanvas
               key={`${symbol}-${interval}`}
@@ -1531,7 +1567,7 @@ export function App() {
                 alerts are never in the link.
               </p>
               <button className="option selected alerts-create" onClick={() => void shareChartImage()}>
-                Share image (PNG)
+                {shareImageButtonLabel(shareMode)}
               </button>
               <button className="option alerts-create" onClick={() => void copyShareLink()}>
                 Copy share link
@@ -1546,7 +1582,7 @@ export function App() {
             </div>
           )}
           {replay && last && (
-            <div className="replay-bar" role="group" aria-label="Bar Replay controls">
+            <div className="replay-bar" ref={replayBarRef} role="group" aria-label="Bar Replay controls">
               <div className="replay-info">
                 <strong>▶ REPLAY</strong>
                 <span>
@@ -1656,7 +1692,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.12.0
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.12.1
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>
