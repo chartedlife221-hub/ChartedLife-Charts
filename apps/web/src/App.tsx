@@ -15,7 +15,8 @@ import {
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
-import { applyDrawings, collectDrawings, fetchCloudState, pushCloudState } from "./auth/sync.js";
+import { applyDrawings, collectDrawings, deleteCloudState, fetchCloudState, pushCloudState } from "./auth/sync.js";
+import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
 
 const TOOL_GROUPS: { label: string; tools: { id: Tool; label: string }[] }[] = [
   {
@@ -122,6 +123,11 @@ export function App() {
   });
   const [profileDraft, setProfileDraft] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(() =>
+    window.location.hash === "#privacy" ? "privacy" : window.location.hash === "#terms" ? "terms" : null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const openLegal = useCallback((d: LegalDoc) => { setLegalDoc(d); window.location.hash = d; }, []);
+  const closeLegal = useCallback(() => { setLegalDoc(null); history.replaceState(null, "", window.location.pathname + window.location.search); }, []);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [authEmail, setAuthEmail] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -384,6 +390,31 @@ export function App() {
     setWatchlist(validateWatchlist(loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST));
     setProfileOpen(false);
   }, [watchlist, watchlistKey]);
+
+  const exportMyData = useCallback(() => {
+    const data = {
+      app: "ChartedLife Charts", exportedAt: new Date().toISOString(),
+      account: cloudUser?.email ?? null, localProfile: profile || null,
+      watchlist, drawings: collectDrawings(),
+      settings: { style, showEma, showRsi, showClats },
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = "chartedlife-my-data.json"; a.click();
+    URL.revokeObjectURL(url);
+  }, [cloudUser, profile, watchlist, style, showEma, showRsi, showClats]);
+  const deleteMyCloudData = useCallback(async () => {
+    if (!cloudUser) return;
+    try {
+      syncReadyRef.current = null;
+      await deleteCloudState(cloudUser.id);
+      await signOutCloud();
+      setConfirmDelete(false); setProfileOpen(false);
+      showNotice("Cloud data deleted and signed out. This device copy remains.");
+    } catch (e) {
+      showNotice(`Delete failed: ${e instanceof Error ? e.message : "error"}`);
+    }
+  }, [cloudUser, showNotice]);
 
   const selected = drawings.find((d) => d.id === selectedId);
   const activeStyle = selected ? drawingStyle(selected) : style;
@@ -707,6 +738,16 @@ export function App() {
               <h3>{cloudUser.email ?? "Signed in"}</h3>
               <p>Signed in. Watchlist, drawings and settings sync to your account and follow you across devices.</p>
               {syncMsg && <p role="status">{syncMsg}</p>}
+              <button className="option" onClick={exportMyData}>Export my data (JSON)</button>
+              {!confirmDelete ? (
+                <button className="option danger" onClick={() => setConfirmDelete(true)}>Delete my cloud data</button>
+              ) : (
+                <>
+                  <p>Delete your synced watchlist, drawings and settings from the cloud and sign out? This cannot be undone. Export first if you want a copy. To delete the account itself, email chartedlife221@gmail.com.</p>
+                  <button className="option danger" onClick={() => void deleteMyCloudData()}>Yes, delete cloud data</button>
+                  <button className="option" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                </>
+              )}
               <button className="option" onClick={() => { void signOutCloud(); setProfileOpen(false); }}>Sign out</button>
             </>
           ) : (
@@ -743,6 +784,11 @@ export function App() {
               {profile && <button className="option" onClick={signOutLocal}>Sign out local profile ({profile})</button>}
             </>
           )}
+          {!cloudUser && <button className="option" onClick={exportMyData}>Export my data (JSON)</button>}
+          <p>
+            <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy Policy</button>
+            <button className="footer-link" onClick={() => openLegal("terms")}>Terms of Use</button>
+          </p>
           <button className="icon-btn drawer-close" aria-label="Close profile" onClick={() => setProfileOpen(false)}>✕</button>
         </div>
       )}
@@ -1162,8 +1208,11 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.9.1
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.9.2
+        <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
+        <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>
+      {legalDoc && <LegalPanel doc={legalDoc} onClose={closeLegal} onSwitch={openLegal} />}
     </div>
   );
 }

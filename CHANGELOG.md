@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.9.2 — privacy/terms + export/delete (2026-12-17)
+
+- Privacy Policy and Terms of Use in-app (footer + profile, #privacy /
+  #terms links): guest local data, Supabase auth/sync, Binance public
+  data, GOLD XAUUSDT perpetual not spot, no financial advice, contact.
+- Export my data (JSON download: watchlist, drawings, settings) for
+  signed-in and guest users. Delete my cloud data removes the synced
+  user_state record and signs out, behind a confirm step; account
+  deletion by email request.
+
 ## v0.9.1 — toolbar/idle fixes (2026-12-16)
 
 - Drawing toolbar wraps to two rows on phone: Delete always fully

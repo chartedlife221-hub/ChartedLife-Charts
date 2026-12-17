@@ -42,3 +42,8 @@ export function applyDrawings(drawings: Record<string, unknown>): void {
     }
   } catch { /* storage unavailable */ }
 }
+
+export async function deleteCloudState(userId: string): Promise<void> {
+  const { error } = await supabase.from("user_state").delete().eq("user_id", userId);
+  if (error) throw new Error(error.message);
+}
