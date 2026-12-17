@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.11.0 — free Bar Replay (2026-12-17)
+
+- Week 2 daily hook: Bar Replay is free here (TradingView charges for
+  it). Tap the ⏪ rail button, tap any candle to start there — or
+  start 100 bars back — then play/pause, step one bar either way,
+  scrub, and cycle speed 0.5×/1×/2×/5× (bars per second). Exit
+  returns to live exactly as before; switching symbol or timeframe
+  exits replay first.
+- No future leak: replay runs on a snapshot of the loaded bars
+  (500 max) taken when you enter. The chart, EMA/RSI/ATR and CLATS
+  marks are computed only from bars up to the replay point, the
+  price chip and legend show the replay bar with a REPLAY pill, and
+  live prices are hidden in search/watchlist/alerts while replaying.
+  Ask CLATS is off during replay because it reads live timeframes.
+  Your own drawings stay visible; one anchored after the replay
+  point simply sits off the right edge until replay reaches it.
+- Price alerts pause during replay and never fire on replay prices;
+  baselines reset on exit so a move during replay cannot fire an
+  alert when you return to live.
+- Honest limits: replay covers only the bars already loaded for
+  this symbol/timeframe (the controls state the count), ends at the
+  latest bar loaded when you entered, and steps whole bars — no
+  intrabar tick replay yet. Replay state logic unit-tested (start/
+  step/play/end-of-data/speed/slice/alerts-paused).
+
 ## v0.10.2 — fewer hidden chart labels (2026-12-17)
 
 - Fixes "+11 labels hidden" at default phone zoom (seen live on BTC

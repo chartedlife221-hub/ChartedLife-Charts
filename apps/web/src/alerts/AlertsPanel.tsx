@@ -26,6 +26,8 @@ interface Props {
   symbolLabel: string;
   /** Live price for the current symbol, null when feed not connected. */
   currentPrice: number | null;
+  /** Bar Replay active: evaluation paused, live price hidden. */
+  replayPaused?: boolean;
   hlines: HLineOption[];
   notifPermission: NotificationPermission | "unsupported";
   onCreate: (condition: "above" | "below", price: number, note: string) => void;
@@ -39,7 +41,7 @@ interface Props {
 
 export function AlertsPanel(props: Props) {
   const {
-    alerts, symbol, symbolLabel, currentPrice, hlines, notifPermission,
+    alerts, symbol, symbolLabel, currentPrice, replayPaused, hlines, notifPermission,
     onCreate, onCreateFromLine, onDelete, onTogglePause, onRearm,
     onRequestNotifications, onClose,
   } = props;
@@ -93,7 +95,9 @@ export function AlertsPanel(props: Props) {
 
         <div className="panel-group-label">New alert · {symbolLabel}</div>
         {currentPrice === null ? (
-          <p className="alerts-note">Feed not connected for {symbolLabel}, so no alert can be set here yet.</p>
+          <p className="alerts-note">{replayPaused
+              ? "Bar Replay is on: price alerts are paused and live prices are hidden so replay cannot see future bars. Exit replay to set or resume alerts."
+              : `Feed not connected for ${symbolLabel}, so no alert can be set here yet.`}</p>
         ) : (
           <>
             <p className="alerts-note">Last price {formatAlertPrice(currentPrice)}</p>

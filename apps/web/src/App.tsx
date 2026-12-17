@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_DRAWING_STYLE, INTERVAL_MS, cloneDrawing, drawingStyle, evaluateAlerts, findGaps,
-  mergeCandles, normalizeSymbolInput, rearmAlert, validateAlerts, validateDrawings,
-  validateDrawingStyle, validateWatchlist,
+  DEFAULT_DRAWING_STYLE, INTERVAL_MS, alertsPausedForReplay, cloneDrawing, createReplay,
+  drawingStyle, evaluateAlerts, findGaps, mergeCandles, normalizeSymbolInput, rearmAlert,
+  replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
+  replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
+  validateAlerts, validateDrawings, validateDrawingStyle, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle, type PriceAlert,
+  type ReplayState,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
@@ -197,12 +200,6 @@ export function App() {
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">(
     () => ("Notification" in window ? Notification.permission : "unsupported"));
   useEffect(() => { saveJson("chartedlife.alerts", alerts); }, [alerts]);
-  useEffect(() => {
-    if (!alertsOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setAlertsOpen(false); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [alertsOpen]);
   const [style, setStyle] = useState<DrawingStyle>(() =>
     validateDrawingStyle(loadStored("chartedlife.drawingStyle"), DEFAULT_DRAWING_STYLE));
   const [query, setQuery] = useState("");
@@ -218,6 +215,82 @@ export function App() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const info = useMemo(() => symbolInfo(symbol), [symbol]);
+  // Bar Replay: snapshot of candles taken on entry. The chart, EMA/RSI/
+  // ATR and CLATS marks all read only the visible slice of this snapshot,
+  // so live ticks can never leak future bars into replay. Ask CLATS is
+  // off in replay (it reads other timeframes live); alerts pause.
+  const [replay, setReplay] = useState<{ state: ReplayState; snapshot: Candle[] } | null>(null);
+  const [replayPicking, setReplayPicking] = useState(false);
+  const displayCandles = useMemo(
+    () => (replay ? replaySlice(replay.snapshot, replay.state) : candles),
+    [replay, candles],
+  );
+  const exitReplay = useCallback(() => {
+    setReplay(null);
+    setReplayPicking(false);
+    alertPrevPrices.current.clear(); // fresh alert baselines back on live
+  }, []);
+  const enterReplay = useCallback((startIndex?: number) => {
+    const snapshot = candlesRef.current;
+    if (snapshot.length < 20) {
+      showNotice(`Replay needs more loaded history — only ${snapshot.length} bars on this chart.`);
+      return;
+    }
+    setReplay({ state: createReplay(snapshot.length, startIndex), snapshot: [...snapshot] });
+    setReplayPicking(false);
+    setAskOpen(false);
+    setAskMarks([]);
+    setAskMeta(null);
+    setAlertsOpen(false);
+    setOpenPanel(null);
+    alertPrevPrices.current.clear();
+  }, [showNotice]);
+  const startReplayPicking = useCallback(() => {
+    if (replay) { exitReplay(); return; }
+    if (!info.pair || candlesRef.current.length < 20) {
+      showNotice(info.pair
+        ? `Replay needs more loaded history — only ${candlesRef.current.length} bars on this chart.`
+        : "Replay needs a connected feed on this symbol first.");
+      return;
+    }
+    setTool("cursor");
+    setOpenPanel(null);
+    setAlertsOpen(false);
+    setWatchlistOpen(false);
+    setReplayPicking(true);
+  }, [replay, exitReplay, info.pair, showNotice]);
+  // Playback clock: one bar per tick at the chosen speed.
+  useEffect(() => {
+    if (!replay?.state.playing) return;
+    const id = window.setInterval(() => {
+      setReplay((r) => (r ? { ...r, state: replayTick(r.state) } : r));
+    }, replayIntervalMs(replay.state.speed));
+    return () => window.clearInterval(id);
+  }, [replay?.state.playing, replay?.state.speed]);
+  // Replay keyboard: arrows step, space plays/pauses, Escape exits.
+  useEffect(() => {
+    if (!replay && !replayPicking) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      if (e.key === "Escape") { exitReplay(); return; }
+      if (!replay) return;
+      if (e.key === "ArrowRight") setReplay((r) => (r ? { ...r, state: replayStepForward(r.state) } : r));
+      else if (e.key === "ArrowLeft") setReplay((r) => (r ? { ...r, state: replayStepBack(r.state) } : r));
+      else if (e.key === " ") {
+        e.preventDefault();
+        setReplay((r) => (r ? { ...r, state: replaySetPlaying(r.state, !r.state.playing) } : r));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [replay, replayPicking, exitReplay]);
+  useEffect(() => {
+    if (!alertsOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setAlertsOpen(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [alertsOpen]);
   const drawingKey = `chartedlife.drawings.${symbol}.${interval}`;
   const [drawings, setDrawings] = useState<Drawing[]>(() => loadDrawings(drawingKey));
 
@@ -402,12 +475,13 @@ export function App() {
       setSearchBusy(false);
       setValidated((prev) => new Set(prev).add(target.symbol));
     }
+    exitReplay(); // symbol switch always returns to live first
     setSymbol(target.symbol);
     setSearchOpen(false);
     setSearchExpanded(false);
     setQuery("");
     setWatchlistOpen(false);
-  }, []);
+  }, [exitReplay]);
 
   const toggleWatchlist = useCallback((sym: string) => {
     setWatchlist((prev) => {
@@ -511,9 +585,9 @@ export function App() {
   // CLATS Phase 1 marks: recomputed only when a candle closes, never saved.
   let closedCount = 0;
   let lastClosedTime = 0;
-  for (const c of candles) if (c.closed) { closedCount++; lastClosedTime = c.time; }
+  for (const c of displayCandles) if (c.closed) { closedCount++; lastClosedTime = c.time; }
   const clats = useMemo(
-    () => (showClats && info.pair ? analyzeChart(candles, INTERVAL_MS[interval]) : null),
+    () => (showClats && info.pair ? analyzeChart(displayCandles, INTERVAL_MS[interval]) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [showClats, info.pair, interval, closedCount, lastClosedTime],
   );
@@ -541,6 +615,12 @@ export function App() {
   }, [symbol, interval]);
 
   const ask = useCallback(async (text: string) => {
+    if (replay) {
+      setAskMessages((prev) => [...prev.slice(-40),
+        { id: ++askSeq.current, from: "you", lines: [text] },
+        { id: ++askSeq.current, from: "clats", lines: ["Ask CLATS is off during Bar Replay — it reads live timeframes, and replay must not see future bars. Exit replay to ask."] }]);
+      return;
+    }
     const add = (from: ChatMessage["from"], lines: string[]) =>
       setAskMessages((prev) => [...prev.slice(-40), { id: ++askSeq.current, from, lines }]);
     add("you", [text]);
@@ -569,7 +649,7 @@ export function App() {
     } finally {
       if (token === askToken.current) setAskBusy(false);
     }
-  }, [symbol, info.pair, interval, candles]);
+  }, [symbol, info.pair, interval, candles, replay]);
   const clearAsk = useCallback(() => {
     askToken.current++;
     setAskMarks([]);
@@ -599,17 +679,19 @@ export function App() {
     setSelectedId(copy.id);
   }, [overlay, drawings, selectedId, updateDrawings]);
 
-  const last = candles[candles.length - 1];
+  const last = displayCandles[displayCandles.length - 1];
+  const liveLast = candles[candles.length - 1];
   // Alert evaluation on every live tick batch. Baseline per alert id:
   // first tick after create/re-arm/resume/load never fires.
   useEffect(() => {
+    if (alertsPausedForReplay(replay !== null)) return; // never fire on replay prices
     if (!alerts.some((a) => a.state === "active")) return;
     const priceBySymbol: Record<string, number | undefined> = {};
     for (const a of alerts) {
       const pair = symbolInfo(a.symbol).pair;
       if (pair && tickers[pair]) priceBySymbol[a.symbol] = tickers[pair].price;
     }
-    if (last) priceBySymbol[symbol] = last.close;
+    if (liveLast) priceBySymbol[symbol] = liveLast.close;
     const result = evaluateAlerts(alerts, priceBySymbol, alertPrevPrices.current, Date.now());
     alertPrevPrices.current = result.prevPrices;
     if (result.triggered.length === 0) return;
@@ -626,7 +708,7 @@ export function App() {
         try { new Notification("ChartedLife Charts alert", { body: line }); } catch { /* blocked */ }
       }
     }
-  }, [alerts, tickers, last, symbol]);
+  }, [alerts, tickers, liveLast, symbol, replay]);
 
   const createAlert = useCallback((condition: "above" | "below", price: number, note: string) => {
     const alert: PriceAlert = {
@@ -669,8 +751,8 @@ export function App() {
   const activeAlertCount = alerts.filter((a) => a.state === "active").length;
 
   const gaps = useMemo(
-    () => findGaps(candles, INTERVAL_MS[interval]),
-    [candles, interval],
+    () => findGaps(displayCandles, INTERVAL_MS[interval]),
+    [displayCandles, interval],
   );
   const currentToolLabel =
     TOOL_GROUPS.flatMap((g) => g.tools).find((t) => t.id === tool)?.label ?? "Cursor";
@@ -768,7 +850,7 @@ export function App() {
                 <div className="search-note">No verified match. Tap to check on Binance.</div>
               )}
               {searchResults.map((s) => {
-                const t = s.pair ? tickers[s.pair] : undefined;
+                const t = !replay && s.pair ? tickers[s.pair] : undefined;
                 return (
                   <div key={s.symbol} className="search-row">
                     <button className="search-main" onClick={() => void switchSymbol(s)}>
@@ -815,10 +897,22 @@ export function App() {
         >
           {cloudUser ? (cloudUser.email ?? "C").slice(0, 1).toUpperCase() : profile ? profile.slice(0, 1).toUpperCase() : "Sign in"}
         </button>
-        <div className={`status status-${status}`}>
-          <span className="dot" /> {status}
+        <div className={`status status-${replay ? "replay" : status}`}>
+          <span className="dot" /> {replay ? "REPLAY" : status}
         </div>
       </header>
+      {replay && last ? (
+        <section className="pulse-strip" aria-label="Bar Replay status">
+          <div className="pulse-hero">
+            <small>▶ Bar Replay — free</small>
+            <strong>{last.close.toLocaleString()}</strong>
+            <span className="pulse-live">
+              {new Date(last.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+              {" · "}{replayRemaining(replay.state)} bars left · alerts paused
+            </span>
+          </div>
+        </section>
+      ) : (
       <section className="pulse-strip" aria-label="Charted Pulse">
         <div className="pulse-hero">
           <small>Charted Pulse</small>
@@ -843,6 +937,7 @@ export function App() {
           </button>
         )}
       </section>
+      )}
       {profileOpen && (
         <div className="profile-panel" role="dialog" aria-label="Profile">
           {cloudUser ? (
@@ -924,7 +1019,10 @@ export function App() {
         </button>
         <button
           className={askOpen ? "pill on" : "pill"}
-          onClick={() => { setAskOpen((o) => !o); setAskMinimized(false); }}
+          onClick={() => {
+            if (replay) { showNotice("Ask CLATS is off during Bar Replay — exit replay to ask."); return; }
+            setAskOpen((o) => !o); setAskMinimized(false);
+          }}
           aria-pressed={askOpen}
         >
           Ask CLATS{askMarks.length > 0 && <span className="active-dot" />}
@@ -947,7 +1045,7 @@ export function App() {
                 <button
                   key={i}
                   className={i === interval ? "option selected" : "option"}
-                  onClick={() => { setInterval(i); setOpenPanel(null); }}
+                  onClick={() => { exitReplay(); setInterval(i); setOpenPanel(null); }}
                 >
                   {i}
                 </button>
@@ -1049,7 +1147,7 @@ export function App() {
 
       <div className="symbol-line">
         <strong>{info.label}</strong> · {interval}
-        {last && <> · last {last.close.toLocaleString()}</>}
+        {last && <> · {replay ? "replay" : "last"} {last.close.toLocaleString()}</>}
         <span className="note">{info.verified === false && validated.has(symbol) ? "Binance live (checked on tap)" : info.note}</span>
         {gaps.length > 0 && (
           <span className="gap-note" role="status">
@@ -1073,7 +1171,7 @@ export function App() {
           {info.pair ? (
             <ChartCanvas
               key={`${symbol}-${interval}`}
-              candles={candles}
+              candles={displayCandles}
               interval={interval}
               tool={tool}
               onToolChange={setTool}
@@ -1086,6 +1184,9 @@ export function App() {
               style={style}
               overlay={overlay}
               feedStatus={status}
+              replayMode={replay !== null}
+              replayPicking={replayPicking}
+              onPickCandle={(idx) => enterReplay(idx)}
               scaleResetSignal={scaleReset}
               onSelectedBounds={setSelectedBounds}
               onDraggingChange={setDraggingDrawing}
@@ -1216,6 +1317,15 @@ export function App() {
               T
             </button>
             <button
+              className={replay || replayPicking ? "rail-btn on replay-rail-btn" : "rail-btn replay-rail-btn"}
+              onClick={startReplayPicking}
+              aria-pressed={replay !== null}
+              aria-label={replay ? "Exit Bar Replay" : "Bar Replay — free, tap a candle to start"}
+              title="Bar Replay (free)"
+            >
+              ⏪
+            </button>
+            <button
               className={alertsOpen ? "rail-btn on alerts-rail-btn" : "rail-btn alerts-rail-btn"}
               onClick={() => { setAlertsOpen((o) => !o); setOpenPanel(null); }}
               aria-expanded={alertsOpen}
@@ -1286,6 +1396,54 @@ export function App() {
               </div>
             )}
           </div>
+          {replayPicking && !replay && (
+            <div className="replay-pick" role="status">
+              <span>▶ Bar Replay — tap a candle to start there. {candles.length} bars loaded.</span>
+              <button onClick={() => enterReplay()}>Start 100 bars back</button>
+              <button aria-label="Cancel replay start" onClick={() => setReplayPicking(false)}>✕</button>
+            </div>
+          )}
+          {replay && last && (
+            <div className="replay-bar" role="group" aria-label="Bar Replay controls">
+              <div className="replay-info">
+                <strong>▶ REPLAY</strong>
+                <span>
+                  {new Date(last.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                  {" · bar "}{replay.state.index + 1}/{replay.state.total}
+                  {" · "}{replayRemaining(replay.state)} left
+                  {replayAtEnd(replay.state) ? " · end — exit for live" : ""}
+                </span>
+              </div>
+              <input
+                className="replay-scrub"
+                type="range"
+                min={0}
+                max={replay.state.total - 1}
+                value={replay.state.index}
+                aria-label="Replay position"
+                onChange={(e) => setReplay((r) => (r ? { ...r, state: replaySeek(r.state, Number(e.target.value)) } : r))}
+              />
+              <div className="replay-controls">
+                <button aria-label="Step back one bar"
+                  onClick={() => setReplay((r) => (r ? { ...r, state: replayStepBack(r.state) } : r))}>⏮</button>
+                <button
+                  className="replay-play"
+                  aria-label={replay.state.playing ? "Pause replay" : "Play replay"}
+                  onClick={() => setReplay((r) => (r ? { ...r, state: replaySetPlaying(r.state, !r.state.playing) } : r))}
+                >{replay.state.playing ? "⏸" : "▶"}</button>
+                <button aria-label="Step forward one bar"
+                  onClick={() => setReplay((r) => (r ? { ...r, state: replayStepForward(r.state) } : r))}>⏭</button>
+                <button aria-label="Replay speed, tap to change"
+                  onClick={() => setReplay((r) => (r ? { ...r, state: replayCycleSpeed(r.state) } : r))}>
+                  {replay.state.speed}×
+                </button>
+                <button className="replay-exit" onClick={exitReplay}>Exit</button>
+              </div>
+              <small className="replay-note">
+                Free replay on {replay.state.total} loaded bars. Indicators and CLATS marks use only bars up to here; Ask CLATS and price alerts pause until you exit.
+              </small>
+            </div>
+          )}
           {error && (
             <div className="overlay" role="alert">
               <h2>Market data unavailable</h2>
@@ -1305,7 +1463,7 @@ export function App() {
             </div>
             {watchlist.map((sym) => {
               const s = symbolInfo(sym);
-              const t = s.pair ? tickers[s.pair] : undefined;
+              const t = !replay && s.pair ? tickers[s.pair] : undefined;
               return (
                 <div key={sym} className={`watch-row${sym === symbol ? " active" : ""}`}>
                   <button className="search-main" onClick={() => void switchSymbol(s)}>
@@ -1337,7 +1495,8 @@ export function App() {
             alerts={alerts}
             symbol={symbol}
             symbolLabel={info.label}
-            currentPrice={info.pair && last ? last.close : null}
+            currentPrice={!replay && info.pair && liveLast ? liveLast.close : null}
+            replayPaused={replay !== null}
             hlines={drawings
               .filter((d) => d.kind === "hline" && !d.hidden)
               .map((d) => ({ id: d.id, price: d.a.price, text: d.text }))}
@@ -1355,7 +1514,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.10.2
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.11.0
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>

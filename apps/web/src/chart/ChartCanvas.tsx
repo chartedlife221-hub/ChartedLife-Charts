@@ -36,6 +36,11 @@ interface Props {
   onSelectedBounds?: (b: SelectedBounds | null) => void;
   /** True while dragging a drawing body/endpoint (toolbar hides). */
   onDraggingChange?: (dragging: boolean) => void;
+  /** Bar Replay active: candles passed in are the visible slice only. */
+  replayMode?: boolean;
+  /** Tap-a-candle to choose the replay start point. */
+  replayPicking?: boolean;
+  onPickCandle?: (index: number) => void;
 }
 
 const UP = "#26a69a";
@@ -216,7 +221,7 @@ export function ChartCanvas(p: Props) {
     for (let i = g.start; i < g.end; i++) {
       const c = p.candles[i]!;
       const x = g.xForIndex(i);
-      const isLive = i === p.candles.length - 1;
+      const isLive = !p.replayMode && i === p.candles.length - 1;
       const color = c.close >= c.open ? UP : DOWN;
       ctx.strokeStyle = color;
       ctx.lineWidth = isLive ? 1.6 : 1;
@@ -580,9 +585,12 @@ export function ChartCanvas(p: Props) {
     ctx.font = "bold 11px system-ui, sans-serif";
     ctx.fillText(fmt(last.close), g.plotW + 7, chipY + 13);
     ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText(countdown, g.plotW + 7, chipY + 26);
+    ctx.fillText(p.replayMode
+      ? new Date(last.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      : countdown, g.plotW + 7, chipY + 26);
     // Honest feed pill beside the price tag.
-    const feedLabel = p.feedStatus === "live" ? "● LIVE"
+    const feedLabel = p.replayMode ? "▶ REPLAY"
+      : p.feedStatus === "live" ? "● LIVE"
       : p.feedStatus === "reconnecting" ? "RECONNECTING"
       : p.feedStatus === "error" ? "FEED ERROR"
       : p.feedStatus === "not-connected" ? "NO FEED" : "LOADING";
@@ -591,7 +599,8 @@ export function ChartCanvas(p: Props) {
     // only when the chip is at the very top), never under zoom buttons.
     const fw = AXIS_W - 4;
     const feedY = chipY >= 20 ? chipY - 18 : Math.min(size.h - TIME_AXIS_H - 16, chipY + chipH + 2);
-    ctx.fillStyle = p.feedStatus === "live" ? "rgba(38,166,154,.95)" : "rgba(90,100,115,.95)";
+    ctx.fillStyle = p.replayMode ? "rgba(201,162,75,.95)"
+      : p.feedStatus === "live" ? "rgba(38,166,154,.95)" : "rgba(90,100,115,.95)";
     ctx.beginPath(); ctx.roundRect(g.plotW + 2, feedY, fw, 15, 7); ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
@@ -632,7 +641,7 @@ export function ChartCanvas(p: Props) {
       handle(A.x, A.y, true);
       handle(B.x, B.y, true);
     }
-  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.showEma, p.showRsi, p.style, p.tool, p.feedStatus, size, view.visible, xyOf]);
+  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.showEma, p.showRsi, p.style, p.tool, p.feedStatus, p.replayMode, size, view.visible, xyOf]);
 
   // ---- interaction -----------------------------------------------------
   const localPos = (e: React.PointerEvent) => {
@@ -724,6 +733,13 @@ export function ChartCanvas(p: Props) {
       };
       dragRef.current = null;
       setDraft(null);
+      return;
+    }
+
+    // Replay start pick: a tap chooses the bar, nothing else happens.
+    if (p.replayPicking) {
+      const idx = Math.max(0, Math.min(p.candles.length - 1, Math.round(g.indexForX(x))));
+      p.onPickCandle?.(idx);
       return;
     }
 
@@ -926,7 +942,7 @@ export function ChartCanvas(p: Props) {
   const atr = atrSeries(p.candles, 14).at(-1);
   const last = p.candles.at(-1);
   const countdown = last ? formatCountdown(candleTimeRemaining(last.time, p.interval, now)) : "";
-  const awayFromRealtime = view.endOffset > 0.5;
+  const awayFromRealtime = !p.replayMode && view.endOffset > 0.5;
 
   return (
     <div className="chart-wrap" ref={wrapRef}>
@@ -948,7 +964,9 @@ export function ChartCanvas(p: Props) {
       <div className="ohlc">
         {hoverCandle && p.tool === "cursor"
           ? `O ${fmt(hoverCandle.open)}  H ${fmt(hoverCandle.high)}  L ${fmt(hoverCandle.low)}  C ${fmt(hoverCandle.close)}`
-          : last ? `${fmt(last.close)} · closes in ${countdown}` : ""}
+          : last ? (p.replayMode
+            ? `REPLAY · ${new Date(last.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${fmt(last.close)}`
+            : `${fmt(last.close)} · closes in ${countdown}`) : ""}
         {atr != null && `  ·  ATR14 ${atr.toFixed(2)}`}
       </div>
       {p.tool !== "cursor" && (
