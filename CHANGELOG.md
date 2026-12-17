@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.10.2 — fewer hidden chart labels (2026-12-17)
+
+- Fixes "+11 labels hidden" at default phone zoom (seen live on BTC
+  15m). The old fixed cap of 12 labels was the main cause, and the
+  count stayed at +11 while zooming because labels only moved between
+  the duplicate-skip and cap-overflow buckets. Now the cap adapts to
+  plot height (a phone plot fits ~30 labels at the same legible 16px
+  spacing), near support/resistance levels cluster in pixel space
+  into one truthful "R ×N · lo–hi" label, repeated OB/FVG/EQL labels
+  merge as "FVG ×3" instead of counting as hidden, and off-screen
+  levels are no longer counted as hidden (they keep their own
+  tap-to-fit pill). Within a priority class, labels nearest the live
+  price win; your drawings always show. The chip now counts only
+  labels actually withheld at the current zoom and recounts on zoom.
+  Label logic unit-tested (adaptive cap, zoom recount, clustering,
+  price-distance priority, off-plot exclusion, dense no-overlap).
+
 ## v0.10.1 — chart label deconfliction (2026-12-17)
 
 - Fixes stacked, illegible chart labels (seen live on BTC 15m: red

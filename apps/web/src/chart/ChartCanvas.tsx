@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, fibPrices,
-  formatCountdown, hexToRgba, indexToTime, layoutChartLabels, priceToY, rsiSeries, timeToIndex,
+  clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
+  priceToY, rsiSeries, timeToIndex,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind,
   type DrawingStyle, type Interval,
@@ -293,17 +294,28 @@ export function ChartCanvas(p: Props) {
     interface QueuedLabel {
       id: string; text: string; x: number; y: number;
       color: string; font: string; priority: number; alpha: number;
-      dedupe?: string;
+      dedupe?: string; dedupeBase?: string; dedupeCount?: number;
+      clusterKey?: string; clusterCount?: number; value?: number;
     }
     const labelQueue: QueuedLabel[] = [];
-    let hiddenLabelCount = 0;
     const queueLabel = (l: Omit<QueuedLabel, "id" | "alpha"> & { alpha?: number }) => {
-      // Same CLATS label repeated nearby (dense FVG/OB) is noise: skip it.
-      if (l.dedupe && labelQueue.some((o) => o.dedupe === l.dedupe && Math.abs(o.y - l.y) < 44)) {
-        hiddenLabelCount++;
-        return;
+      // Off-plot labels are off-screen, not hidden: never queue or count
+      // them (off-screen CLATS marks already have their own pill).
+      if (l.y < 0 || l.y > g.priceH) return;
+      // Same CLATS label repeated nearby (dense FVG/OB) merges into the
+      // first as "FVG ×3": represented, not hidden, so not chip-counted.
+      if (l.dedupe) {
+        const kept = labelQueue.find((o) => o.dedupe === l.dedupe && Math.abs(o.y - l.y) < 44);
+        if (kept) {
+          kept.dedupeCount = (kept.dedupeCount ?? 1) + 1;
+          kept.text = `${kept.dedupeBase ?? kept.text} ×${kept.dedupeCount}`;
+          return;
+        }
       }
-      labelQueue.push({ alpha: ctx.globalAlpha, ...l, id: `lbl-${labelQueue.length}` });
+      labelQueue.push({
+        alpha: ctx.globalAlpha, ...l, id: `lbl-${labelQueue.length}`,
+        ...(l.dedupe ? { dedupeBase: l.text, dedupeCount: 1 } : {}),
+      });
     };
     const labelBg = (text: string, x: number, y: number) => {
       const w = ctx.measureText(text).width;
@@ -367,9 +379,16 @@ export function ChartCanvas(p: Props) {
           const label = `${clatsLabel} · ${fmt(d.a.price)}`;
           // Keep clear of the right price tag / zoom controls.
           const lx = Math.max(58, g.plotW - ctx.measureText(label).width - 52);
+          // Near S/R levels cluster in pixel space (28px) into one
+          // truthful "R ×N · lo–hi" label instead of hiding the extras.
+          const side = /^(R|S|Level)\b/.exec(clatsLabel)?.[1];
           queueLabel({
             text: label, x: lx, y: A.y - 4, color: st.color,
-            font: "11px system-ui, sans-serif", priority: 2, dedupe: clatsLabel,
+            font: "11px system-ui, sans-serif", priority: 2,
+            ...(side ? {
+              clusterKey: side, value: d.a.price,
+              clusterCount: Number(/×(\d+)/.exec(clatsLabel)?.[1] ?? 1),
+            } : {}),
           });
         } else {
           queueLabel({
@@ -445,13 +464,26 @@ export function ChartCanvas(p: Props) {
     // Lay out queued labels in pixel space (recomputed every render, so
     // zoom/resize/symbol changes re-deconflict). Reserve a bottom strip
     // for the hidden-count chip when overflow is already known.
-    const MAX_CHART_LABELS = 12;
-    const maxFit = Math.floor((g.priceH - 6 - 54) / 16) + 1;
-    const reserveBottom = hiddenLabelCount > 0 || labelQueue.length > Math.min(MAX_CHART_LABELS, maxFit) ? 18 : 0;
-    const layout = layoutChartLabels(labelQueue, {
-      minGap: 16, top: 54, bottom: g.priceH - 6 - reserveBottom, maxLabels: MAX_CHART_LABELS,
+    // Cluster near S/R levels first, then lay out with an adaptive cap:
+    // as many labels as the plot height fits at 16px spacing (a phone
+    // plot fits ~30, not a fixed 12). Within a priority class the labels
+    // nearest the live price win; the chip counts only labels actually
+    // withheld at this zoom, recomputed every render.
+    const clustered = clusterNearLabels(labelQueue, 28, lastY);
+    for (const l of clustered) {
+      if (l.mergedLabels > 1 && l.clusterKey && l.clusterValueMin !== undefined && l.clusterValueMax !== undefined) {
+        l.text = `${l.clusterKey} ×${l.clusterCount} · ${fmt(l.clusterValueMin)}–${fmt(l.clusterValueMax)}`;
+        ctx.font = l.font;
+        l.x = Math.max(58, g.plotW - ctx.measureText(l.text).width - 52);
+      }
+    }
+    const capacity = labelCapacity(54, g.priceH - 6, 16);
+    const reserveBottom = clustered.length > capacity ? 18 : 0;
+    const layout = layoutChartLabels(clustered, {
+      minGap: 16, top: 54, bottom: g.priceH - 6 - reserveBottom,
+      focusY: lastY, visibleTop: 0, visibleBottom: g.priceH,
     });
-    const byId = new Map(labelQueue.map((l) => [l.id, l]));
+    const byId = new Map(clustered.map((l) => [l.id, l]));
     for (const placed of layout.placed) {
       const l = byId.get(placed.id)!;
       ctx.save();
@@ -475,7 +507,7 @@ export function ChartCanvas(p: Props) {
       ctx.fillText(l.text, l.x, placed.y);
       ctx.restore();
     }
-    const totalHidden = hiddenLabelCount + layout.hiddenIds.length;
+    const totalHidden = layout.hiddenIds.length;
     if (totalHidden > 0) {
       ctx.save();
       ctx.setLineDash([]);
