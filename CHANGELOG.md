@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.12.2 — replay axis/toast fixes, second attempt (2026-12-17)
+
+- Replay date-axis labels fully above the controls panel. The
+  v0.12.1 CSS reserve still clipped live because axis position
+  depended on a ResizeObserver chain (CSS shrinks wrap, canvas
+  size state follows). The inset now lives in canvas geometry:
+  the chart receives the measured panel reserve as a bottom inset
+  and draws the date axis deterministically 22px above the panel
+  top at any phone size. Share images crop the inset strip.
+- Toasts are a true compact bar (full width between rail and price
+  axis, max ~2 lines on phone, shorter copy-link text), above the
+  date axis and replay panel, clear of zoom controls.
+- Replay legend drops ATR so the full text fits phone width
+  without ellipsis.
+
 ## v0.12.1 — v0.12.0 minor fixes (2026-12-17)
 
 - Replay date-axis labels are fully readable above the controls

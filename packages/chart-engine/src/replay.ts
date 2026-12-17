@@ -124,3 +124,23 @@ export function replayChartReservePx(panelHeightPx: number, gapPx = 16): number 
   const gap = Number.isFinite(gapPx) ? Math.max(0, gapPx) : 16;
   return Math.ceil(panelHeightPx) + 8 + gap;
 }
+
+/**
+ * Plot height (px) inside a full-height canvas while replay controls
+ * overlay the bottom: canvas height minus the measured reserve.
+ * The inset lives in canvas geometry (not CSS shrinking the wrap),
+ * so the date-axis baseline at plotHeight-6 is deterministically
+ * reserve+6 px above the canvas bottom — i.e. 22px above the panel
+ * top (reserve = panel + 8 offset + 16 gap) at any phone size,
+ * with no ResizeObserver chain between CSS and canvas size.
+ */
+export function replayPlotHeightPx(canvasHeightPx: number, reservePx: number): number {
+  if (!Number.isFinite(canvasHeightPx) || canvasHeightPx <= 0) return 0;
+  const reserve = Number.isFinite(reservePx) ? Math.max(0, reservePx) : 0;
+  return Math.max(240, Math.floor(canvasHeightPx - reserve));
+}
+
+/** Date-axis label baseline y for a given plot height. */
+export function timeAxisBaselineY(plotHeightPx: number): number {
+  return plotHeightPx - 6;
+}

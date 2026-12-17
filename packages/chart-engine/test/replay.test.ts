@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  REPLAY_DEFAULT_BARS_BACK, alertsPausedForReplay, createReplay, replayChartReservePx, replayAtEnd,
+  REPLAY_DEFAULT_BARS_BACK, alertsPausedForReplay, createReplay, replayChartReservePx, replayPlotHeightPx, timeAxisBaselineY, replayAtEnd,
   replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySetSpeed, replaySlice, replayStepBack,
   replayStepForward, replayTick, type Candle,
@@ -105,5 +105,23 @@ describe("bar replay", () => {
     expect(replayChartReservePx(180, 0)).toBe(188);
     expect(replayChartReservePx(0)).toBe(0);
     expect(replayChartReservePx(Number.NaN)).toBe(0);
+  });
+
+  it("plot inset puts date baseline clear above the panel (phone math)", () => {
+    // Main ~520px tall, wrapped panel 190px: reserve 214, plot 306,
+    // baseline 300; panel top at 520-8-190=322 -> 22px clear, glyph
+    // top (~289) fully visible. Independent of CSS wrap resizing.
+    const reserve = replayChartReservePx(190);
+    const plotH = replayPlotHeightPx(520, reserve);
+    expect(plotH).toBe(306);
+    expect(timeAxisBaselineY(plotH)).toBe(300);
+    expect(520 - 8 - 190 - timeAxisBaselineY(plotH)).toBe(22);
+    // Taller wrapped panel still clears by the same 22px.
+    const r2 = replayChartReservePx(230);
+    expect(560 - 8 - 230 - timeAxisBaselineY(replayPlotHeightPx(560, r2))).toBe(22);
+    // Live (no reserve): full height; degenerate inputs safe.
+    expect(replayPlotHeightPx(520, 0)).toBe(520);
+    expect(replayPlotHeightPx(0, 214)).toBe(0);
+    expect(replayPlotHeightPx(300, 214)).toBe(240);
   });
 });

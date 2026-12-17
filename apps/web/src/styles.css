@@ -927,3 +927,26 @@ main.replay-active .undo-toast { bottom: calc(var(--replay-reserve, 208px) + 12p
 @media (max-width: 640px) {
   .ohlc { left: 54px; right: 80px; font-size: 11px; }
 }
+
+/* v0.12.2: replay inset lives in canvas geometry, not CSS.
+   Shrinking .chart-wrap depended on a ResizeObserver chain
+   (CSS bottom -> wrap resize -> canvas size state) and the date
+   labels still clipped live. Wrap stays full-height; ChartCanvas
+   receives bottomInsetPx and draws the date axis at
+   plotHeight-6, deterministically above the panel. */
+main.replay-active .chart-wrap { bottom: 0; }
+main.replay-active .chart-controls { bottom: calc(var(--replay-reserve, 228px) + 12px); }
+/* Toast: true compact bar. At 412px CSS (main ~396px) left54+right84
+   gives ~258px; span ~205px after dismiss, shortened copy fits
+   2 lines at 13px. Sits above date axis (22px) / replay panel. */
+.undo-toast {
+  left: 54px; right: 84px; bottom: 28px; max-width: none;
+  padding: 6px 6px 6px 12px; font-size: 13px; line-height: 1.35;
+  border-radius: 14px; gap: 8px;
+}
+.undo-toast > span { overflow-wrap: anywhere; }
+.undo-toast button { min-height: 36px; padding: 4px 10px; }
+main.replay-active .undo-toast { bottom: calc(var(--replay-reserve, 228px) + 10px); }
+@media (min-width: 641px) {
+  .undo-toast { left: 58px; right: 84px; max-width: 560px; margin: 0; }
+}

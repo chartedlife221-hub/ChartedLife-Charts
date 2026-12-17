@@ -3,7 +3,7 @@ import {
   arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, fibPrices,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  priceToY, rsiSeries, timeToIndex,
+  priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind,
   type DrawingStyle, type Interval,
@@ -41,6 +41,8 @@ interface Props {
   /** Tap-a-candle to choose the replay start point. */
   replayPicking?: boolean;
   onPickCandle?: (index: number) => void;
+  /** Bottom px reserved inside canvas geometry (replay controls). */
+  bottomInsetPx?: number;
 }
 
 const UP = "#26a69a";
@@ -121,11 +123,12 @@ export function ChartCanvas(p: Props) {
     return () => ro.disconnect();
   }, []);
 
+  const plotH = replayPlotHeightPx(size.h, p.bottomInsetPx ?? 0);
   const geom = useCallback(() => {
     const plotW = size.w - AXIS_W;
-    const rsiH = p.showRsi ? Math.floor(size.h * 0.16) : 0;
-    const volH = Math.floor(size.h * 0.12);
-    const priceH = size.h - rsiH - volH - TIME_AXIS_H;
+    const rsiH = p.showRsi ? Math.floor(plotH * 0.16) : 0;
+    const volH = Math.floor(plotH * 0.12);
+    const priceH = plotH - rsiH - volH - TIME_AXIS_H;
     const total = p.candles.length;
     const endF = total - view.endOffset;
     const startF = endF - view.visible;
@@ -148,8 +151,8 @@ export function ChartCanvas(p: Props) {
     const step = plotW / Math.max(1, view.visible);
     const xForIndex = (i: number) => (i - startF + 0.5) * step;
     const indexForX = (x: number) => startF + x / step - 0.5;
-    return { plotW, rsiH, volH, priceH, start, end, startF, endF, scale, step, volMax, xForIndex, indexForX };
-  }, [manualRange, p.candles, p.showRsi, size, view]);
+    return { plotW, plotH, rsiH, volH, priceH, start, end, startF, endF, scale, step, volMax, xForIndex, indexForX };
+  }, [manualRange, p.candles, p.showRsi, plotH, size.w, view]);
 
   const anchorAt = useCallback((x: number, y: number): Anchor => {
     const g = geom();
@@ -207,7 +210,7 @@ export function ChartCanvas(p: Props) {
 
     // Clip everything plot-bound so nothing bleeds into the axes.
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, g.plotW, size.h - TIME_AXIS_H); ctx.clip();
+    ctx.beginPath(); ctx.rect(0, 0, g.plotW, g.plotH - TIME_AXIS_H); ctx.clip();
 
     // Volume
     const volTop = g.priceH;
@@ -533,7 +536,7 @@ export function ChartCanvas(p: Props) {
       ctx.strokeStyle = "rgba(139,152,169,.55)";
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
-      ctx.moveTo(hover.x, 0); ctx.lineTo(hover.x, size.h - TIME_AXIS_H);
+      ctx.moveTo(hover.x, 0); ctx.lineTo(hover.x, g.plotH - TIME_AXIS_H);
       ctx.moveTo(0, hover.y); ctx.lineTo(g.plotW, hover.y);
       ctx.stroke();
       ctx.setLineDash([]);
@@ -543,8 +546,8 @@ export function ChartCanvas(p: Props) {
     // Price axis labels, skipping any that would sit under the price
     // chip or the LIVE/REPLAY pill (pill overlapped an axis label live).
     const chipHPre = 30;
-    const chipYPre = Math.max(0, Math.min(size.h - TIME_AXIS_H - chipHPre, lastY - chipHPre / 2));
-    const feedYPre = chipYPre >= 20 ? chipYPre - 18 : Math.min(size.h - TIME_AXIS_H - 16, chipYPre + chipHPre + 2);
+    const chipYPre = Math.max(0, Math.min(g.plotH - TIME_AXIS_H - chipHPre, lastY - chipHPre / 2));
+    const feedYPre = chipYPre >= 20 ? chipYPre - 18 : Math.min(g.plotH - TIME_AXIS_H - 16, chipYPre + chipHPre + 2);
     ctx.fillStyle = TEXT;
     for (let i = 0; i <= 6; i++) {
       const price = g.scale.min + ((g.scale.max - g.scale.min) * i) / 6;
@@ -580,13 +583,13 @@ export function ChartCanvas(p: Props) {
       lastLabelX = x;
       lastLabelDay = day;
       ctx.fillStyle = TEXT;
-      ctx.fillText(label, x, size.h - 6);
+      ctx.fillText(label, x, timeAxisBaselineY(g.plotH));
     }
 
     // Last-price label + countdown chip on the axis (flash on tick)
     const flashing = flash && now < flash.until;
     const chipH = 30;
-    const chipY = Math.max(0, Math.min(size.h - TIME_AXIS_H - chipH, lastY - chipH / 2));
+    const chipY = Math.max(0, Math.min(g.plotH - TIME_AXIS_H - chipH, lastY - chipH / 2));
     ctx.fillStyle = flashing ? (flash.dir > 0 ? UP : DOWN) : liveColor;
     ctx.beginPath();
     ctx.roundRect(g.plotW + 2, chipY, AXIS_W - 4, chipH, 4);
@@ -608,7 +611,7 @@ export function ChartCanvas(p: Props) {
     // Feed pill sits in the price axis above the price chip (below it
     // only when the chip is at the very top), never under zoom buttons.
     const fw = AXIS_W - 4;
-    const feedY = chipY >= 20 ? chipY - 18 : Math.min(size.h - TIME_AXIS_H - 16, chipY + chipH + 2);
+    const feedY = chipY >= 20 ? chipY - 18 : Math.min(g.plotH - TIME_AXIS_H - 16, chipY + chipH + 2);
     ctx.fillStyle = p.replayMode ? "rgba(201,162,75,.95)"
       : p.feedStatus === "live" ? "rgba(38,166,154,.95)" : "rgba(90,100,115,.95)";
     ctx.beginPath(); ctx.roundRect(g.plotW + 2, feedY, fw, 15, 7); ctx.fill();
@@ -776,7 +779,7 @@ export function ChartCanvas(p: Props) {
       dragRef.current = { type: "price-axis", y, range: { min: g.scale.min, max: g.scale.max } };
       return;
     }
-    if (p.tool === "cursor" && y > size.h - TIME_AXIS_H) {
+    if (p.tool === "cursor" && y > plotH - TIME_AXIS_H) {
       dragRef.current = { type: "time-axis", x, view };
       return;
     }
@@ -995,7 +998,7 @@ export function ChartCanvas(p: Props) {
           : last ? (p.replayMode
             ? `REPLAY · ${new Date(last.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${fmt(last.close)}`
             : `${fmt(last.close)} · closes in ${countdown}`) : ""}
-        {atr != null && `  ·  ATR14 ${atr.toFixed(2)}`}
+        {atr != null && !p.replayMode && `  ·  ATR14 ${atr.toFixed(2)}`}
       </div>
       {p.tool !== "cursor" && (
         <div className="draw-hint">

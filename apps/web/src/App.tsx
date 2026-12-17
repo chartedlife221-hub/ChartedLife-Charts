@@ -267,6 +267,9 @@ export function App() {
   // phone width (a fixed reserve failed when panel text wrapped).
   const replayBarRef = useRef<HTMLDivElement | null>(null);
   const [replayReserve, setReplayReserve] = useState(0);
+  // Inset applied inside canvas geometry (not CSS wrap shrink):
+  // fallback covers the first frame before panel measurement.
+  const replayInset = replay ? (replayReserve > 0 ? replayReserve : 228) : 0;
   useEffect(() => {
     const el = replayBarRef.current;
     if (!replay || !el) { setReplayReserve(0); return; }
@@ -814,7 +817,7 @@ export function App() {
     const url = `${window.location.origin}${window.location.pathname}${encodeShareHash(shareView)}`;
     try {
       await navigator.clipboard.writeText(url);
-      showNotice("Share link copied — it opens this symbol, timeframe and CLATS setting. Drawings are not in the link.");
+      showNotice("Share link copied — drawings not included.");
     } catch {
       const ta = document.createElement("textarea");
       ta.value = url;
@@ -822,7 +825,7 @@ export function App() {
       ta.select();
       try {
         document.execCommand("copy");
-        showNotice("Share link copied — it opens this symbol, timeframe and CLATS setting. Drawings are not in the link.");
+        showNotice("Share link copied — drawings not included.");
       } catch {
         showNotice(`Copy this share link: ${url}`);
       }
@@ -847,24 +850,26 @@ export function App() {
         siteUrl: `${window.location.host}${window.location.pathname}`,
       });
       const footerH = Math.round((lines.length * 18 + 18) * dpr);
+      // Crop the replay-controls inset strip: image is the chart only.
+      const sourceH = Math.max(1, canvas.height - Math.round(replayInset * dpr));
       const out = document.createElement("canvas");
       out.width = canvas.width;
-      out.height = canvas.height + footerH;
+      out.height = sourceH + footerH;
       const ctx = out.getContext("2d");
       if (!ctx) throw new Error("canvas unavailable");
       ctx.fillStyle = "#0a0f16";
       ctx.fillRect(0, 0, out.width, out.height);
-      ctx.drawImage(canvas, 0, 0);
+      ctx.drawImage(canvas, 0, 0, canvas.width, sourceH, 0, 0, canvas.width, sourceH);
       // Gold rule + footer text, scaled by dpr so the PNG stays legible.
       ctx.fillStyle = "#c9a24b";
-      ctx.fillRect(0, canvas.height, out.width, Math.max(2, 2 * dpr));
+      ctx.fillRect(0, sourceH, out.width, Math.max(2, 2 * dpr));
       ctx.textBaseline = "top";
       lines.forEach((line, i) => {
         const first = i === 0;
         const brand = line.startsWith("ChartedLife Charts");
         ctx.font = `${first || brand ? "700 " : ""}${Math.round((first ? 15 : 12.5) * dpr)}px system-ui, sans-serif`;
         ctx.fillStyle = first ? "#ffffff" : brand ? "#e8c877" : "#a7b4c4";
-        ctx.fillText(line, Math.round(14 * dpr), canvas.height + Math.round((10 + i * 18) * dpr));
+        ctx.fillText(line, Math.round(14 * dpr), sourceH + Math.round((10 + i * 18) * dpr));
       });
       const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/png"));
       if (!blob) throw new Error("image export failed");
@@ -1334,6 +1339,7 @@ export function App() {
               overlay={overlay}
               feedStatus={status}
               replayMode={replay !== null}
+              bottomInsetPx={replayInset}
               replayPicking={replayPicking}
               onPickCandle={(idx) => enterReplay(idx)}
               scaleResetSignal={scaleReset}
@@ -1692,7 +1698,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.12.1
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.12.2
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>
