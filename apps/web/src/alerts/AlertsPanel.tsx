@@ -149,7 +149,7 @@ export function AlertsPanel(props: Props) {
           </>
         )}
 
-        {hlines.length > 0 && (
+        {hlines.length > 0 && !replayPaused && (
           <>
             <div className="panel-group-label">Your horizontal lines · {symbolLabel}</div>
             {hlines.map((l) => (
@@ -168,6 +168,13 @@ export function AlertsPanel(props: Props) {
               recreate the alert.
             </p>
           </>
+        )}
+
+        {hlines.length > 0 && replayPaused && (
+          <p className="alerts-note">
+            ⏸ Alert on touch is paused during Bar Replay — exit replay to
+            set alerts from your lines.
+          </p>
         )}
 
         <div className="panel-group-label">

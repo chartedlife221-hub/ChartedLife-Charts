@@ -1,0 +1,122 @@
+/**
+ * Share chart: link encoding + image footer text (pure logic).
+ *
+ * A share link carries view settings only — symbol, timeframe, CLATS
+ * on/off. Never drawings, watchlist, alerts, or account data. The hash
+ * form (#s=BTCUSDT&tf=15m&clats=1) must coexist with the legal hashes
+ * (#privacy/#terms) and Supabase auth redirect hashes (#access_token=…):
+ * anything that is not a well-formed share hash decodes to null and is
+ * left entirely alone by the caller.
+ */
+import type { Interval } from "./types.js";
+
+export interface ShareView {
+  symbol: string;
+  interval: Interval;
+  clats: boolean;
+}
+
+const INTERVALS: readonly string[] = ["1m", "5m", "15m", "1h", "4h", "1d"];
+// Binance-style pair or a short builtin like DXY. Uppercase alphanumerics
+// only, so a share hash can never smuggle markup or extra params.
+const SYMBOL_RE = /^[A-Z0-9]{2,20}$/;
+
+export function encodeShareHash(view: ShareView): string {
+  const params = new URLSearchParams({
+    s: view.symbol.toUpperCase(),
+    tf: view.interval,
+    clats: view.clats ? "1" : "0",
+  });
+  return `#${params.toString()}`;
+}
+
+/**
+ * Decode a location hash into a share view, or null when the hash is not
+ * a share hash (legal, auth, empty, or invalid). Invalid symbol/timeframe
+ * values fall back per-field when the caller supplies defaults; without
+ * defaults an invalid field makes the whole hash null.
+ */
+export function decodeShareHash(
+  hash: string,
+  defaults?: Partial<ShareView>,
+): ShareView | null {
+  if (!hash.startsWith("#") || hash.length < 2) return null;
+  const body = hash.slice(1);
+  // Legal and auth hashes are not share hashes: leave them alone.
+  if (body === "privacy" || body === "terms") return null;
+  if (body.includes("access_token") || body.includes("refresh_token")) return null;
+  const params = new URLSearchParams(body);
+  if (!params.has("s") && !params.has("tf") && !params.has("clats")) return null;
+
+  const rawSymbol = (params.get("s") ?? "").toUpperCase();
+  const symbol = SYMBOL_RE.test(rawSymbol) ? rawSymbol : defaults?.symbol;
+  if (!symbol) return null;
+
+  const rawTf = params.get("tf") ?? "";
+  const interval = (INTERVALS.includes(rawTf) ? rawTf : defaults?.interval) as
+    | Interval
+    | undefined;
+  if (!interval) return null;
+
+  const rawClats = params.get("clats");
+  const clats = rawClats === "1" ? true : rawClats === "0" ? false : (defaults?.clats ?? false);
+
+  return { symbol, interval, clats };
+}
+
+export interface ShareFooterInput {
+  /** Display label, e.g. "BTC / USDT" or "GOLD (XAUUSDT perp)". */
+  symbolLabel: string;
+  symbol: string;
+  interval: Interval;
+  /** Price shown on the chart at capture (replay close in replay). */
+  price: number | null;
+  /** Capture wall-clock time (ms epoch). */
+  capturedAt: number;
+  /** Bar Replay active: stamp REPLAY + bar date, never pass off as live. */
+  replay?: { barTime: number } | null;
+  siteUrl: string;
+}
+
+const fmtPrice = (v: number) =>
+  v.toLocaleString(undefined, {
+    maximumFractionDigits: v < 1 ? 6 : v < 100 ? 4 : 2,
+  });
+
+const fmtTime = (t: number) =>
+  new Date(t).toLocaleString([], {
+    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+  });
+
+/**
+ * Footer strip lines for the share image. Honesty locks: replay captures
+ * are stamped REPLAY with the bar date; GOLD keeps its perpetual label;
+ * no buy/sell or signal language anywhere.
+ */
+export function shareFooterLines(input: ShareFooterInput): string[] {
+  const price = input.price !== null && Number.isFinite(input.price)
+    ? ` · ${fmtPrice(input.price)}`
+    : "";
+  const lines = [
+    `${input.symbolLabel} · ${input.interval}${price}`,
+  ];
+  if (input.replay) {
+    lines.push(`▶ REPLAY · bar ${fmtTime(input.replay.barTime)} · captured ${fmtTime(input.capturedAt)}`);
+  } else {
+    lines.push(`Captured ${fmtTime(input.capturedAt)}`);
+  }
+  if (input.symbol.toUpperCase() === "XAUUSDT") {
+    lines.push("Binance XAUUSDT perpetual — not spot XAUUSD");
+  } else if (input.symbol.toUpperCase() === "PAXGUSDT") {
+    lines.push("PAXG token — not spot XAUUSD");
+  }
+  lines.push("ChartedLife Charts — free drawings, alerts & replay");
+  lines.push(input.siteUrl);
+  return lines;
+}
+
+/** File name for the share PNG, e.g. chartedlife-BTCUSDT-15m.png */
+export function shareImageFileName(view: ShareView, replay: boolean): string {
+  const safe = view.symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return `chartedlife-${safe}-${view.interval}${replay ? "-replay" : ""}.png`;
+}

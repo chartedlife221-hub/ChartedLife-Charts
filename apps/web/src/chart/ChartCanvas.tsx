@@ -404,7 +404,10 @@ export function ChartCanvas(p: Props) {
       } else if (d.kind === "vline") {
         ctx.beginPath(); ctx.moveTo(A.x, 0); ctx.lineTo(A.x, g.priceH + g.volH); ctx.stroke();
         const label = new Date(d.a.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        ctx.fillText(label, Math.max(58, A.x + 4), 14);
+        queueLabel({
+          text: label, x: Math.max(58, A.x + 4), y: 14, color: st.color,
+          font: "11px system-ui, sans-serif", priority: 3,
+        });
       } else if (d.kind === "rectangle") {
         fillShape(() => { ctx.beginPath(); ctx.rect(Math.min(A.x, B.x), Math.min(A.y, B.y), Math.abs(B.x - A.x), Math.abs(B.y - A.y)); });
       } else if (d.kind === "ellipse") {
@@ -470,7 +473,7 @@ export function ChartCanvas(p: Props) {
     // zoom/resize/symbol changes re-deconflict). Reserve a bottom strip
     // for the hidden-count chip when overflow is already known.
     // Cluster near S/R levels first, then lay out with an adaptive cap:
-    // as many labels as the plot height fits at 16px spacing (a phone
+    // as many labels as the plot height fits at 19px spacing (a phone
     // plot fits ~30, not a fixed 12). Within a priority class the labels
     // nearest the live price win; the chip counts only labels actually
     // withheld at this zoom, recomputed every render.
@@ -482,10 +485,10 @@ export function ChartCanvas(p: Props) {
         l.x = Math.max(58, g.plotW - ctx.measureText(l.text).width - 52);
       }
     }
-    const capacity = labelCapacity(54, g.priceH - 6, 16);
+    const capacity = labelCapacity(54, g.priceH - 6, 19);
     const reserveBottom = clustered.length > capacity ? 18 : 0;
     const layout = layoutChartLabels(clustered, {
-      minGap: 16, top: 54, bottom: g.priceH - 6 - reserveBottom,
+      minGap: 19, top: 54, bottom: g.priceH - 6 - reserveBottom,
       focusY: lastY, visibleTop: 0, visibleBottom: g.priceH,
     });
     const byId = new Map(clustered.map((l) => [l.id, l]));
@@ -537,11 +540,18 @@ export function ChartCanvas(p: Props) {
     }
     ctx.restore();
 
-    // Price axis labels
+    // Price axis labels, skipping any that would sit under the price
+    // chip or the LIVE/REPLAY pill (pill overlapped an axis label live).
+    const chipHPre = 30;
+    const chipYPre = Math.max(0, Math.min(size.h - TIME_AXIS_H - chipHPre, lastY - chipHPre / 2));
+    const feedYPre = chipYPre >= 20 ? chipYPre - 18 : Math.min(size.h - TIME_AXIS_H - 16, chipYPre + chipHPre + 2);
     ctx.fillStyle = TEXT;
     for (let i = 0; i <= 6; i++) {
       const price = g.scale.min + ((g.scale.max - g.scale.min) * i) / 6;
-      ctx.fillText(fmt(price), g.plotW + 6, priceToY(g.scale, price) + 4);
+      const ay = priceToY(g.scale, price) + 4;
+      if (ay > chipYPre - 2 && ay < chipYPre + chipHPre + 10) continue;
+      if (ay > feedYPre - 2 && ay < feedYPre + 17) continue;
+      ctx.fillText(fmt(price), g.plotW + 6, ay);
     }
     if (p.showRsi) {
       const top = g.priceH + g.volH;
@@ -708,6 +718,24 @@ export function ChartCanvas(p: Props) {
   useEffect(() => {
     if (p.scaleResetSignal) setManualRange(null);
   }, [p.scaleResetSignal]);
+
+  // Snapshot the live viewport on replay entry and restore it on exit,
+  // so replay zoom/scale never leaves the live chart reframed with
+  // empty space (seen live after exiting v0.11.0 replay).
+  const preReplayViewRef = useRef<{ view: ChartView; manualRange: { min: number; max: number } | null } | null>(null);
+  const wasReplayRef = useRef(false);
+  useEffect(() => {
+    if (p.replayMode && !wasReplayRef.current) {
+      preReplayViewRef.current = { view, manualRange };
+    } else if (!p.replayMode && wasReplayRef.current && preReplayViewRef.current) {
+      setView(preReplayViewRef.current.view);
+      setManualRange(preReplayViewRef.current.manualRange);
+      preReplayViewRef.current = null;
+    }
+    wasReplayRef.current = !!p.replayMode;
+    // view/manualRange read only at the entry transition.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.replayMode]);
 
   const resetView = useCallback(() => {
     setView(DEFAULT_VIEW);

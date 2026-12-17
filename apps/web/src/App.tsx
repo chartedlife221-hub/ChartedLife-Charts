@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_DRAWING_STYLE, INTERVAL_MS, alertsPausedForReplay, cloneDrawing, createReplay,
+  decodeShareHash, encodeShareHash, shareFooterLines, shareImageFileName,
   drawingStyle, evaluateAlerts, findGaps, mergeCandles, normalizeSymbolInput, rearmAlert,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
@@ -87,9 +88,19 @@ function saveJson(key: string, value: unknown) {
   }
 }
 
+// A share link (#s=BTCUSDT&tf=15m&clats=1) opens that view for anyone,
+// guest included. It carries view settings only — never drawings,
+// watchlist, alerts or account data. Legal/auth hashes decode to null.
+const INITIAL_SHARE = decodeShareHash(window.location.hash, {
+  symbol: "BTCUSDT", interval: "15m", clats: false,
+});
+const initialSymbol = INITIAL_SHARE &&
+  (SYMBOLS.some((x) => x.symbol === INITIAL_SHARE.symbol) || INITIAL_SHARE.symbol.endsWith("USDT"))
+  ? INITIAL_SHARE.symbol : "BTCUSDT";
+
 export function App() {
-  const [symbol, setSymbol] = useState("BTCUSDT");
-  const [interval, setInterval] = useState<Interval>("15m");
+  const [symbol, setSymbol] = useState(initialSymbol);
+  const [interval, setInterval] = useState<Interval>(INITIAL_SHARE?.interval ?? "15m");
   const [candles, setCandles] = useState<Candle[]>([]);
   const [status, setStatus] = useState<FeedStatus>("loading");
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +108,8 @@ export function App() {
   const [showEma, setShowEma] = useState(true);
   const [showRsi, setShowRsi] = useState(false);
   // CLATS layer is off until the user turns it on (remembered on this device).
-  const [showClats, setShowClats] = useState<boolean>(() => loadStored("chartedlife.showClats") === true);
+  const [showClats, setShowClats] = useState<boolean>(() =>
+    INITIAL_SHARE ? INITIAL_SHARE.clats : loadStored("chartedlife.showClats") === true);
   // Ask CLATS chat: what was said and what it drew (session only, never saved).
   const [askOpen, setAskOpen] = useState(false);
   const [askBusy, setAskBusy] = useState(false);
@@ -146,8 +158,19 @@ export function App() {
   useEffect(() => {
     const onHashChange = () => {
       const doc = legalDocFromHash();
-      if (doc) setLegalDoc(doc);
-      else if (window.location.hash === "") setLegalDoc(null);
+      if (doc) { setLegalDoc(doc); return; }
+      if (window.location.hash === "") { setLegalDoc(null); return; }
+      // Pasted share link while already on the page: apply its view.
+      // Auth redirect hashes decode to null and are ignored entirely.
+      const share = decodeShareHash(window.location.hash, {
+        symbol: "BTCUSDT", interval: "15m", clats: false,
+      });
+      if (share && (SYMBOLS.some((x) => x.symbol === share.symbol) || share.symbol.endsWith("USDT"))) {
+        exitReplayRef.current();
+        setSymbol(share.symbol);
+        setInterval(share.interval);
+        setShowClats(share.clats);
+      }
     };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
@@ -200,6 +223,7 @@ export function App() {
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">(
     () => ("Notification" in window ? Notification.permission : "unsupported"));
   useEffect(() => { saveJson("chartedlife.alerts", alerts); }, [alerts]);
+  const [shareOpen, setShareOpen] = useState(false);
   const [style, setStyle] = useState<DrawingStyle>(() =>
     validateDrawingStyle(loadStored("chartedlife.drawingStyle"), DEFAULT_DRAWING_STYLE));
   const [query, setQuery] = useState("");
@@ -230,6 +254,8 @@ export function App() {
     setReplayPicking(false);
     alertPrevPrices.current.clear(); // fresh alert baselines back on live
   }, []);
+  const exitReplayRef = useRef(exitReplay);
+  exitReplayRef.current = exitReplay;
   const enterReplay = useCallback((startIndex?: number) => {
     const snapshot = candlesRef.current;
     if (snapshot.length < 20) {
@@ -748,6 +774,93 @@ export function App() {
         : "Notifications not enabled — in-app banners still show while Charts is open.");
     }).catch(() => setNotifPermission(Notification.permission));
   }, [showNotice]);
+
+  // Share chart (v0.12.0): image = exactly the visible chart canvas plus
+  // a branded footer strip; link = view settings only (symbol, timeframe,
+  // CLATS on/off), never drawings/watchlist/alerts/account data.
+  const shareView = { symbol, interval, clats: showClats };
+  const copyShareLink = useCallback(async () => {
+    const url = `${window.location.origin}${window.location.pathname}${encodeShareHash(shareView)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showNotice("Share link copied — it opens this symbol, timeframe and CLATS setting. Drawings are not in the link.");
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showNotice("Share link copied — it opens this symbol, timeframe and CLATS setting. Drawings are not in the link.");
+      } catch {
+        showNotice(`Copy this share link: ${url}`);
+      }
+      ta.remove();
+    }
+    setShareOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symbol, interval, showClats, showNotice]);
+
+  const shareChartImage = useCallback(async () => {
+    const canvas = document.querySelector<HTMLCanvasElement>(".chart-wrap canvas");
+    if (!canvas || !last) {
+      showNotice("Chart is not ready to share yet.");
+      return;
+    }
+    try {
+      const dpr = window.devicePixelRatio || 1;
+      const lines = shareFooterLines({
+        symbolLabel: info.label, symbol, interval,
+        price: last.close, capturedAt: Date.now(),
+        replay: replay ? { barTime: last.time } : null,
+        siteUrl: `${window.location.host}${window.location.pathname}`,
+      });
+      const footerH = Math.round((lines.length * 18 + 18) * dpr);
+      const out = document.createElement("canvas");
+      out.width = canvas.width;
+      out.height = canvas.height + footerH;
+      const ctx = out.getContext("2d");
+      if (!ctx) throw new Error("canvas unavailable");
+      ctx.fillStyle = "#0a0f16";
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(canvas, 0, 0);
+      // Gold rule + footer text, scaled by dpr so the PNG stays legible.
+      ctx.fillStyle = "#c9a24b";
+      ctx.fillRect(0, canvas.height, out.width, Math.max(2, 2 * dpr));
+      ctx.textBaseline = "top";
+      lines.forEach((line, i) => {
+        const first = i === 0;
+        const brand = line.startsWith("ChartedLife Charts");
+        ctx.font = `${first || brand ? "700 " : ""}${Math.round((first ? 15 : 12.5) * dpr)}px system-ui, sans-serif`;
+        ctx.fillStyle = first ? "#ffffff" : brand ? "#e8c877" : "#a7b4c4";
+        ctx.fillText(line, Math.round(14 * dpr), canvas.height + Math.round((10 + i * 18) * dpr));
+      });
+      const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("image export failed");
+      const file = new File([blob], shareImageFileName(shareView, replay !== null), { type: "image/png" });
+      const nav = navigator as Navigator & {
+        canShare?: (data: { files: File[] }) => boolean;
+        share?: (data: { files: File[]; title: string }) => Promise<void>;
+      };
+      if (nav.share && nav.canShare?.({ files: [file] })) {
+        await nav.share({ files: [file], title: `${info.label} ${interval} — ChartedLife Charts` });
+        showNotice(replay ? "Replay chart image shared — stamped REPLAY." : "Chart image shared.");
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = file.name;
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+        showNotice(replay ? "Replay chart image downloaded — stamped REPLAY." : "Chart image downloaded.");
+      }
+      setShareOpen(false);
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return; // user closed share sheet
+      showNotice(`Share image failed: ${e instanceof Error ? e.message : "unknown error"}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [symbol, interval, showClats, info.label, last, replay, showNotice]);
   const activeAlertCount = alerts.filter((a) => a.state === "active").length;
 
   const gaps = useMemo(
@@ -1167,7 +1280,7 @@ export function App() {
       </div>
 
       <div className="content">
-        <main>
+        <main className={replay ? "replay-active" : undefined}>
           {info.pair ? (
             <ChartCanvas
               key={`${symbol}-${interval}`}
@@ -1326,6 +1439,15 @@ export function App() {
               ⏪
             </button>
             <button
+              className={shareOpen ? "rail-btn on share-rail-btn" : "rail-btn share-rail-btn"}
+              onClick={() => { setShareOpen((o) => !o); setOpenPanel(null); }}
+              aria-expanded={shareOpen}
+              aria-label="Share chart image or link"
+              title="Share chart (free)"
+            >
+              ⤴
+            </button>
+            <button
               className={alertsOpen ? "rail-btn on alerts-rail-btn" : "rail-btn alerts-rail-btn"}
               onClick={() => { setAlertsOpen((o) => !o); setOpenPanel(null); }}
               aria-expanded={alertsOpen}
@@ -1396,6 +1518,26 @@ export function App() {
               </div>
             )}
           </div>
+          {shareOpen && (
+            <div className="share-panel" role="dialog" aria-label="Share chart">
+              <div className="drawer-head">
+                <strong>⤴ Share chart</strong>
+                <button className="icon-btn drawer-close" aria-label="Close share" onClick={() => setShareOpen(false)}>✕</button>
+              </div>
+              <p className="alerts-note">
+                Image shows the chart exactly as you see it{replay ? ", stamped REPLAY with the bar date" : ""},
+                with a ChartedLife footer. The link shares this symbol,
+                timeframe and CLATS setting only — drawings, watchlist and
+                alerts are never in the link.
+              </p>
+              <button className="option selected alerts-create" onClick={() => void shareChartImage()}>
+                Share image (PNG)
+              </button>
+              <button className="option alerts-create" onClick={() => void copyShareLink()}>
+                Copy share link
+              </button>
+            </div>
+          )}
           {replayPicking && !replay && (
             <div className="replay-pick" role="status">
               <span>▶ Bar Replay — tap a candle to start there. {candles.length} bars loaded.</span>
@@ -1514,7 +1656,7 @@ export function App() {
 
       <footer>
         Charting and research only — no order placement, no profitability claims.
-        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.11.0
+        Gold is the Binance XAUUSDT perpetual: it tracks gold closely but is not spot XAUUSD and trades 24/7. Data may be delayed or interrupted. · v0.12.0
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>

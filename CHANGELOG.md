@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.12.0 — share chart + replay polish (2026-12-17)
+
+- Share chart, free: ⤴ rail button opens a small sheet. Share image
+  renders the chart exactly as shown (candles, drawings, CLATS marks)
+  to a PNG with a ChartedLife footer — symbol, timeframe, price,
+  capture time, site URL — via the phone share sheet where available,
+  download elsewhere. Copy share link encodes symbol + timeframe +
+  CLATS on/off only (#s=BTCUSDT&tf=15m&clats=1); opening it loads that
+  view for anyone, guest included. Drawings, watchlist, alerts and
+  account data are never in the image footer or the link. Replay
+  captures are stamped REPLAY with the bar date, never passed off as
+  live; GOLD images keep the Binance XAUUSDT perpetual not-spot label.
+- Replay minor fixes from the v0.11.0 phone check: prompt bar no
+  longer covers the LIVE pill; chart reserves space above the replay
+  controls so date-axis labels stay readable; price-axis labels under
+  the LIVE/REPLAY pill are suppressed instead of overlapped; chart
+  labels get wider 19px spacing and vertical-line labels join the
+  deconfliction layout; exiting replay restores the exact pre-replay
+  viewport/scale; "Alert on touch" is hidden with a paused note during
+  replay; alerts drawer leaves a wider backdrop tap target and alert
+  rows wrap cleanly.
+- Share link/footer logic unit-tested (encode/decode round-trip,
+  invalid params, privacy/terms/auth hash coexistence, replay stamp,
+  GOLD label).
+
 ## v0.11.0 — free Bar Replay (2026-12-17)
 
 - Week 2 daily hook: Bar Replay is free here (TradingView charges for

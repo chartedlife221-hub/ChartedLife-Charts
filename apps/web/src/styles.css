@@ -866,3 +866,29 @@ footer { font-size: 11px; opacity: .85; }
   .replay-pick { left: 54px; transform: none; max-width: calc(100% - 62px); border-radius: 16px; flex-wrap: wrap; }
   .replay-bar { left: 54px; }
 }
+
+/* v0.12.0 share chart + replay minor fixes */
+/* Replay prompt clears the price axis / LIVE pill on the right. */
+.replay-pick { right: 84px; left: 58px; transform: none; max-width: none; flex-wrap: wrap; }
+/* Reserve space under the chart while replay controls show, so the
+   date axis stays readable above the controls panel. */
+main.replay-active .chart-wrap { bottom: 178px; }
+.share-rail-btn { margin-top: auto; font-size: 17px; width: 44px; height: 44px; min-height: 44px; }
+.alerts-rail-btn { margin-top: 0; }
+.share-panel {
+  position: absolute; left: 58px; top: 44px; z-index: 36; width: min(320px, calc(100% - 150px));
+  padding: 12px 14px 14px; border-radius: 16px;
+  background: rgba(16,21,29,.97); border: 1px solid rgba(201,162,75,.55);
+  box-shadow: 0 16px 40px rgba(0,0,0,.55);
+}
+.share-panel .option { min-height: 48px; }
+/* Alerts drawer: leave a real backdrop tap target on phone. */
+@media (max-width: 640px) {
+  .alerts-drawer { width: min(82vw, 340px); }
+  .replay-pick { left: 54px; right: 80px; max-width: none; }
+  main.replay-active .chart-wrap { bottom: 192px; }
+  .share-panel { left: 54px; width: min(320px, calc(100% - 140px)); }
+}
+/* Alert rows: wrap words, not orphaned fragments. */
+.alert-main small { overflow-wrap: break-word; }
+.alert-actions .mini-btn { padding: 4px 8px; }
