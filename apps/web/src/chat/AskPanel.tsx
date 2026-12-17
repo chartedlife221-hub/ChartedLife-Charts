@@ -30,14 +30,16 @@ export function AskPanel(p: Props) {
   const wasMinimized = useRef(p.minimized);
   useEffect(() => {
     const list = listRef.current;
-    if (!list) return;
-    if (wasMinimized.current && !p.minimized) {
-      // Expanding: open at the start of the latest answer, not the end.
+    if (!list || p.minimized) { wasMinimized.current = p.minimized; return; }
+    const lastMsg = p.messages[p.messages.length - 1];
+    if (lastMsg?.from === "clats" || wasMinimized.current) {
+      // Answer opens at its TOP (scrollTop of the answer start),
+      // never scrolled to the end of a long answer.
       const answers = list.querySelectorAll(".ask-clats");
       const lastAnswer = answers[answers.length - 1] as HTMLElement | undefined;
-      list.scrollTo({ top: lastAnswer ? Math.max(0, lastAnswer.offsetTop - 8) : list.scrollHeight });
-    } else if (!p.minimized) {
-      list.scrollTo({ top: list.scrollHeight });
+      list.scrollTop = lastAnswer ? Math.max(0, lastAnswer.offsetTop - 8) : 0;
+    } else {
+      list.scrollTop = list.scrollHeight;
     }
     wasMinimized.current = p.minimized;
   }, [p.messages, p.busy, p.minimized]);
@@ -67,7 +69,7 @@ export function AskPanel(p: Props) {
     <section className="ask-panel" aria-label="Ask CLATS">
       <header className="ask-head">
         <strong>Ask CLATS</strong>
-        <span className="ask-sub">Rule-based, not AI. No buy/sell advice.{p.meta ? ` Marks: ${p.meta}.` : ""}</span>
+        <span className="ask-sub">Rule-based · not AI{p.meta ? ` · Marks: ${p.meta}` : ""}</span>
         {p.marksShown > 0 && (
           <button className="mini-btn ask-clear" onClick={p.onClear}>Clear {p.marksShown} marks</button>
         )}

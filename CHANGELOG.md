@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.13.1 — horizontal overflow regression fix (2026-12-17)
+
+Live re-audit of v0.13.0 rated 6/10: functional fixes landed, but
+~80px horizontal overflow dominated (header truncated, Profile and
+drawer/toolbar actions off-screen, pills overlapping Pulse).
+
+- Root causes fixed: pills now float below the measured header+Pulse
+  height instead of a fixed 114px offset; Pulse strip wraps to two
+  lines (strongest/weakest always visible, no hidden sideways
+  scroll); header grid columns can shrink (minmax(0,1fr), Watchlist
+  icon-only under 380px); drawers/panels capped at 100dvw incl.
+  padding; drawing toolbar wraps so Edit/Delete are always
+  on-screen; text editor width/clamp match so Cancel is never
+  clipped; global overflow-x clip guard.
+- Footer one line ("Charting only · GOLD = perp · v0.13.1" + Privacy/Terms, 44px link hit areas).
+- Ask CLATS answers open scrolled to the answer top, quick chips
+  wrap instead of clipping, duplicate disclaimer removed (answer
+  keeps the one disclaimer).
+- Profile: Decision Desk entry first (visible, not below fold),
+  Delete demoted to a small text button below Sign out,
+  "Synced 08:28 PM" without stray period.
+- Search error reads exactly "No Binance pair ZZZQQ/USDT found";
+  backdrop dim matches other panels.
+- Text hint hides while the editor is open; top-left stack
+  (OHLC/legend/fit/hint) spaced below the pills row, one line each.
+- Replay/picking Pulse strip shows REPLAY state, never "Live";
+  picker card clears the legend/fit stack.
+- Symbol/timeframe switch clears candles in the same render, so no
+  stale-candle flash under the new label; skeleton shows instead.
+
 ## v0.13.0 — UI foundation (2026-12-17)
 
 From the full live + code UI/UX audit (`docs/ui-ux-audit-v0122.md`),

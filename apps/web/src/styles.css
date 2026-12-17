@@ -1079,3 +1079,72 @@ header:has(.search-box.expanded)>.symbol-btn,header:has(.search-box.expanded)>bu
   .clats-legend{top:88px}
   .offscreen-marks{top:120px}
 }
+
+/* v0.13.1 overflow regression fix (live re-audit: ~80px horizontal
+   overflow, pills overlapping Pulse, drawers/toolbar off-screen).
+   Root causes: fixed 114px pill offset vs taller real top stack,
+   nowrap Pulse strip with hidden scroll, 372px toolbar holding
+   444px of buttons, text-editor clamp narrower than the editor,
+   min-widths that could not shrink. */
+html,body{overflow-x:clip;max-width:100dvw}
+.app{max-width:100dvw;overflow-x:clip}
+.top-stack{min-width:0}
+header{grid-template-columns:minmax(0,1fr) 44px auto 44px;max-width:100dvw}
+.symbol-btn{min-width:0}
+.symbol-btn strong,.symbol-btn span{max-width:100%}
+.watchlist-btn{padding:0 12px;white-space:nowrap}
+.profile-btn{width:44px;padding:0}
+@media(max-width:380px){.watchlist-label{display:none}.watchlist-btn{width:44px;padding:0;justify-content:center}}
+/* Pulse wraps: line 1 price/live/mood, line 2 strongest/weakest.
+   Nothing scrolls sideways, nothing hides off-screen. */
+.pulse-strip{flex-wrap:wrap;overflow:visible;row-gap:4px;max-width:calc(100dvw - 20px)}
+.pulse-mood,.pulse-strip .chg-up,.pulse-strip .chg-down{min-width:0}
+.pulse-chip{flex:1 1 42%;min-width:0;min-height:44px;justify-content:space-between}
+.pulse-chip b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Pills float below the MEASURED top stack, never over Pulse. */
+.control-bar{top:calc(var(--top-stack-h,150px) + 8px);right:10px;max-width:calc(100dvw - 20px);flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:640px){.control-bar{top:calc(var(--top-stack-h,150px) + 8px);right:8px}}
+/* Top-left stack below pills row: OHLC, legend, fit, hint — no overlap */
+.ohlc{top:54px;left:58px;max-width:calc(100% - 140px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clats-legend{top:86px;left:58px;max-width:calc(100% - 140px);white-space:nowrap;overflow:hidden}
+.clats-legend span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.offscreen-marks{top:118px;left:58px}
+.draw-hint{top:158px;left:58px;max-width:calc(100% - 140px)}
+@media(max-width:640px){.ohlc,.clats-legend,.offscreen-marks,.draw-hint{left:54px}}
+/* Drawers/panels contained incl. padding, real backdrop strip */
+.watchlist-drawer,.alerts-drawer{box-sizing:border-box;max-width:calc(100dvw - 48px)}
+@media(max-width:640px){.watchlist-drawer,.alerts-drawer{width:min(82dvw,330px);right:0}}
+.watch-row,.search-row{min-width:0}
+.search-main{min-width:0}
+.search-main span,.search-main small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.watch-row .icon-btn,.search-row .icon-btn{flex:none}
+.panel,.profile-panel,.share-panel,.ask-panel{max-width:calc(100dvw - 16px);box-sizing:border-box}
+.profile-panel{right:8px;width:min(340px,calc(100dvw - 16px))}
+.profile-panel .option{width:100%;margin-top:8px}
+.danger-link{display:block;margin:14px auto 2px;min-height:44px;padding:0 12px;background:none;border:0;color:var(--red);font-size:var(--text-small);text-decoration:underline}
+/* Drawing toolbar wraps: Edit/Delete always on-screen, no swipe */
+.drawing-toolbar{max-width:calc(100% - 16px)}
+.dt-row{flex-wrap:wrap;overflow:visible}
+.dt-btn{flex:1 1 52px;max-width:72px}
+/* Text editor fully on-screen */
+.text-editor{width:min(330px,calc(100% - 64px));box-sizing:border-box}
+.text-editor input{flex:1;min-width:0;width:auto}
+.text-editor button{flex:none;padding:0 12px}
+/* Ask chips wrap, no mask clipping */
+.ask-quick{flex-wrap:wrap;overflow:visible;-webkit-mask-image:none;mask-image:none}
+.ask-quick .chip{flex:1 1 auto}
+/* Search backdrop dim consistent with panels */
+.search-box .panel-backdrop{background:rgba(4,7,11,.55)}
+.search-results{max-width:calc(100dvw - 20px)}
+/* Footer one line, 44px link hit areas without height blowup */
+footer{flex-wrap:nowrap;padding:0 8px env(safe-area-inset-bottom);min-height:44px}
+.footer-copy{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.footer-link{flex:none;min-height:44px;padding:0 8px}
+/* Zoom stack: keep 44px hit area, hug axis edge, translucent */
+.chart-controls{right:74px;bottom:30px}
+@media(max-width:400px){.chart-controls{right:66px}}
+.chart-controls button{background:rgba(20,27,38,.62)}
+/* Replay picker clears legend/fit badge stack */
+.replay-pick{top:158px}
+.profile-panel>.option:first-of-type{width:calc(100% - 54px)}
+.search-box.expanded input,.search-box.expanded .search-cancel{position:relative;z-index:126}

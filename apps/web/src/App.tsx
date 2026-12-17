@@ -266,6 +266,15 @@ export function App() {
   // off in replay (it reads other timeframes live); alerts pause.
   const [replay, setReplay] = useState<{ state: ReplayState; snapshot: Candle[] } | null>(null);
   const [replayPicking, setReplayPicking] = useState(false);
+  const topStackRef = useRef<HTMLDivElement>(null);
+  const [topStackH, setTopStackH] = useState(0);
+  useEffect(() => {
+    const el = topStackRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setTopStackH(el.offsetHeight));
+    ro.observe(el); setTopStackH(el.offsetHeight);
+    return () => ro.disconnect();
+  }, []);
   // Measured replay-controls height: the chart reserves exactly this
   // much bottom space so date-axis labels clear the panel at any
   // phone width (a fixed reserve failed when panel text wrapped).
@@ -541,7 +550,7 @@ export function App() {
         await validateSymbol(target.pair);
       } catch (e) {
         setSearchBusy(false);
-        setSearchError(e instanceof Error && !/failed to fetch/i.test(e.message) ? e.message : `No Binance pair ${target.symbol.replace(/USDT$/, "")}/USDT found. Check the ticker and try again.`);
+        setSearchError(e instanceof Error && !/failed to fetch/i.test(e.message) ? e.message : `No Binance pair ${target.symbol.replace(/USDT$/, "")}/USDT found`);
         return;
       }
       setSearchBusy(false);
@@ -552,6 +561,7 @@ export function App() {
       });
     }
     exitReplay(); // symbol switch always returns to live first
+    setCandles([]); setStatus("loading"); // no stale-candle flash under new label
     setSymbol(target.symbol);
     setSearchOpen(false);
     setSearchExpanded(false);
@@ -974,7 +984,8 @@ export function App() {
   const pulseMood = pulseAvg === null ? "Waiting for live data" : pulseAvg > 0.5 ? "Risk-on" : pulseAvg < -0.5 ? "Risk-off" : "Balanced";
 
   return (
-    <div className="app">
+    <div className="app" style={topStackH ? ({ "--top-stack-h": `${topStackH}px` } as React.CSSProperties) : undefined}>
+      <div className="top-stack" ref={topStackRef}>
       <header>
         <button
           className="symbol-btn"
@@ -1053,11 +1064,12 @@ export function App() {
           )}
         </div>
         <button
-          className={watchlistOpen ? "active" : ""}
+          className={watchlistOpen ? "watchlist-btn active" : "watchlist-btn"}
+          aria-label="Watchlist"
           onClick={() => setWatchlistOpen(!watchlistOpen)}
           aria-expanded={watchlistOpen}
         >
-          <Icon name="star" size={18} /> Watchlist
+          <Icon name="star" size={18} /><span className="watchlist-label">Watchlist</span>
         </button>
         <button
           className="profile-btn"
@@ -1071,13 +1083,14 @@ export function App() {
           <span className="dot" /> {replay ? "REPLAY" : status}
         </div>
       </header>
-      {replay && last ? (
+      {(replay || replayPicking) && last ? (
         <section className="pulse-strip pulse-replay" aria-label="Bar Replay status">
           <span className="pulse-tag">Replay</span>
           <strong>{last.close.toLocaleString()}</strong>
           <span className="pulse-live">
-            {new Date(last.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
-            {" · alerts paused"}
+            {replay
+              ? `${new Date(last.time).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · alerts paused`
+              : "Pick a candle to start · not live prices in replay"}
           </span>
         </section>
       ) : (
@@ -1107,17 +1120,21 @@ export function App() {
         )}
       </section>
       )}
+      </div>
       {profileOpen && (
         <div className="profile-panel" role="dialog" aria-label="Profile">
+          <button className="option" data-panel-root onClick={() => { setProfileOpen(false); setOpenPanel("plan"); }}>
+            Decision Desk — coming soon
+          </button>
           {cloudUser ? (
             <>
               <h3>{cloudUser.email ?? "Signed in"}</h3>
               <p>Signed in. Watchlist, drawings, alerts and settings sync to your account and follow you across devices.</p>
-              {syncMsg && <p role="status">{syncMsg}{syncAt ? ` ${new Date(syncAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}</p>}
+              {syncMsg && <p role="status">{syncMsg.replace(/\.$/, "")}{syncAt ? ` ${new Date(syncAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}</p>}
               <button className="option" onClick={exportMyData}>Export my data (JSON)</button>
               <button className="option" onClick={() => { void signOutCloud(); setProfileOpen(false); }}>Sign out</button>
               {!confirmDelete ? (
-                <button className="option danger" onClick={() => setConfirmDelete(true)}>Delete my cloud data</button>
+                <button className="danger-link" onClick={() => setConfirmDelete(true)}>Delete my cloud data</button>
               ) : (
                 <>
                   <p>Delete your synced watchlist, drawings, alerts and settings from the cloud and sign out? This cannot be undone. Export first if you want a copy. To delete the account itself, email chartedlife221@gmail.com.</p>
@@ -1161,9 +1178,6 @@ export function App() {
             </>
           )}
           {!cloudUser && <button className="option" onClick={exportMyData}>Export my data (JSON)</button>}
-          <button className="option" data-panel-root onClick={() => { setProfileOpen(false); setOpenPanel("plan"); }}>
-            Decision Desk — coming soon
-          </button>
           <p>
             <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy Policy</button>
             <button className="footer-link" onClick={() => openLegal("terms")}>Terms of Use</button>
@@ -1222,7 +1236,7 @@ export function App() {
                 <button
                   key={i}
                   className={i === interval ? "option selected" : "option"}
-                  onClick={() => { exitReplay(); setInterval(i); setOpenPanel(null); }}
+                  onClick={() => { exitReplay(); setCandles([]); setStatus("loading"); setInterval(i); setOpenPanel(null); }}
                 >
                   {i}
                 </button>
@@ -1768,7 +1782,7 @@ export function App() {
       </div>
 
       <footer title="Charting and research only — no order placement, no profitability claims. Gold is the Binance XAUUSDT perpetual: tracks gold closely, not spot XAUUSD, trades 24/7. Data may be delayed or interrupted.">
-        <span>Charting only · no orders · no profit claims · GOLD = XAUUSDT perp, not spot · v0.13.0</span>
+        <span className="footer-copy">Charting only · GOLD = perp · v0.13.1</span>
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>

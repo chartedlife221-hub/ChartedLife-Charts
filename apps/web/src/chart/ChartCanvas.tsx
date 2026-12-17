@@ -1015,7 +1015,7 @@ export function ChartCanvas(p: Props) {
       {textEdit && (
         <form
           className="text-editor"
-          style={{ left: Math.max(56, Math.min(textEdit.x, size.w - 250)), top: Math.max(44, Math.min(textEdit.y, size.h - 120)) }}
+          style={{ left: Math.max(56, Math.min(textEdit.x, Math.max(56, size.w - 346))), top: Math.max(44, Math.min(textEdit.y, size.h - 120)) }}
           onSubmit={(e) => {
             e.preventDefault();
             const text = textDraft.trim().slice(0, 500);
@@ -1037,7 +1037,7 @@ export function ChartCanvas(p: Props) {
           <button type="button" aria-label="Cancel text" onClick={() => { setTextEdit(null); p.onToolChange("cursor"); }}>Cancel</button>
         </form>
       )}
-      {p.tool !== "cursor" && (
+      {p.tool !== "cursor" && !textEdit && (
         <div className="draw-hint">
           {draft ? "Drag to the end point, release to place"
             : p.tool === "hline" || p.tool === "vline" || p.tool === "text"
