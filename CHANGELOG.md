@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.16.2 — Targeted Arabic live-audit fixes (2026-12-18)
+
+- Pill row and footer keep their outer borders inside the phone
+  viewport in EN and AR (Ask CLATS / 15m / language pill no longer
+  clip at the edge); no horizontal overflow.
+- Ask pill hamza (اسأل) gets vertical room so it renders visibly.
+- Replay Pulse keeps USD/KWD, ≈KWD hint, USD Basket and the
+  daily-reference/not-DXY honesty note visible during replay
+  prompt and running states; REPLAY badge and LIVE restore intact.
+- Privacy/Terms English body is LTR inside Arabic pages, so
+  sentence punctuation aligns correctly; Arabic headings preserved.
+
 ## v0.16.1 — Arabic live-audit fixes (2026-12-18)
 
 - Percent values (Pulse, FX basket, watchlist/search) are LTR

@@ -1084,6 +1084,17 @@ export function App() {
   const pulseBest = pulseRows.length ? [...pulseRows].sort((a, b) => b.ticker!.changePct - a.ticker!.changePct)[0] : null;
   const pulseWorst = pulseRows.length ? [...pulseRows].sort((a, b) => a.ticker!.changePct - b.ticker!.changePct)[0] : null;
   const pulseMood = pulseAvg === null ? t("waitingLive") : pulseAvg > 0.5 ? t("riskOn") : pulseAvg < -0.5 ? t("riskOff") : t("balanced");
+  const pulseFx = fxCache ? (
+      
+        <div className="pulse-fx" title={`Daily reference rates from Frankfurter (blended), fixing ${fxCache.reference.date}. Not live quotes. USD Basket is our equal-weight geometric proxy of EUR/JPY/GBP/CAD/SEK/CHF vs USD, rebased to 100 on ${fxCache.basketBaseDate} — not DXY. KWD hint mixes the daily FX reference with the live USD price, so it is approximate. 1 KWD = ${(1 / fxCache.reference.usdKwd).toFixed(3)} USD.`}>
+          <span className="pulse-fx-item"><small>USD/KWD</small><b>{fxCache.reference.usdKwd.toFixed(4)}</b></span>
+          {last && symbol.endsWith("USDT") && (
+            <span className="pulse-fx-item"><small>≈ KWD</small><b>{(last.close * fxCache.reference.usdKwd).toLocaleString(undefined, { maximumFractionDigits: last.close * fxCache.reference.usdKwd >= 100 ? 0 : 2 })}</b></span>
+          )}
+          <span className="pulse-fx-item"><small>{t("usdBasket")}</small><b>{basketLevel(fxCache).toFixed(1)}</b><span className={fxCache.reference.basketChangePct >= 0 ? "chg-up" : "chg-down"}>{fxCache.reference.basketChangePct >= 0 ? "+" : ""}{fxCache.reference.basketChangePct.toFixed(2)}%</span></span>
+          <span className="pulse-fx-note">{t("dailyRef")} · {new Date(`${fxCache.reference.date}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "UTC" })}{fxStale ? ` · ${t("stale")}` : ""} · {t("notDxy")} · Frankfurter</span>
+        </div>
+  ) : null;
 
   return (
     <div className="app" dir={languageDir(lang)} lang={lang} style={topStackH ? ({ "--top-stack-h": `${topStackH}px` } as React.CSSProperties) : undefined}>
@@ -1194,6 +1205,7 @@ export function App() {
               ? `${new Date(last.time).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${t("replayAlertsPaused")}`
               : t("replayPickHint")}
           </span>
+          {pulseFx}
         </section>
       ) : (
       <section className="pulse-strip" aria-label={t("pulse")}>
@@ -1220,16 +1232,7 @@ export function App() {
             <span className={pulseWorst.ticker!.changePct >= 0 ? "chg-up" : "chg-down"}>{pulseWorst.ticker!.changePct >= 0 ? "+" : ""}{pulseWorst.ticker!.changePct.toFixed(2)}%</span>
           </button>
         )}
-        {fxCache && (
-          <div className="pulse-fx" title={`Daily reference rates from Frankfurter (blended), fixing ${fxCache.reference.date}. Not live quotes. USD Basket is our equal-weight geometric proxy of EUR/JPY/GBP/CAD/SEK/CHF vs USD, rebased to 100 on ${fxCache.basketBaseDate} — not DXY. KWD hint mixes the daily FX reference with the live USD price, so it is approximate. 1 KWD = ${(1 / fxCache.reference.usdKwd).toFixed(3)} USD.`}>
-            <span className="pulse-fx-item"><small>USD/KWD</small><b>{fxCache.reference.usdKwd.toFixed(4)}</b></span>
-            {last && symbol.endsWith("USDT") && (
-              <span className="pulse-fx-item"><small>≈ KWD</small><b>{(last.close * fxCache.reference.usdKwd).toLocaleString(undefined, { maximumFractionDigits: last.close * fxCache.reference.usdKwd >= 100 ? 0 : 2 })}</b></span>
-            )}
-            <span className="pulse-fx-item"><small>{t("usdBasket")}</small><b>{basketLevel(fxCache).toFixed(1)}</b><span className={fxCache.reference.basketChangePct >= 0 ? "chg-up" : "chg-down"}>{fxCache.reference.basketChangePct >= 0 ? "+" : ""}{fxCache.reference.basketChangePct.toFixed(2)}%</span></span>
-            <span className="pulse-fx-note">{t("dailyRef")} · {new Date(`${fxCache.reference.date}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "UTC" })}{fxStale ? ` · ${t("stale")}` : ""} · {t("notDxy")} · Frankfurter</span>
-          </div>
-        )}
+        {pulseFx}
       </section>
       )}
       </div>

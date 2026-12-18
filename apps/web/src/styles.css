@@ -1379,3 +1379,17 @@ footer{gap:2px}
 }
 /* Arabic hamza (اسأل) must not clip: roomier line-height in RTL pills/buttons */
 [dir="rtl"] .pill,[dir="rtl"] .option,[dir="rtl"] .footer-link{line-height:1.6}
+
+/* v0.16.2 targeted live-audit fixes */
+/* 1. Pill row + footer: keep outer borders inside phone viewport EN+AR */
+.control-bar{right:12px;left:62px;max-width:calc(100dvw - 74px);box-sizing:border-box;padding-inline-end:2px}
+footer{padding-inline:10px;box-sizing:border-box}
+@media(max-width:640px){.control-bar{right:10px;left:58px;max-width:calc(100dvw - 68px)}}
+@media(max-width:480px){footer{padding-inline:8px}}
+/* 2. Ask pill hamza (اسأل): vertical room so the hamza never clips */
+[dir="rtl"] .pill{line-height:1.7;padding-top:2px;padding-bottom:2px;overflow:visible}
+/* 3. Replay Pulse: FX/honesty row stays visible, wraps full-width */
+.pulse-replay .pulse-fx{flex:1 1 100%}
+/* 4. Legal English body inside Arabic pages: LTR punctuation/alignment,
+   Arabic headings keep RTL */
+.legal-body p{direction:ltr;text-align:left;unicode-bidi:isolate}

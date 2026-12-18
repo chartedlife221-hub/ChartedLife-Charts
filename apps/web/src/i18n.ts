@@ -185,7 +185,7 @@ const en = {
   closeWatchlist: "Close watchlist",
   watchlistEmpty: "Watchlist is empty. Search a symbol and tap the star to add it.",
   addSymbol: "Add symbol",
-  footerCopy: "Charting only · GOLD perp · v0.16.1",
+  footerCopy: "Charting only · GOLD perp · v0.16.2",
   footerTitle: "Charting and research only — no order placement, no profitability claims. Gold is the Binance XAUUSDT perpetual: tracks gold closely, not spot XAUUSD, trades 24/7. Data may be delayed or interrupted.",
   // tools
   toolLines: "Lines",
@@ -556,7 +556,7 @@ const ar: Record<StringKey, string> = {
   closeWatchlist: "إغلاق قائمة المراقبة",
   watchlistEmpty: "قائمة المراقبة فارغة. ابحث عن رمز واضغط النجمة لإضافته.",
   addSymbol: "إضافة رمز",
-  footerCopy: "رسم بياني فقط · GOLD perp · v0.16.1",
+  footerCopy: "رسم بياني فقط · GOLD perp · v0.16.2",
   footerTitle: "رسم بياني وبحث فقط — لا تنفيذ أوامر، لا ادعاءات ربحية. الذهب هو عقد Binance XAUUSDT الدائم: يتبع الذهب عن قرب، ليس XAUUSD الفوري، ويُتداول 24/7. قد تتأخر البيانات أو تنقطع.",
   toolLines: "خطوط",
   toolShapes: "أشكال",
