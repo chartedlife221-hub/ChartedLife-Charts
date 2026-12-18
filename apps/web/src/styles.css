@@ -1355,3 +1355,27 @@ footer{color:#9fb0c2}
 @media(max-width:640px){
   [dir="rtl"] .watchlist-drawer,[dir="rtl"] .alerts-drawer{right:auto;left:0;box-shadow:12px 0 32px rgba(0,0,0,.5)}
 }
+
+/* v0.16.1 live-audit fixes (AR/EN) */
+/* % values are LTR isolates: sign must lead (+3.86%), never trail in RTL */
+.chg-up,.chg-down{direction:ltr;unicode-bidi:isolate}
+.pulse-fx-item b,.pulse-chip b{direction:ltr;unicode-bidi:isolate}
+/* Replay Pulse must not collapse/squeeze: wrap note to its own line, keep height */
+.pulse-replay{flex-wrap:wrap;min-height:64px;align-content:center;row-gap:2px}
+.pulse-replay .pulse-live{flex:1 1 100%;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+/* Profile: close at inline-end, Plan/first button clear of it, labels centred */
+.profile-panel .drawer-close{right:auto;inset-inline-end:10px}
+.profile-panel .option{text-align:center}
+.profile-panel>.option:first-of-type{width:calc(100% - 54px);margin-inline-end:54px;padding-inline:12px}
+.profile-panel h3{margin-inline-end:40px}
+/* Footer: version must never truncate on phone */
+footer{gap:2px}
+.footer-copy{flex:1 1 auto}
+@media(max-width:480px){
+  footer{padding:0 4px env(safe-area-inset-bottom)}
+  .footer-copy{font-size:10.5px}
+  .footer-link{padding:0 5px;font-size:11px}
+  .lang-toggle{padding:0 10px}
+}
+/* Arabic hamza (اسأل) must not clip: roomier line-height in RTL pills/buttons */
+[dir="rtl"] .pill,[dir="rtl"] .option,[dir="rtl"] .footer-link{line-height:1.6}

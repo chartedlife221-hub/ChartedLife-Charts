@@ -69,6 +69,7 @@ type Drag =
   | { type: "endpoint"; id: string; which: "a" | "b" | "c" }
   | { type: "body"; id: string; start: Anchor; orig: Drawing };
 
+const dateLocale = (lang: Language) => (lang === "ar" ? "ar-KW-u-nu-latn" : undefined);
 const fmt = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toPrecision(4));
 
 export function ChartCanvas(p: Props) {
@@ -216,6 +217,8 @@ export function ChartCanvas(p: Props) {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.direction = "ltr";
+    ctx.textAlign = "left";
     // Lively premium chart background: deep navy with gold/teal/blue ambience.
     const bg = ctx.createLinearGradient(0, 0, size.w, size.h);
     bg.addColorStop(0, "#14202f");
@@ -692,6 +695,7 @@ export function ChartCanvas(p: Props) {
     for (let i = 0; i <= 6; i++) {
       const price = g.scale.min + ((g.scale.max - g.scale.min) * i) / 6;
       const ay = priceToY(g.scale, price) + 4;
+      if (ay < 54) continue; // top label sits behind the pill row
       if (ay > chipYPre - 2 && ay < chipYPre + chipHPre + 10) continue;
       if (ay > feedYPre - 2 && ay < feedYPre + 17) continue;
       ctx.fillText(fmt(price), g.plotW + 6, ay);
@@ -715,11 +719,12 @@ export function ChartCanvas(p: Props) {
       const day = d.getDate();
       const withDate = p.interval !== "1d" && day !== lastLabelDay;
       const label = p.interval === "1d"
-        ? d.toLocaleDateString([], { month: "short", day: "numeric" })
-        : (withDate ? `${d.toLocaleDateString([], { month: "short", day: "numeric" })} · ` : "") +
-          d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      const x = Math.max(54, Math.min(g.xForIndex(i) - 16, g.plotW - (withDate ? 96 : 42)));
-      if (x - lastLabelX < 76) continue;
+        ? d.toLocaleDateString(dateLocale(p.lang), { month: "short", day: "numeric" })
+        : (withDate ? `${d.toLocaleDateString(dateLocale(p.lang), { month: "short", day: "numeric" })} · ` : "") +
+          d.toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" });
+      const w = ctx.measureText(label).width;
+      const x = Math.max(54, Math.min(g.xForIndex(i) - w / 2, g.plotW - w - 4));
+      if (x - lastLabelX < Math.max(76, w + 14)) continue;
       lastLabelX = x;
       lastLabelDay = day;
       ctx.fillStyle = TEXT;
@@ -739,7 +744,7 @@ export function ChartCanvas(p: Props) {
     ctx.fillText(fmt(last.close), g.plotW + 7, chipY + 13);
     ctx.font = "11.5px system-ui, sans-serif";
     ctx.fillText(p.replayMode
-      ? new Date(last.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      ? new Date(last.time).toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" })
       : countdown, g.plotW + 7, chipY + 26);
     // Honest feed pill beside the price tag.
     const feedLabel = p.replayMode ? "REPLAY"
@@ -751,14 +756,15 @@ export function ChartCanvas(p: Props) {
     ctx.font = "bold 10.5px system-ui, sans-serif";
     // Feed pill sits in the price axis above the price chip (below it
     // only when the chip is at the very top), never under zoom buttons.
-    const fw = g.axisW - 4;
+    const fw = Math.max(g.axisW - 4, ctx.measureText(feedLabel).width + 14);
+    const feedX = g.plotW + g.axisW - 2 - fw;
     const feedY = chipY >= 20 ? chipY - 18 : Math.min(g.plotH - TIME_AXIS_H - 16, chipY + chipH + 2);
     ctx.fillStyle = p.replayMode || p.feedStatus === "replay-picking" ? "rgba(201,162,75,.95)"
       : p.feedStatus === "live" ? "rgba(38,166,154,.95)" : "rgba(90,100,115,.95)";
-    ctx.beginPath(); ctx.roundRect(g.plotW + 2, feedY, fw, 15, 7); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(feedX, feedY, fw, 15, 7); ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
-    ctx.fillText(feedLabel, g.plotW + 2 + fw / 2, feedY + 11);
+    ctx.fillText(feedLabel, feedX + fw / 2, feedY + 11);
     ctx.textAlign = "left";
     ctx.font = "11.5px system-ui, sans-serif";
 
@@ -795,7 +801,7 @@ export function ChartCanvas(p: Props) {
       handle(A.x, A.y, true);
       handle(B.x, B.y, true);
     }
-  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, size, view.visible, xyOf]);
+  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, size, view.visible, xyOf]);
 
   // ---- interaction -----------------------------------------------------
   const localPos = (e: React.PointerEvent) => {

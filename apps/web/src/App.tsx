@@ -1139,7 +1139,7 @@ export function App() {
                   <div key={s.symbol} className="search-row">
                     <button className={`search-main${s.symbol === symbol ? " current" : ""}`} aria-current={s.symbol === symbol || undefined} onClick={() => void switchSymbol(s)}>
                       <span><bdi dir="ltr">{s.label}</bdi>{s.symbol === symbol ? ` · ${t("current")}` : ""}</span>
-                      <small className={tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}>{tick ? `${tick.price.toLocaleString(locale)} (${tick.changePct >= 0 ? "+" : ""}${tick.changePct.toFixed(2)}% 24h)` : validated.has(s.symbol) ? t("verifiedBinance") : symbolNote(s)}</small>
+                      <small className={tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}>{tick ? <bdi dir="ltr">{tick.price.toLocaleString(locale)} ({tick.changePct >= 0 ? "+" : ""}{tick.changePct.toFixed(2)}% 24h)</bdi> : validated.has(s.symbol) ? t("verifiedBinance") : symbolNote(s)}</small>
                     </button>
                     <button
                       className="icon-btn"
@@ -1871,7 +1871,7 @@ export function App() {
                     <span dir="ltr">{s.label}</span>
                     <small className={tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}>
                       {tick
-                        ? `${tick.price.toLocaleString(locale)} (${tick.changePct >= 0 ? "+" : ""}${tick.changePct.toFixed(2)}% 24h)`
+                        ? <bdi dir="ltr">{tick.price.toLocaleString(locale)} ({tick.changePct >= 0 ? "+" : ""}{tick.changePct.toFixed(2)}% 24h)</bdi>
                         : validated.has(sym) ? t("verifiedBinance") : symbolNote(s)}
                     </small>
                   </button>

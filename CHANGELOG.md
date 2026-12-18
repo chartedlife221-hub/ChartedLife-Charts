@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.16.1 — Arabic live-audit fixes (2026-12-18)
+
+- Percent values (Pulse, FX basket, watchlist/search) are LTR
+  isolates: the sign leads (+3.86%) instead of trailing in RTL.
+- Canvas is forced LTR: replay badge reads REPLAY? (not ?REPLAY),
+  widens left instead of overlapping the price chip, time labels
+  measure/clamp inside the plot, and date/time axis labels use
+  Arabic month names (Latin digits) in Arabic mode. Top price-axis
+  label no longer hides behind the pill row.
+- Replay Pulse wraps its note to a second line instead of
+  collapsing/squeezing; profile close sits at inline-end clear of
+  the Plan button with centred option labels; footer copy shortened
+  and shrunk on phone so the version never truncates; RTL pills get
+  line-height room so the hamza in اسأل never clips.
+
 ## v0.16.0 — Arabic RTL (2026-12-18)
 
 - EN/AR toggle in the footer and profile: persisted on device and
