@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.15.2 — Rail-top overlay + current-tool icon (2026-12-18)
+
+- While any drawing tool was armed, the top two rail buttons
+  (Cursor and Drawing tools) were inoperative: the Draw style pill
+  made the pill row wrap and its transparent container grew to full
+  width over the rail, swallowing taps — the tools panel could not
+  reopen and Cursor could not cancel. The pill container is now
+  click-through and starts right of the rail; only pills/panels
+  take taps. Panel tap-again deselect works via reopening the panel.
+- The second rail button now shows the armed tool's own icon
+  (V-Line/Arrow/Channel/Rectangle/Ellipse/Triangle included)
+  instead of always Trendline.
+
 ## v0.15.1 — Pulse FX note phone wrap (2026-12-18)
 
 - FX note (daily ref · date · not DXY · Frankfurter) no longer

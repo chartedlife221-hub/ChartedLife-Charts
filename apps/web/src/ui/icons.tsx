@@ -4,7 +4,8 @@
 import type { ReactNode } from "react";
 
 export type IconName =
-  | "cursor" | "trendline" | "fib" | "hline" | "text" | "replay"
+  | "cursor" | "trendline" | "fib" | "hline" | "vline" | "arrow" | "channel"
+  | "rectangle" | "ellipse" | "triangle" | "text" | "replay"
   | "share" | "bell" | "search" | "star" | "starFilled" | "close"
   | "trash" | "clone" | "lock" | "unlock" | "eye" | "extend"
   | "play" | "pause" | "stepBack" | "stepForward" | "reset"
@@ -15,6 +16,12 @@ const PATHS: Record<IconName, ReactNode> = {
   trendline: <><path d="M4 20L20 4" /><circle cx="4" cy="20" r="1.6" /><circle cx="20" cy="4" r="1.6" /></>,
   fib: <><path d="M4 5h16M4 10h16M4 15h16M4 20h16" /><path d="M7 3v18" strokeDasharray="2 3" /></>,
   hline: <><path d="M3 12h18" /><circle cx="12" cy="12" r="1.8" /></>,
+  vline: <><path d="M12 3v18" /><circle cx="12" cy="12" r="1.8" /></>,
+  arrow: <><path d="M4 20L19 5" /><path d="M10 5h9v9" /></>,
+  channel: <><path d="M3 18L17 4M7 21L21 7" /><path d="M3 18l4 3M17 4l4 3" strokeDasharray="2 3" /></>,
+  rectangle: <rect x="4" y="6" width="16" height="12" rx="1" />,
+  ellipse: <ellipse cx="12" cy="12" rx="9" ry="6.5" />,
+  triangle: <path d="M12 4l9 16H3z" />,
   text: <path d="M5 6V4h14v2M12 4v16M9 20h6" />,
   replay: <><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /><path d="M10 9l5 3-5 3z" /></>,
   share: <><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 13v7h14v-7" /></>,

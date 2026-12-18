@@ -1313,3 +1313,15 @@ footer{color:#9fb0c2}
 .pulse-fx-item b{color:#fff;font-variant-numeric:tabular-nums;font-weight:700}
 .pulse-fx-note{margin-left:auto;font-size:10.5px;white-space:nowrap}
 @media(max-width:480px){.pulse-fx{gap:1px 7px;font-size:11px}.pulse-fx-note{flex:1 1 100%;margin-left:0;font-size:10px;line-height:1.35}}
+
+/* v0.15.2 live audit: while a tool was armed, the Draw style pill
+   made the control-bar wrap; its transparent flex container grew to
+   full width (max-width calc(100dvw-20px)) and, sitting outside
+   main's stacking context at z40, covered the top two rail buttons
+   (Cursor + Drawing tools) — taps hit the empty container, so the
+   panel could not reopen and Cursor could not cancel. Container is
+   now click-through and starts right of the rail; only the pills
+   and panels themselves take taps. */
+.control-bar{left:58px;pointer-events:none}
+.control-bar .pill,.control-bar .panel{pointer-events:auto}
+@media(max-width:640px){.control-bar{left:54px}}

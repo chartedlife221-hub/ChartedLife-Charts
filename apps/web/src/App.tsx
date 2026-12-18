@@ -25,7 +25,7 @@ import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } 
 import { applyDrawings, collectDrawings, deleteCloudState, fetchCloudState, pushCloudState } from "./auth/sync.js";
 import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
 import { AlertsPanel, formatAlertPrice } from "./alerts/AlertsPanel.js";
-import { Icon } from "./ui/icons.js";
+import { Icon, type IconName } from "./ui/icons.js";
 
 const TOOL_GROUPS: { label: string; tools: { id: Tool; label: string }[] }[] = [
   {
@@ -55,6 +55,12 @@ const TOOL_GROUPS: { label: string; tools: { id: Tool; label: string }[] }[] = [
     ],
   },
 ];
+
+const TOOL_ICONS: Record<Tool, IconName> = {
+  cursor: "trendline", trendline: "trendline", hline: "hline", vline: "vline",
+  arrow: "arrow", channel: "channel", rectangle: "rectangle", ellipse: "ellipse",
+  triangle: "triangle", fib: "fib", text: "text",
+};
 
 const COLORS = [
   "#c9a24b", "#ffffff", "#e8c877", "#5aa7e8", "#b388d9",
@@ -1630,7 +1636,7 @@ export function App() {
               aria-label={`Drawing tools, current: ${currentToolLabel}`}
               title={currentToolLabel}
             >
-              <Icon name="trendline" />
+              <Icon name={TOOL_ICONS[tool]} />
             </button>
             <button
               className={tool === "fib" ? "rail-btn on" : "rail-btn"}
@@ -1900,7 +1906,7 @@ export function App() {
       </div>
 
       <footer title="Charting and research only — no order placement, no profitability claims. Gold is the Binance XAUUSDT perpetual: tracks gold closely, not spot XAUUSD, trades 24/7. Data may be delayed or interrupted.">
-        <span className="footer-copy">Charting only · GOLD = perp · v0.15.1</span>
+        <span className="footer-copy">Charting only · GOLD = perp · v0.15.2</span>
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>
