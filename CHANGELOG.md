@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.16.3 — Arabic hamza font rendering (2026-12-19)
+
+- RTL font stack prefers Noto Naskh Arabic / Noto Sans Arabic
+  (shipped on Android/iOS) over system-ui, whose Arabic can render
+  أ as plain alef; اسأل now shows its hamza. System fonts remain
+  fallback; no layout or behaviour change.
+
 ## v0.16.2 — Targeted Arabic live-audit fixes (2026-12-18)
 
 - Pill row and footer keep their outer borders inside the phone

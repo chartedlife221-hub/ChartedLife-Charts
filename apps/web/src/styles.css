@@ -1393,3 +1393,8 @@ footer{padding-inline:10px;box-sizing:border-box}
 /* 4. Legal English body inside Arabic pages: LTR punctuation/alignment,
    Arabic headings keep RTL */
 .legal-body p{direction:ltr;text-align:left;unicode-bidi:isolate}
+
+/* v0.16.3 hamza glyph: Android system-ui Arabic can render أ (U+0623)
+   as plain alef. Prefer dedicated Arabic fonts shipped on Android/iOS
+   so اسأل shows its hamza; system fonts remain fallback. */
+[dir="rtl"],[dir="rtl"] button,[dir="rtl"] input,[dir="rtl"] textarea{font-family:"Noto Naskh Arabic","Noto Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
