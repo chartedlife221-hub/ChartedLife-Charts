@@ -4,10 +4,10 @@ import {
   defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  clampLabelX, decayVelocity, fibLevelLines, macdSeries, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
+  clampLabelX, decayVelocity, fibLevelLines, indicatorInstanceLabel, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind, type Tool,
-  type DrawingStyle, type IndicatorSettings, type Interval,
+  type DrawingStyle, type IndicatorInstance, type Interval,
 } from "@chartedlife/chart-engine";
 import type { LayerDrawing } from "./clatsLayer.js";
 import type { SelectedBounds } from "./DrawingToolbar.js";
@@ -26,7 +26,7 @@ interface Props {
   onDrawingsChange: (d: Drawing[]) => void;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
-  indicators: IndicatorSettings;
+  indicators: IndicatorInstance[];
   /** Style applied to the next drawing created. */
   style: DrawingStyle;
   /** Read-only CLATS layer, drawn under the user's drawings. Never saved. */
@@ -159,16 +159,16 @@ export function ChartCanvas(p: Props) {
   const plotH = replayPlotHeightPx(size.h, p.bottomInsetPx ?? 0);
   const geom = useCallback(() => {
     const plotW = size.w - axisWidthPx(size.w);
-    const paneCount = (p.indicators.showRsi ? 1 : 0) + (p.indicators.showMacd ? 1 : 0);
-    // Panes get real height (min 68px, 18% single / 15% each) and
-    // volume shrinks to 8% — MACD was squeezed vs volume/time axis.
+    // Visible pane instances (RSI/MACD duplicates included) stack in
+    // list order, capped so the price pane always survives.
+    const panes = p.indicators.filter((i) => i.visible && isPaneKind(i.kind))
+      .slice(0, MAX_INDICATOR_PANES);
+    const paneCount = panes.length;
     const paneH = paneCount
-      ? Math.min(Math.floor(plotH * 0.2), Math.max(60, Math.floor(plotH * (paneCount === 2 ? 0.135 : 0.16))))
+      ? Math.min(Math.floor(plotH * 0.2), Math.max(52, Math.floor(plotH * (paneCount === 1 ? 0.16 : paneCount === 2 ? 0.135 : 0.11))))
       : 0;
-    const rsiH = p.indicators.showRsi ? paneH : 0;
-    const macdH = p.indicators.showMacd ? paneH : 0;
     const volH = Math.floor(plotH * 0.06);
-    const priceH = plotH - rsiH - macdH - volH - TIME_AXIS_H;
+    const priceH = plotH - paneH * paneCount - volH - TIME_AXIS_H;
     const total = p.candles.length;
     const endF = total - view.endOffset;
     const startF = endF - view.visible;
@@ -191,8 +191,8 @@ export function ChartCanvas(p: Props) {
     const step = plotW / Math.max(1, view.visible);
     const xForIndex = (i: number) => (i - startF + 0.5) * step;
     const indexForX = (x: number) => startF + x / step - 0.5;
-    return { plotW, plotH, rsiH, macdH, volH, priceH, start, end, startF, endF, scale, step, volMax, xForIndex, indexForX, axisW: axisWidthPx(size.w), candleMin: min, candleMax: max };
-  }, [manualRange, p.candles, p.indicators.showRsi, p.indicators.showMacd, plotH, size.w, view]);
+    return { plotW, plotH, panes, paneH, volH, priceH, start, end, startF, endF, scale, step, volMax, xForIndex, indexForX, axisW: axisWidthPx(size.w), candleMin: min, candleMax: max };
+  }, [manualRange, p.candles, p.indicators, plotH, size.w, view]);
 
   const anchorAt = useCallback((x: number, y: number): Anchor => {
     const g = geom();
@@ -287,125 +287,105 @@ export function ChartCanvas(p: Props) {
       }
       ctx.lineWidth = 1;
     }
-    // EMA
-    if (p.indicators.showEma) {
-      for (const [period, color] of [[p.indicators.emaFast, "#5aa7e8"], [p.indicators.emaSlow, "#c9a24b"]] as const) {
-        const ema = emaSeries(p.candles, period);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        let started = false;
-        for (let i = g.start; i < g.end; i++) {
-          const v = ema[i];
-          if (v == null) continue;
-          const x = g.xForIndex(i);
-          const y = priceToY(g.scale, v);
-          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-        ctx.lineWidth = 1;
-      }
-    }
-    // VWAP overlay, anchored to the UTC day (24/7 markets have no
-    // exchange session). Computed on the passed slice only, so replay
+    // Overlay instances (EMA/VWAP duplicates included), each with its
+    // own color/params. Series read only the passed slice, so replay
     // shows exactly what was knowable at that bar.
-    if (p.indicators.showVwap) {
-      const vwap = vwapSeries(p.candles);
-      ctx.strokeStyle = "#b388d9";
-      ctx.lineWidth = 1.6;
+    for (const inst of p.indicators) {
+      if (!inst.visible || isPaneKind(inst.kind)) continue;
+      const series = inst.kind === "ema"
+        ? emaSeries(p.candles, inst.params.period ?? 20)
+        : vwapSeries(p.candles);
+      ctx.strokeStyle = inst.color;
+      ctx.lineWidth = inst.kind === "vwap" ? 1.6 : 1.4;
       ctx.beginPath();
       let started = false;
       for (let i = g.start; i < g.end; i++) {
-        const v = vwap[i];
-        if (v == null) { started = false; continue; }
+        const v = series[i];
+        if (v == null) { if (inst.kind === "vwap") started = false; continue; }
         const x = g.xForIndex(i);
         const y = priceToY(g.scale, v);
         if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
       }
       ctx.stroke();
       ctx.lineWidth = 1;
-      // No canvas label here: it sat under the floating pills. The
-      // VWAP value rides the DOM legend line with EMA instead.
     }
-    // RSI
-    if (p.indicators.showRsi) {
-      const top = g.priceH + g.volH;
-      const rsi = rsiSeries(p.candles, p.indicators.rsiPeriod);
-      ctx.strokeStyle = GRID;
-      for (const level of [30, 70]) {
-        const y = top + g.rsiH - (level / 100) * g.rsiH;
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke();
-      }
-      ctx.strokeStyle = "#ffb74d";
-      ctx.beginPath();
-      let started = false;
-      for (let i = g.start; i < g.end; i++) {
-        const v = rsi[i];
-        if (v == null) continue;
-        const x = g.xForIndex(i);
-        const y = top + g.rsiH - (v / 100) * g.rsiH;
-        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.fillStyle = TEXT;
-      const rsiLast = [...rsi].reverse().find((v) => v != null);
-      ctx.fillText(rsiLast != null ? `RSI ${p.indicators.rsiPeriod} · ${rsiLast.toFixed(1)}` : `RSI ${p.indicators.rsiPeriod}`, 58, top + 14);
-    }
-
-    // MACD pane (below RSI when both are on)
-    if (p.indicators.showMacd) {
-      const top = g.priceH + g.volH + g.rsiH;
-      const { macd, signal, histogram } = macdSeries(
-        p.candles, p.indicators.macdFast, p.indicators.macdSlow, p.indicators.macdSignal);
-      let maxAbs = 0;
-      for (let i = g.start; i < g.end; i++) {
-        for (const v of [macd[i], signal[i], histogram[i]]) {
-          if (v != null) maxAbs = Math.max(maxAbs, Math.abs(v));
-        }
-      }
-      if (maxAbs > 0) {
-        const midY = top + g.macdH / 2;
-        const yFor = (v: number) => midY - (v / maxAbs) * (g.macdH / 2 - 4);
+    // Pane instances stack below volume in list order (cap in geom).
+    g.panes.forEach((inst, paneIdx) => {
+      const top = g.priceH + g.volH + paneIdx * g.paneH;
+      if (inst.kind === "rsi") {
+        const period = inst.params.period ?? 14;
+        const rsi = rsiSeries(p.candles, period);
         ctx.strokeStyle = GRID;
-        ctx.beginPath(); ctx.moveTo(0, midY); ctx.lineTo(g.plotW, midY); ctx.stroke();
+        for (const level of [30, 70]) {
+          const y = top + g.paneH - (level / 100) * g.paneH;
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke();
+        }
+        ctx.strokeStyle = inst.color;
+        ctx.beginPath();
+        let started = false;
         for (let i = g.start; i < g.end; i++) {
-          const h = histogram[i];
-          if (h == null) continue;
-          ctx.fillStyle = h >= 0 ? "rgba(38,166,154,.55)" : "rgba(239,83,80,.55)";
-          const y = yFor(h);
-          ctx.fillRect(g.xForIndex(i) - g.step * 0.32, Math.min(y, midY),
-            Math.max(1, g.step * 0.64), Math.max(1, Math.abs(midY - y)));
+          const v = rsi[i];
+          if (v == null) continue;
+          const x = g.xForIndex(i);
+          const y = top + g.paneH - (v / 100) * g.paneH;
+          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
         }
-        for (const [series, color] of [[macd, "#5aa7e8"], [signal, "#ff9800"]] as const) {
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          let started = false;
-          for (let i = g.start; i < g.end; i++) {
-            const v = series[i];
-            if (v == null) continue;
-            const x = g.xForIndex(i); const y = yFor(v);
-            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        ctx.stroke();
+        ctx.fillStyle = TEXT;
+        const rsiLast = [...rsi].reverse().find((v) => v != null);
+        ctx.fillText(rsiLast != null ? `${indicatorInstanceLabel(inst)} · ${rsiLast.toFixed(1)}` : indicatorInstanceLabel(inst), 58, top + 14);
+      } else if (inst.kind === "macd") {
+        const { macd, signal, histogram } = macdSeries(p.candles,
+          inst.params.fast ?? 12, inst.params.slow ?? 26, inst.params.signal ?? 9);
+        let maxAbs = 0;
+        for (let i = g.start; i < g.end; i++) {
+          for (const v of [macd[i], signal[i], histogram[i]]) {
+            if (v != null) maxAbs = Math.max(maxAbs, Math.abs(v));
           }
-          ctx.stroke();
-          ctx.lineWidth = 1;
         }
+        if (maxAbs > 0) {
+          const midY = top + g.paneH / 2;
+          const yFor = (v: number) => midY - (v / maxAbs) * (g.paneH / 2 - 4);
+          ctx.strokeStyle = GRID;
+          ctx.beginPath(); ctx.moveTo(0, midY); ctx.lineTo(g.plotW, midY); ctx.stroke();
+          for (let i = g.start; i < g.end; i++) {
+            const h = histogram[i];
+            if (h == null) continue;
+            ctx.fillStyle = h >= 0 ? "rgba(38,166,154,.55)" : "rgba(239,83,80,.55)";
+            const y = yFor(h);
+            ctx.fillRect(g.xForIndex(i) - g.step * 0.32, Math.min(y, midY),
+              Math.max(1, g.step * 0.64), Math.max(1, Math.abs(midY - y)));
+          }
+          for (const [series, color] of [[macd, inst.color], [signal, "#ff9800"]] as const) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            let started = false;
+            for (let i = g.start; i < g.end; i++) {
+              const v = series[i];
+              if (v == null) continue;
+              const x = g.xForIndex(i); const y = yFor(v);
+              if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.lineWidth = 1;
+          }
+        }
+        ctx.fillStyle = TEXT;
+        const mLast = [...macd].reverse().find((v) => v != null);
+        const sLast = [...signal].reverse().find((v) => v != null);
+        ctx.fillText(
+          indicatorInstanceLabel(inst) +
+          (mLast != null ? ` · ${mLast.toFixed(2)}` : "") +
+          (sLast != null ? ` / ${sLast.toFixed(2)}` : ""),
+          58, top + 14);
       }
-      ctx.fillStyle = TEXT;
-      const mLast = [...macd].reverse().find((v) => v != null);
-      const sLast = [...signal].reverse().find((v) => v != null);
-      ctx.fillText(
-        `MACD ${p.indicators.macdFast},${p.indicators.macdSlow},${p.indicators.macdSignal}` +
-        (mLast != null ? ` · ${mLast.toFixed(2)}` : "") +
-        (sLast != null ? ` / ${sLast.toFixed(2)}` : ""),
-        58, top + 14);
-    }
+    });
 
     // Pane separators
     ctx.strokeStyle = "rgba(148,163,184,.22)";
     ctx.beginPath(); ctx.moveTo(0, g.priceH); ctx.lineTo(g.plotW, g.priceH); ctx.stroke();
-    if (g.rsiH) { ctx.beginPath(); ctx.moveTo(0, g.priceH + g.volH); ctx.lineTo(g.plotW, g.priceH + g.volH); ctx.stroke(); }
-    if (g.macdH) { const y = g.priceH + g.volH + g.rsiH; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke(); }
+    g.panes.forEach((_, i) => { const y = g.priceH + g.volH + i * g.paneH; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke(); });
     // Last-price line across the plot
     const liveColor = last.close >= last.open ? UP : DOWN;
     ctx.strokeStyle = liveColor;
@@ -700,12 +680,13 @@ export function ChartCanvas(p: Props) {
       if (ay > feedYPre - 2 && ay < feedYPre + 17) continue;
       ctx.fillText(fmt(price), g.plotW + 6, ay);
     }
-    if (p.indicators.showRsi) {
-      const top = g.priceH + g.volH;
+    g.panes.forEach((inst, i) => {
+      if (inst.kind !== "rsi") return;
+      const top = g.priceH + g.volH + i * g.paneH;
       for (const level of [30, 70]) {
-        ctx.fillText(String(level), g.plotW + 6, top + g.rsiH - (level / 100) * g.rsiH + 4);
+        ctx.fillText(String(level), g.plotW + 6, top + g.paneH - (level / 100) * g.paneH + 4);
       }
-    }
+    });
     // Time axis labels: spaced by available width, never under the
     // drawing rail (left) or clipped at the price axis (right).
     const maxLabels = Math.max(3, Math.floor(g.plotW / 92));
@@ -1218,8 +1199,10 @@ export function ChartCanvas(p: Props) {
 
   const hoverCandle = hover ? p.candles[hover.index] : undefined;
   const atr = atrSeries(p.candles, 14).at(-1);
-  const vwapLast = p.indicators.showVwap
-    ? [...vwapSeries(p.candles)].reverse().find((v) => v != null) : undefined;
+  const overlayLabels = p.indicators.filter((i) => i.visible && !isPaneKind(i.kind))
+    .map((i) => i.kind === "vwap"
+      ? `VWAP (UTC day)${(() => { const v = [...vwapSeries(p.candles)].reverse().find((x) => x != null); return v != null ? ` · ${fmt(v)}` : ""; })()}`
+      : indicatorInstanceLabel(i));
   const last = p.candles.at(-1);
   const awayFromRealtime = !p.replayMode && (view.endOffset > 0.5 || manualRange !== null);
 
@@ -1245,14 +1228,11 @@ export function ChartCanvas(p: Props) {
         }}
         onDoubleClick={resetView}
       />
-      {(hoverCandle && p.tool === "cursor") || ((p.indicators.showEma || p.indicators.showVwap) && !p.replayMode) ? (
+      {(hoverCandle && p.tool === "cursor") || (overlayLabels.length > 0 && !p.replayMode) ? (
         <div className="ohlc">
           {hoverCandle && p.tool === "cursor"
             ? `O ${fmt(hoverCandle.open)}  H ${fmt(hoverCandle.high)}  L ${fmt(hoverCandle.low)}  C ${fmt(hoverCandle.close)}${atr != null && !p.replayMode ? `  ·  ATR14 ${atr.toFixed(2)}` : ""}`
-            : [
-                p.indicators.showEma ? `EMA ${p.indicators.emaFast} · EMA ${p.indicators.emaSlow}` : null,
-                p.indicators.showVwap ? `VWAP (UTC day)${vwapLast != null ? ` · ${fmt(vwapLast)}` : ""}` : null,
-              ].filter(Boolean).join("  ·  ")}
+            : overlayLabels.join("  ·  ")}
         </div>
       ) : null}
       {textEdit && (

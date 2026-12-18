@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.17.0 — Indicator library + CLATS premium pill (2026-12-19)
+
+- Indicators are now a searchable library: search, tap to add an
+  instance to the chart (duplicates allowed, e.g. EMA 20 + EMA 200),
+  per-instance settings/hide/remove in "On chart". RSI/MACD pane
+  instances stack (max 3 panes, 12 instances total). Existing
+  on/off settings migrate automatically; sync stays backward
+  compatible (additive indicatorInstances, legacy fields derived).
+- CLATS gets its own gold premium pill (Premium · Beta free) with
+  marks toggle + Ask CLATS inside its panel; removed from the
+  Indicators panel. Free during beta, no paywall blocking.
+- Beta feedback link in profile (EN/AR).
+
 ## v0.16.4 — Ask pill hamza legibility (2026-12-19)
 
 - Arabic pills use font-weight 500 at 15px: 650 synthetic bold at

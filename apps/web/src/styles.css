@@ -1403,3 +1403,15 @@ footer{padding-inline:10px;box-sizing:border-box}
    hamza of أ into the alef on Android. Lighter weight + larger
    Arabic pill text keeps اسأل legible; EN pills unchanged. */
 [dir="rtl"] .pill{font-weight:500;font-size:15px}
+
+/* v0.17.0 indicator library + CLATS premium pill */
+.pill-clats{border-color:rgba(201,162,75,.55);color:#e8c877}
+.premium-badge{font-size:10px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:999px;background:linear-gradient(145deg,#ffd54a,#f0b90b);color:#0b0e13;white-space:nowrap}
+.panel-indicators,.panel-clats{max-height:min(70dvh,560px);overflow-y:auto}
+.ind-search{width:100%;min-height:44px;padding:8px 12px;border-radius:12px;background:var(--bg);border:1px solid #2a3442;color:inherit;font-size:16px;margin-bottom:6px}
+.ind-catalog-row{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;padding:6px 2px;background:none;border:0;border-top:1px solid var(--border);text-align:start;font-weight:650;color:inherit;cursor:pointer}
+.ind-catalog-row>span{flex:1;min-width:0}
+.ind-instance-name{display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-weight:650}
+.ind-hidden{opacity:.38}
+.beta-feedback-link{display:block;text-decoration:none;text-align:center}
+@media(max-width:640px){.pill-clats .premium-badge{display:none}}

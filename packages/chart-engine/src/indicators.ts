@@ -167,3 +167,174 @@ export function vwapSeries(candles: readonly Candle[]): (number | null)[] {
   }
   return out;
 }
+
+/** ---- Indicator instances (v0.17.0 library model) --------------------
+ * Indicators are added from a searchable catalog as instances, not
+ * on/off switches: the catalog scales to many indicators, duplicates
+ * are allowed (EMA 20 + EMA 200), and each instance carries its own
+ * params/visibility/color. Legacy IndicatorSettings migrate to
+ * instances and are still derived back for old sync clients. */
+export type IndicatorKind = "ema" | "vwap" | "rsi" | "macd";
+export interface IndicatorParams { period?: number; fast?: number; slow?: number; signal?: number }
+export interface IndicatorInstance {
+  id: string; kind: IndicatorKind; visible: boolean;
+  params: IndicatorParams; color: string;
+}
+export interface IndicatorCatalogEntry {
+  kind: IndicatorKind; name: string; keywords: string; pane: boolean;
+  defaults: IndicatorParams;
+}
+/** Registry: adding an indicator = one entry here + its series/render. */
+export const INDICATOR_CATALOG: readonly IndicatorCatalogEntry[] = [
+  { kind: "ema", name: "EMA", keywords: "exponential moving average trend", pane: false, defaults: { period: 20 } },
+  { kind: "vwap", name: "VWAP", keywords: "volume weighted average price utc day", pane: false, defaults: {} },
+  { kind: "rsi", name: "RSI", keywords: "relative strength index momentum", pane: true, defaults: { period: 14 } },
+  { kind: "macd", name: "MACD", keywords: "moving average convergence divergence histogram", pane: true, defaults: { fast: 12, slow: 26, signal: 9 } },
+];
+export const MAX_INDICATOR_INSTANCES = 12;
+/** Pane instances (RSI/MACD) stack, capped so the price pane survives. */
+export const MAX_INDICATOR_PANES = 3;
+const INSTANCE_COLORS = ["#5aa7e8", "#c9a24b", "#b388d9", "#26a69a", "#ef5350", "#ff9800", "#42a5f5", "#ab47bc"];
+const catalogEntry = (kind: IndicatorKind) => INDICATOR_CATALOG.find((e) => e.kind === kind)!;
+export const isPaneKind = (kind: IndicatorKind): boolean => catalogEntry(kind).pane;
+
+export function searchIndicatorCatalog(query: string): IndicatorCatalogEntry[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...INDICATOR_CATALOG];
+  return INDICATOR_CATALOG.filter((e) =>
+    e.name.toLowerCase().includes(q) || e.keywords.includes(q));
+}
+
+function sanitizeParams(kind: IndicatorKind, raw: unknown): IndicatorParams {
+  const p = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+  const d = catalogEntry(kind).defaults;
+  if (kind === "ema") return { period: clampPeriod(p.period, d.period!, 500) };
+  if (kind === "rsi") return { period: clampPeriod(p.period, d.period!, 100) };
+  if (kind === "macd") {
+    let fast = clampPeriod(p.fast, d.fast!, 100);
+    let slow = clampPeriod(p.slow, d.slow!, 200);
+    if (fast >= slow) { fast = Math.min(fast, slow - 1 || 1); if (fast >= slow) slow = fast + 1; }
+    return { fast, slow, signal: clampPeriod(p.signal, d.signal!, 100) };
+  }
+  return {};
+}
+
+/** Untrusted stored/synced instances -> safe list. Returns null when the
+ *  value is not an array at all (caller falls back to legacy migration);
+ *  an empty array is valid (user removed everything — never resurrect). */
+export function validateIndicatorInstances(value: unknown): IndicatorInstance[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: IndicatorInstance[] = [];
+  const seen = new Set<string>();
+  for (const raw of value) {
+    if (out.length >= MAX_INDICATOR_INSTANCES) break;
+    if (!raw || typeof raw !== "object") continue;
+    const v = raw as Record<string, unknown>;
+    const kind = v.kind as IndicatorKind;
+    if (!INDICATOR_CATALOG.some((e) => e.kind === kind)) continue;
+    const id = typeof v.id === "string" && v.id.trim() ? v.id.slice(0, 80) : `${kind}-${out.length + 1}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id, kind,
+      visible: typeof v.visible === "boolean" ? v.visible : true,
+      params: sanitizeParams(kind, v.params),
+      color: typeof v.color === "string" && /^#[0-9a-fA-F]{6}$/.test(v.color)
+        ? v.color : INSTANCE_COLORS[out.length % INSTANCE_COLORS.length]!,
+    });
+  }
+  return out;
+}
+
+export function createIndicatorInstance(
+  kind: IndicatorKind, id: string, existing: readonly IndicatorInstance[] = [],
+): IndicatorInstance {
+  const sameKind = existing.filter((i) => i.kind === kind).length;
+  return {
+    id, kind, visible: true,
+    params: { ...catalogEntry(kind).defaults },
+    color: kind === "vwap" ? "#b388d9"
+      : INSTANCE_COLORS[(existing.length + sameKind) % INSTANCE_COLORS.length]!,
+  };
+}
+
+/** Add respects total + pane caps; returns the original list when capped
+ *  (UI surfaces the limit instead of silently dropping). */
+export function addIndicatorInstance(
+  list: readonly IndicatorInstance[], kind: IndicatorKind, id: string,
+): IndicatorInstance[] {
+  if (list.length >= MAX_INDICATOR_INSTANCES) return [...list];
+  if (isPaneKind(kind) &&
+      list.filter((i) => i.visible && isPaneKind(i.kind)).length >= MAX_INDICATOR_PANES) {
+    return [...list];
+  }
+  return [...list, createIndicatorInstance(kind, id, list)];
+}
+export function removeIndicatorInstance(
+  list: readonly IndicatorInstance[], id: string,
+): IndicatorInstance[] {
+  return list.filter((i) => i.id !== id);
+}
+export function patchIndicatorInstance(
+  list: readonly IndicatorInstance[], id: string,
+  patch: { visible?: boolean; params?: IndicatorParams },
+): IndicatorInstance[] {
+  return list.map((i) => i.id !== id ? i : {
+    ...i,
+    visible: patch.visible ?? i.visible,
+    params: sanitizeParams(i.kind, { ...i.params, ...(patch.params ?? {}) }),
+  });
+}
+export function indicatorInstanceLabel(inst: IndicatorInstance): string {
+  const p = inst.params;
+  if (inst.kind === "ema") return `EMA ${p.period}`;
+  if (inst.kind === "vwap") return "VWAP (UTC day)";
+  if (inst.kind === "rsi") return `RSI ${p.period}`;
+  return `MACD ${p.fast},${p.slow},${p.signal}`;
+}
+
+/** Legacy on/off settings -> instances, preserving exactly what was on
+ *  (EMA fast+slow become two EMA instances with their legacy colors). */
+export function migrateIndicatorSettings(s: IndicatorSettings): IndicatorInstance[] {
+  const out: IndicatorInstance[] = [];
+  if (s.showEma) {
+    out.push({ id: "ema-fast", kind: "ema", visible: true, params: { period: s.emaFast }, color: "#5aa7e8" });
+    out.push({ id: "ema-slow", kind: "ema", visible: true, params: { period: s.emaSlow }, color: "#c9a24b" });
+  }
+  if (s.showVwap) out.push({ id: "vwap", kind: "vwap", visible: true, params: {}, color: "#b388d9" });
+  if (s.showRsi) out.push({ id: "rsi", kind: "rsi", visible: true, params: { period: s.rsiPeriod }, color: "#ffb74d" });
+  if (s.showMacd) out.push({ id: "macd", kind: "macd", visible: true, params: { fast: s.macdFast, slow: s.macdSlow, signal: s.macdSignal }, color: "#5aa7e8" });
+  return out;
+}
+
+/** Instances -> legacy settings, still written to sync/storage so old
+ *  clients keep a sane (first-instance) view instead of breaking. */
+export function instancesToLegacySettings(list: readonly IndicatorInstance[]): IndicatorSettings {
+  const vis = list.filter((i) => i.visible);
+  const emas = vis.filter((i) => i.kind === "ema");
+  const rsi = vis.find((i) => i.kind === "rsi");
+  const macd = vis.find((i) => i.kind === "macd");
+  const d = DEFAULT_INDICATOR_SETTINGS;
+  return validateIndicatorSettings({
+    showEma: emas.length > 0,
+    emaFast: emas[0]?.params.period ?? d.emaFast,
+    emaSlow: emas[1]?.params.period ?? Math.max(d.emaSlow, (emas[0]?.params.period ?? d.emaFast) + 1),
+    showRsi: !!rsi, rsiPeriod: rsi?.params.period ?? d.rsiPeriod,
+    showMacd: !!macd,
+    macdFast: macd?.params.fast ?? d.macdFast,
+    macdSlow: macd?.params.slow ?? d.macdSlow,
+    macdSignal: macd?.params.signal ?? d.macdSignal,
+    showVwap: vis.some((i) => i.kind === "vwap"),
+  });
+}
+
+/** Synced settings -> instances: additive `indicatorInstances` wins;
+ *  older clients' legacy settings migrate; null = no indicator info. */
+export function mergeIndicatorInstances(settings: unknown): IndicatorInstance[] | null {
+  if (!settings || typeof settings !== "object") return null;
+  const st = settings as Record<string, unknown>;
+  const instances = validateIndicatorInstances(st.indicatorInstances);
+  if (instances) return instances;
+  const legacy = mergeIndicatorSettings(settings);
+  return legacy ? migrateIndicatorSettings(legacy) : null;
+}

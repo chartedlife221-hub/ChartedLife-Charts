@@ -87,3 +87,68 @@ describe("indicator settings validation", () => {
     expect(s.macdFast).toBeLessThan(s.macdSlow);
   });
 });
+
+import {
+  addIndicatorInstance, indicatorInstanceLabel, instancesToLegacySettings,
+  mergeIndicatorInstances, migrateIndicatorSettings, patchIndicatorInstance,
+  removeIndicatorInstance, searchIndicatorCatalog, validateIndicatorInstances,
+} from "../src/index.js";
+
+describe("indicator instances (v0.17.0 library)", () => {
+  it("migrates legacy settings preserving what was on", () => {
+    const list = migrateIndicatorSettings({
+      showEma: true, emaFast: 9, emaSlow: 21, showRsi: true, rsiPeriod: 7,
+      showMacd: false, macdFast: 12, macdSlow: 26, macdSignal: 9, showVwap: true,
+    });
+    expect(list.map(indicatorInstanceLabel)).toEqual(["EMA 9", "EMA 21", "VWAP (UTC day)", "RSI 7"]);
+    expect(migrateIndicatorSettings({ ...DEFAULT_INDICATOR_SETTINGS, showEma: false })).toEqual([]);
+  });
+  it("search filters catalog by name and keyword", () => {
+    expect(searchIndicatorCatalog("").length).toBe(4);
+    expect(searchIndicatorCatalog("ema").map((e) => e.kind)).toEqual(["ema"]);
+    expect(searchIndicatorCatalog("momentum").map((e) => e.kind)).toEqual(["rsi"]);
+    expect(searchIndicatorCatalog("zzz")).toEqual([]);
+  });
+  it("add allows duplicates, remove/patch work, caps hold", () => {
+    let list = addIndicatorInstance([], "ema", "a");
+    list = addIndicatorInstance(list, "ema", "b");
+    list = patchIndicatorInstance(list, "b", { params: { period: 200 } });
+    expect(list.map(indicatorInstanceLabel)).toEqual(["EMA 20", "EMA 200"]);
+    list = patchIndicatorInstance(list, "a", { visible: false });
+    expect(list[0]!.visible).toBe(false);
+    expect(removeIndicatorInstance(list, "a").map((i) => i.id)).toEqual(["b"]);
+    let panes = addIndicatorInstance([], "rsi", "r1");
+    panes = addIndicatorInstance(panes, "rsi", "r2");
+    panes = addIndicatorInstance(panes, "macd", "m1");
+    expect(addIndicatorInstance(panes, "macd", "m2").length).toBe(3); // pane cap
+  });
+  it("validation clamps, dedupes, drops garbage; empty stays empty", () => {
+    expect(validateIndicatorInstances("nope")).toBeNull();
+    expect(validateIndicatorInstances([])).toEqual([]);
+    const v = validateIndicatorInstances([
+      { id: "x", kind: "ema", params: { period: 99999 }, color: "red" },
+      { id: "x", kind: "rsi", params: { period: 14 } },
+      { id: "y", kind: "bogus" },
+      { id: "z", kind: "macd", params: { fast: 30, slow: 26, signal: 9 } },
+      null, 42,
+    ])!;
+    expect(v.map((i) => i.id)).toEqual(["x", "z"]);
+    expect(v[0]!.params.period).toBe(500);
+    expect(v[0]!.color).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(v[1]!.params.fast).toBeLessThan(v[1]!.params.slow!);
+  });
+  it("sync merge: instances win, legacy migrates, empty never resurrects", () => {
+    expect(mergeIndicatorInstances({ indicatorInstances: [], indicators: { showEma: true } })).toEqual([]);
+    const fromLegacy = mergeIndicatorInstances({ indicators: { showEma: false, showRsi: true } })!;
+    expect(fromLegacy.map((i) => i.kind)).toEqual(["rsi"]);
+    expect(mergeIndicatorInstances({ style: {} })).toBeNull();
+  });
+  it("legacy derivation keeps old clients sane", () => {
+    const list = migrateIndicatorSettings(DEFAULT_INDICATOR_SETTINGS);
+    const legacy = instancesToLegacySettings(list);
+    expect(legacy.showEma).toBe(true);
+    expect(legacy.emaFast).toBe(20);
+    expect(legacy.emaSlow).toBe(50);
+    expect(instancesToLegacySettings([]).showEma).toBe(false);
+  });
+});

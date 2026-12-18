@@ -7,10 +7,10 @@ import {
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
   basketLevel, frankfurterUrl, fxCacheIsFresh, mergeFxCache, parseFrankfurterRates, validateFxCache,
-  mergeDrawingBuckets, mergeIndicatorSettings, nextToolSelection, validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorSettings, validateLanguage, validateWatchlist,
+  addIndicatorInstance, indicatorInstanceLabel, instancesToLegacySettings, mergeDrawingBuckets, mergeIndicatorInstances, migrateIndicatorSettings, nextToolSelection, patchIndicatorInstance, removeIndicatorInstance, searchIndicatorCatalog, validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorInstances, validateIndicatorSettings, validateLanguage, validateWatchlist,
   languageDir, languageLocale, type Language,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle, type PriceAlert,
-  type FxCache, type IndicatorSettings, type ReplayState,
+  type FxCache, type IndicatorInstance, type ReplayState,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
@@ -151,21 +151,25 @@ export function App() {
   const [status, setStatus] = useState<FeedStatus>("loading");
   const [error, setError] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("cursor");
-  // Indicator settings: persisted on device, synced additively under
-  // settings.indicators (legacy showEma/showRsi kept for old clients).
-  const [indicators, setIndicators] = useState<IndicatorSettings>(() =>
-    validateIndicatorSettings(loadStored("chartedlife.indicators")));
+  // Indicator instances (v0.17.0 library): persisted on device, synced
+  // additively under settings.indicatorInstances; legacy settings are
+  // migrated on load and still derived back for old clients.
+  const [indicators, setIndicators] = useState<IndicatorInstance[]>(() =>
+    validateIndicatorInstances(loadStored("chartedlife.indicatorInstances")) ??
+    migrateIndicatorSettings(validateIndicatorSettings(loadStored("chartedlife.indicators"))));
+  const legacyIndicators = useMemo(() => instancesToLegacySettings(indicators), [indicators]);
+  const [indicatorQuery, setIndicatorQuery] = useState("");
   // Set when the user changes indicators/CLATS while the sign-in cloud
   // fetch is still in flight: their latest choice wins over the fetch.
   const indicatorDirtyRef = useRef(false);
-  const patchIndicators = useCallback((patch: Partial<IndicatorSettings>) => {
-    indicatorDirtyRef.current = true;
-    setIndicators((prev) => {
-      const next = validateIndicatorSettings({ ...prev, ...patch });
-      saveJson("chartedlife.indicators", next);
-      return next;
-    });
+  const saveIndicators = useCallback((next: IndicatorInstance[]) => {
+    saveJson("chartedlife.indicatorInstances", next);
+    saveJson("chartedlife.indicators", instancesToLegacySettings(next));
   }, []);
+  const updateIndicators = useCallback((fn: (prev: IndicatorInstance[]) => IndicatorInstance[]) => {
+    indicatorDirtyRef.current = true;
+    setIndicators((prev) => { const next = fn(prev); saveIndicators(next); return next; });
+  }, [saveIndicators]);
   // CLATS layer is off until the user turns it on (remembered on this device).
   const [showClats, setShowClats] = useState<boolean>(() =>
     INITIAL_SHARE ? INITIAL_SHARE.clats : loadStored("chartedlife.showClats") === true);
@@ -335,7 +339,7 @@ export function App() {
   const [searchResults, setSearchResults] = useState<SymbolInfo[]>(SYMBOLS);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
-  const [openPanel, setOpenPanel] = useState<"timeframe" | "indicators" | "tools" | "style" | "plan" | null>(null);
+  const [openPanel, setOpenPanel] = useState<"timeframe" | "indicators" | "clats" | "tools" | "style" | "plan" | null>(null);
   // Tap active tool again -> Cursor (deselect); tap Cursor -> cancel;
   // tap another tool -> switch directly. ChartCanvas cancels any
   // armed/draft drawing whenever the tool value changes.
@@ -490,10 +494,10 @@ export function App() {
           if (cloud.alerts !== undefined) setAlerts(validateAlerts(cloud.alerts));
           const st = cloud.settings;
           if (st && !indicatorDirtyRef.current) {
-            const merged = mergeIndicatorSettings(st);
+            const merged = mergeIndicatorInstances(st);
             if (merged) {
               setIndicators(merged);
-              saveJson("chartedlife.indicators", merged);
+              saveIndicators(merged);
             }
             if (typeof st.showClats === "boolean") { setShowClats(st.showClats); saveJson("chartedlife.showClats", st.showClats); }
             if (st.language !== undefined && !langDirtyRef.current) {
@@ -508,7 +512,7 @@ export function App() {
           const cur = stateRef.current;
           await pushCloudState(cloudUser.id, {
             watchlist: cur.watchlist, drawings: collectDrawings(), alerts: cur.alerts,
-            settings: { style: cur.style, indicators: cur.indicators, showEma: cur.indicators.showEma, showRsi: cur.indicators.showRsi, showClats: cur.showClats, language: cur.lang },
+            settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang },
           });
           if (!cancelled) setSyncMsg(t("importedDevice")); setSyncAt(Date.now());
         }
@@ -526,11 +530,11 @@ export function App() {
     const timer = setTimeout(() => {
       void pushCloudState(cloudUser.id, {
         watchlist, drawings: collectDrawings(), alerts,
-        settings: { style, indicators, showEma: indicators.showEma, showRsi: indicators.showRsi, showClats, language: lang },
+        settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang },
       }).then(() => { setSyncMsg(t("synced")); setSyncAt(Date.now()); }).catch(() => setSyncMsg(t("syncFailed")));
     }, 1200);
     return () => clearTimeout(timer);
-  }, [cloudUser, watchlist, drawings, style, indicators, showClats, alerts, lang, t]);
+  }, [cloudUser, watchlist, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, t]);
 
   // Live mini-tickers cover the watchlist plus every symbol with an
   // active alert, so alerts evaluate even off-watchlist while open.
@@ -697,13 +701,13 @@ export function App() {
       app: "ChartedLife Charts", exportedAt: new Date().toISOString(),
       account: cloudUser?.email ?? null, localProfile: profile || null,
       watchlist, drawings: collectDrawings(), alerts,
-      settings: { style, indicators, showEma: indicators.showEma, showRsi: indicators.showRsi, showClats, language: lang },
+      settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang },
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url; a.download = "chartedlife-my-data.json"; a.click();
     URL.revokeObjectURL(url);
-  }, [cloudUser, profile, watchlist, style, indicators, showClats, alerts, lang]);
+  }, [cloudUser, profile, watchlist, style, indicators, legacyIndicators, showClats, alerts, lang]);
   const deleteMyCloudData = useCallback(async () => {
     if (!cloudUser) return;
     try {
@@ -1293,6 +1297,9 @@ export function App() {
             </>
           )}
           {!cloudUser && <button className="option" onClick={exportMyData}>{t("exportData")}</button>}
+          <a className="option beta-feedback-link" href="https://docs.google.com/forms/d/e/1FAIpQLScgv9u2osU2Feco8KGE_eftrNQ2nWiD78P1Qs9sJ8r3DbP2Hg/viewform" target="_blank" rel="noreferrer">
+            {t("betaFeedback")}
+          </a>
           <div className="lang-row" role="group" aria-label={t("language")}>
             <span>{t("language")}</span>
             <button className={lang === "en" ? "option selected" : "option"} aria-pressed={lang === "en"} onClick={() => chooseLanguage("en")}>English</button>
@@ -1324,17 +1331,17 @@ export function App() {
           aria-expanded={openPanel === "indicators"}
           aria-haspopup="true"
         >
-          {t("indicators")}{(indicators.showEma || indicators.showRsi || indicators.showMacd || indicators.showVwap || showClats || askMarks.length > 0) && <span className="active-dot" />}
+          {t("indicators")}{indicators.some((i) => i.visible) && <span className="active-dot" />}
         </button>
         <button
-          className={askOpen ? "pill on" : "pill"}
-          onClick={() => {
-            if (replay) { showNotice(t("askOffReplay")); return; }
-            setAskOpen((o) => !o); setAskMinimized(false);
-          }}
-          aria-pressed={askOpen}
+          className={showClats || askMarks.length > 0 || openPanel === "clats" ? "pill pill-clats on" : "pill pill-clats"}
+          onClick={() => togglePanel("clats")}
+          aria-expanded={openPanel === "clats"}
+          aria-haspopup="true"
         >
-          {t("askClats")}{askMarks.length > 0 && <span className="active-dot" />}
+          CLATS <span aria-hidden="true">✦</span>
+          <span className="premium-badge">{t("clatsPremium")}</span>
+          {(showClats || askMarks.length > 0) && <span className="active-dot" />}
         </button>
         {(tool !== "cursor" || selected) && (
           <button
@@ -1366,48 +1373,75 @@ export function App() {
         )}
 
         {openPanel === "indicators" && (
-          <div className="panel" role="menu" aria-label={t("indicators")}>
+          <div className="panel panel-indicators" role="menu" aria-label={t("indicators")}>
             <div className="panel-head"><h3>{t("indicators")}</h3><button className="panel-close" aria-label={t("closePanelNamed", { name: t("indicators") })} onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
-            <div className="ind-row">
-              <button type="button" className="ind-main" aria-pressed={indicators.showEma}
-                onClick={() => patchIndicators({ showEma: !indicators.showEma })}>
-                <span>EMA<small className="toggle-sub">{t("emaSub")}</small></span>
-                <span className={indicators.showEma ? "toggle on" : "toggle"} aria-hidden="true" />
-              </button>
-              <label>{t("fast")}<input type="number" min={1} max={200} inputMode="numeric" dir="ltr" aria-label="EMA fast period"
-                value={indicators.emaFast} onChange={(e) => patchIndicators({ emaFast: Number(e.target.value) })} /></label>
-              <label>{t("slow")}<input type="number" min={2} max={200} inputMode="numeric" dir="ltr" aria-label="EMA slow period"
-                value={indicators.emaSlow} onChange={(e) => patchIndicators({ emaSlow: Number(e.target.value) })} /></label>
+            <input
+              className="ind-search" type="search" value={indicatorQuery}
+              placeholder={t("searchIndicators")} aria-label={t("searchIndicators")}
+              onChange={(e) => setIndicatorQuery(e.target.value)}
+            />
+            <div className="ind-catalog">
+              {searchIndicatorCatalog(indicatorQuery).map((entry) => (
+                <button key={entry.kind} type="button" className="ind-catalog-row"
+                  aria-label={t("addIndicator", { name: entry.name })}
+                  onClick={() => {
+                    const next = addIndicatorInstance(indicators, entry.kind, crypto.randomUUID());
+                    if (next.length === indicators.length) { showNotice(t("indicatorLimit")); return; }
+                    updateIndicators(() => next);
+                  }}>
+                  <span>{entry.name}<small className="toggle-sub">{t(entry.kind === "ema" ? "emaSub" : entry.kind === "vwap" ? "vwapSub" : entry.kind === "rsi" ? "rsiSub" : "macdSub")}</small></span>
+                  <Icon name="plus" size={18} />
+                </button>
+              ))}
+              {searchIndicatorCatalog(indicatorQuery).length === 0 && (
+                <p className="plan-note">{t("noIndicatorMatch")}</p>
+              )}
             </div>
-            <div className="ind-row">
-              <button type="button" className="ind-main" aria-pressed={indicators.showVwap}
-                onClick={() => patchIndicators({ showVwap: !indicators.showVwap })}>
-                <span>VWAP<small className="toggle-sub">{t("vwapSub")}</small></span>
-                <span className={indicators.showVwap ? "toggle on" : "toggle"} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="ind-row">
-              <button type="button" className="ind-main" aria-pressed={indicators.showRsi}
-                onClick={() => patchIndicators({ showRsi: !indicators.showRsi })}>
-                <span>RSI<small className="toggle-sub">{t("rsiSub")}</small></span>
-                <span className={indicators.showRsi ? "toggle on" : "toggle"} aria-hidden="true" />
-              </button>
-              <label>{t("period")}<input type="number" min={1} max={100} inputMode="numeric" dir="ltr" aria-label="RSI period"
-                value={indicators.rsiPeriod} onChange={(e) => patchIndicators({ rsiPeriod: Number(e.target.value) })} /></label>
-            </div>
-            <div className="ind-row">
-              <button type="button" className="ind-main" aria-pressed={indicators.showMacd}
-                onClick={() => patchIndicators({ showMacd: !indicators.showMacd })}>
-                <span>MACD<small className="toggle-sub">{t("macdSub")}</small></span>
-                <span className={indicators.showMacd ? "toggle on" : "toggle"} aria-hidden="true" />
-              </button>
-              <label>{t("fast")}<input type="number" min={1} max={100} inputMode="numeric" dir="ltr" aria-label="MACD fast period"
-                value={indicators.macdFast} onChange={(e) => patchIndicators({ macdFast: Number(e.target.value) })} /></label>
-              <label>{t("slow")}<input type="number" min={2} max={200} inputMode="numeric" dir="ltr" aria-label="MACD slow period"
-                value={indicators.macdSlow} onChange={(e) => patchIndicators({ macdSlow: Number(e.target.value) })} /></label>
-              <label>{t("signal")}<input type="number" min={1} max={100} inputMode="numeric" dir="ltr" aria-label="MACD signal period"
-                value={indicators.macdSignal} onChange={(e) => patchIndicators({ macdSignal: Number(e.target.value) })} /></label>
-            </div>
+            <div className="panel-group-label">{t("onChart")}</div>
+            {indicators.length === 0 && <p className="plan-note">{t("noIndicatorsOnChart")}</p>}
+            {indicators.map((inst) => (
+              <div className="ind-row" key={inst.id}>
+                <span className="ind-instance-name">
+                  <span className="style-dot" style={{ background: inst.color }} />
+                  <bdi dir="ltr">{indicatorInstanceLabel(inst)}</bdi>
+                </span>
+                <button type="button" className={inst.visible ? "icon-btn" : "icon-btn ind-hidden"}
+                  aria-label={`${inst.visible ? t("hide") : t("show")} ${indicatorInstanceLabel(inst)}`}
+                  aria-pressed={inst.visible}
+                  onClick={() => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { visible: !inst.visible }))}>
+                  <Icon name="eye" size={18} />
+                </button>
+                <button type="button" className="icon-btn"
+                  aria-label={t("removeIndicator", { name: indicatorInstanceLabel(inst) })}
+                  onClick={() => updateIndicators((prev) => removeIndicatorInstance(prev, inst.id))}>
+                  <Icon name="trash" size={18} />
+                </button>
+                {(inst.kind === "ema" || inst.kind === "rsi") && (
+                  <label>{t("period")}<input type="number" min={1} max={inst.kind === "ema" ? 500 : 100} inputMode="numeric" dir="ltr"
+                    aria-label={`${indicatorInstanceLabel(inst)} ${t("period")}`}
+                    value={inst.params.period ?? 14}
+                    onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { period: Number(e.target.value) } }))} /></label>
+                )}
+                {inst.kind === "macd" && (<>
+                  <label>{t("fast")}<input type="number" min={1} max={100} inputMode="numeric" dir="ltr" aria-label="MACD fast period"
+                    value={inst.params.fast ?? 12}
+                    onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { fast: Number(e.target.value) } }))} /></label>
+                  <label>{t("slow")}<input type="number" min={2} max={200} inputMode="numeric" dir="ltr" aria-label="MACD slow period"
+                    value={inst.params.slow ?? 26}
+                    onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { slow: Number(e.target.value) } }))} /></label>
+                  <label>{t("signal")}<input type="number" min={1} max={100} inputMode="numeric" dir="ltr" aria-label="MACD signal period"
+                    value={inst.params.signal ?? 9}
+                    onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { signal: Number(e.target.value) } }))} /></label>
+                </>)}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {openPanel === "clats" && (
+          <div className="panel panel-clats" role="menu" aria-label="CLATS">
+            <div className="panel-head"><h3>CLATS <span aria-hidden="true">✦</span></h3><button className="panel-close" aria-label={t("closePanelNamed", { name: "CLATS" })} onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
+            <p className="plan-note"><span className="premium-badge">{t("clatsPremium")}</span> {t("betaFree")} — {t("clatsPanelSub")}</p>
             <div className="toggle-row" onClick={toggleClats}>
               <span>
                 {t("clatsMarks")}{!showClats && askMarks.length > 0 ? ` ${t("askMarksShowing")}` : ""}
@@ -1419,6 +1453,12 @@ export function App() {
                 aria-pressed={showClats || askMarks.length > 0}
               />
             </div>
+            <button type="button" className="option selected" onClick={() => {
+              if (replay) { showNotice(t("askOffReplay")); return; }
+              setOpenPanel(null); setAskOpen(true); setAskMinimized(false);
+            }}>
+              {t("askClats")}
+            </button>
           </div>
         )}
 
