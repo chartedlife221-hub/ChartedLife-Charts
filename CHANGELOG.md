@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.16.0 — Arabic RTL (2026-12-18)
+
+- EN/AR toggle in the footer and profile: persisted on device and
+  synced additively under settings.language (older clients ignore
+  it; invalid values fall back to English). Arabic sets dir=rtl and
+  lang=ar on the app and document.
+- UI chrome translated: header/search, Pulse + FX note, profile,
+  timeframe/indicators/style/plan panels, drawing tools + toolbar
+  + settings, alerts, Bar Replay, share, watchlist, Ask CLATS
+  panel (quick chips send the English command the rule engine
+  parses), notices, and legal headings. Legal body text and CLATS
+  analysis text stay English — the binding/analysis wording does
+  not silently change.
+- Chart canvas unchanged: rail stays left, price axis/zoom right,
+  symbols and numbers stay LTR with Latin digits (ar-KW-u-nu-latn).
+  Arabic tags get no letter-spacing/uppercase (letter joining).
+
 ## v0.15.2 — Rail-top overlay + current-tool icon (2026-12-18)
 
 - While any drawing tool was armed, the top two rail buttons

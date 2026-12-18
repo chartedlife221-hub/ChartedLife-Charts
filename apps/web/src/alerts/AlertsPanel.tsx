@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type { AlertCondition, PriceAlert } from "@chartedlife/chart-engine";
+import type { PriceAlert } from "@chartedlife/chart-engine";
 import { symbolInfo } from "../feed/binance.js";
 import { Icon } from "../ui/icons.js";
+import { makeT, type Language } from "../i18n.js";
 
 export function formatAlertPrice(price: number): string {
   return price.toLocaleString(undefined, {
@@ -9,11 +10,7 @@ export function formatAlertPrice(price: number): string {
   });
 }
 
-const CONDITION_LABEL: Record<AlertCondition, string> = {
-  above: "crosses above",
-  below: "crosses below",
-  touch: "touches",
-};
+const CONDITION_KEY = { above: "condAbove", below: "condBelow", touch: "condTouch" } as const;
 
 export interface HLineOption {
   id: string;
@@ -22,6 +19,7 @@ export interface HLineOption {
 }
 
 interface Props {
+  lang: Language;
   alerts: PriceAlert[];
   symbol: string;
   symbolLabel: string;
@@ -41,6 +39,7 @@ interface Props {
 }
 
 export function AlertsPanel(props: Props) {
+  const t = makeT(props.lang);
   const {
     alerts, symbol, symbolLabel, currentPrice, replayPaused, hlines, notifPermission,
     onCreate, onCreateFromLine, onDelete, onTogglePause, onRearm,
@@ -67,7 +66,7 @@ export function AlertsPanel(props: Props) {
 
   const submit = () => {
     if (!priceValid) {
-      setFormError("Enter a price above zero.");
+      setFormError(t("enterPrice"));
       return;
     }
     onCreate(condition, parsed, note.trim());
@@ -83,124 +82,109 @@ export function AlertsPanel(props: Props) {
 
   return (
     <>
-      <button className="drawer-backdrop" aria-label="Close alerts" onClick={onClose} />
-      <aside className="watchlist-drawer alerts-drawer" aria-label="Price alerts">
+      <button className="drawer-backdrop" aria-label={t("closeAlerts")} onClick={onClose} />
+      <aside className="watchlist-drawer alerts-drawer" aria-label={t("priceAlerts")}>
         <div className="drawer-head">
-          <strong>Price alerts</strong>
-          <button className="icon-btn drawer-close" aria-label="Close alerts" onClick={onClose}><Icon name="close" /></button>
+          <strong>{t("priceAlerts")}</strong>
+          <button className="icon-btn drawer-close" aria-label={t("closeAlerts")} onClick={onClose}><Icon name="close" /></button>
         </div>
-        <p className="alerts-note">
-          Free alerts — no 3-alert cap, no expiry. They check live prices and
-          fire <strong>while ChartedLife Charts is open in this browser</strong>.
-          There is no server push yet, so a closed tab cannot alert you.
-        </p>
+<p className="alerts-note">{t("alertsIntro")}</p>
 
-        <div className="panel-group-label">New alert · {symbolLabel}</div>
+        <div className="panel-group-label">{t("newAlert", { label: symbolLabel })}</div>
         {currentPrice === null ? (
-          <p className="alerts-note">{replayPaused
-              ? "Bar Replay is on: price alerts are paused and live prices are hidden so replay cannot see future bars. Exit replay to set or resume alerts."
-              : `Feed not connected for ${symbolLabel}, so no alert can be set here yet.`}</p>
+          <p className="alerts-note">{replayPaused ? t("alertsReplayPaused") : t("alertsNoFeed", { label: symbolLabel })}</p>
         ) : (
           <>
-            <p className="alerts-note">Last price {formatAlertPrice(currentPrice)}</p>
-            <div className="alerts-cond" role="group" aria-label="Alert condition">
+            <p className="alerts-note">{t("lastPrice", { price: formatAlertPrice(currentPrice) })}</p>
+            <div className="alerts-cond" role="group" aria-label={t("alertCondition")}>
               <button
                 className={condition === "above" ? "option selected" : "option"}
                 aria-pressed={condition === "above"}
                 onClick={() => setCondition("above")}
               >
-                Crosses above
+                {t("crossesAbove")}
               </button>
               <button
                 className={condition === "below" ? "option selected" : "option"}
                 aria-pressed={condition === "below"}
                 onClick={() => setCondition("below")}
               >
-                Crosses below
+                {t("crossesBelow")}
               </button>
             </div>
             <label className="alerts-field">
-              Price
+              {t("price")}
               <input
                 value={priceText}
                 inputMode="decimal"
-                aria-label="Alert price"
+                aria-label={t("alertPrice")}
                 onChange={(e) => { setPriceText(e.target.value); setFormError(null); }}
               />
             </label>
             <label className="alerts-field">
-              Note (optional)
+              {t("noteOptional")}
               <input
                 value={note}
                 maxLength={120}
-                placeholder="e.g. gold resistance"
-                aria-label="Alert note"
+                placeholder={t("notePlaceholder")}
+                aria-label={t("alertNote")}
                 onChange={(e) => setNote(e.target.value)}
               />
             </label>
             {alreadyPast && (
               <p className="alerts-note" role="status">
-                Price is already {condition === "above" ? "at/above" : "at/below"} this
-                level. The alert fires only if price moves back and crosses again.
+{condition === "above" ? t("alreadyPastAbove") : t("alreadyPastBelow")}
               </p>
             )}
             {formError && <p className="alerts-error" role="alert">{formError}</p>}
             <button className="option selected alerts-create" onClick={submit}>
-              Create free alert
+              {t("createAlert")}
             </button>
           </>
         )}
 
         {hlines.length > 0 && !replayPaused && (
           <>
-            <div className="panel-group-label">Your horizontal lines · {symbolLabel}</div>
+            <div className="panel-group-label">{t("yourHlines", { label: symbolLabel })}</div>
             {hlines.map((l) => (
               <div key={l.id} className="alert-row">
                 <span className="alert-main">
                   <b>{formatAlertPrice(l.price)}</b>
-                  {l.text ? <small>{l.text}</small> : <small>horizontal line</small>}
+                  {l.text ? <small>{l.text}</small> : <small>{t("horizontalLine")}</small>}
                 </span>
                 <button className="mini-btn" onClick={() => onCreateFromLine(l.price)}>
-                  Alert on touch
+                  {t("alertOnTouch")}
                 </button>
               </div>
             ))}
-            <p className="alerts-note">
-              Uses the line's price now. If you move the line later, delete and
-              recreate the alert.
-            </p>
+<p className="alerts-note">{t("linePriceNote")}</p>
           </>
         )}
 
         {hlines.length > 0 && replayPaused && (
-          <p className="alerts-note">
-            Alert on touch is paused during Bar Replay — exit replay to
-            set alerts from your lines.
-          </p>
+<p className="alerts-note">{t("touchPausedReplay")}</p>
         )}
 
-        <div className="panel-group-label">
-          Your alerts ({alerts.filter((a) => a.state === "active").length} active)
-        </div>
+<div className="panel-group-label">{t("yourAlerts", { n: alerts.filter((a) => a.state === "active").length })}</div>
         {sorted.length === 0 && (
-          <p className="alerts-note">No alerts yet. Set one above — it stays free and does not expire.</p>
+          <p className="alerts-note">{t("noAlerts")}</p>
         )}
         {sorted.map((a) => (
           <div key={a.id} className={`alert-row alert-${a.state}`}>
             <span className="alert-main">
               <b>{symbolInfo(a.symbol).label}</b>
               <small>
-                {CONDITION_LABEL[a.condition]} {formatAlertPrice(a.price)}
-                {a.fromDrawing ? " · from line" : ""}
+                {t(CONDITION_KEY[a.condition])} <bdi dir="ltr">{formatAlertPrice(a.price)}</bdi>
+                {a.fromDrawing ? ` · ${t("fromLine")}` : ""}
                 {a.note ? ` · ${a.note}` : ""}
               </small>
               <small className="alert-state">
-                {a.state === "active" && "● Active — checking while open"}
-                {a.state === "paused" && "Paused"}
+                {a.state === "active" && t("activeChecking")}
+                {a.state === "paused" && t("paused")}
                 {a.state === "triggered" && (
                   <>
-                    Triggered
-                    {a.triggerPrice !== undefined ? ` at ${formatAlertPrice(a.triggerPrice)}` : ""}
+                    {t("triggered")}
+                    {a.triggerPrice !== undefined ? ` ${t("triggeredAt", { price: formatAlertPrice(a.triggerPrice) })}` : ""}
                     {a.triggeredAt
                       ? ` · ${new Date(a.triggeredAt).toLocaleString(undefined, {
                           month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
@@ -212,17 +196,17 @@ export function AlertsPanel(props: Props) {
             </span>
             <span className="alert-actions">
               {a.state === "active" && (
-                <button className="mini-btn" onClick={() => onTogglePause(a.id)}>Pause</button>
+                <button className="mini-btn" onClick={() => onTogglePause(a.id)}>{t("pause")}</button>
               )}
               {a.state === "paused" && (
-                <button className="mini-btn" onClick={() => onTogglePause(a.id)}>Resume</button>
+                <button className="mini-btn" onClick={() => onTogglePause(a.id)}>{t("resume")}</button>
               )}
               {a.state === "triggered" && (
-                <button className="mini-btn" onClick={() => onRearm(a.id)}>Re-arm</button>
+                <button className="mini-btn" onClick={() => onRearm(a.id)}>{t("rearm")}</button>
               )}
               <button
                 className="icon-btn"
-                aria-label={`Delete alert ${symbolInfo(a.symbol).label} ${CONDITION_LABEL[a.condition]} ${formatAlertPrice(a.price)}`}
+                aria-label={t("deleteAlertAria", { label: symbolInfo(a.symbol).label, condition: t(CONDITION_KEY[a.condition]), price: formatAlertPrice(a.price) })}
                 onClick={() => onDelete(a.id)}
               >
                 <Icon name="trash" size={18} />
@@ -233,17 +217,14 @@ export function AlertsPanel(props: Props) {
 
         {notifPermission === "default" && (
           <button className="option alerts-notif" onClick={onRequestNotifications}>
-            Enable browser notifications (optional)
+            {t("enableNotif")}
           </button>
         )}
         {notifPermission === "granted" && (
-          <p className="alerts-note">Browser notifications on — they appear while this browser is running.</p>
+          <p className="alerts-note">{t("notifGranted")}</p>
         )}
         {notifPermission === "denied" && (
-          <p className="alerts-note">
-            Browser notifications are blocked in site settings. In-app alert
-            banners still show while Charts is open.
-          </p>
+<p className="alerts-note">{t("notifDenied")}</p>
         )}
       </aside>
     </>

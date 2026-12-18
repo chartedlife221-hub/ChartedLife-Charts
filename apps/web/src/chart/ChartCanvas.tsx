@@ -12,10 +12,12 @@ import {
 import type { LayerDrawing } from "./clatsLayer.js";
 import type { SelectedBounds } from "./DrawingToolbar.js";
 import { Icon } from "../ui/icons.js";
+import { makeT, type Language } from "../i18n.js";
 
 export type { Tool } from "@chartedlife/chart-engine";
 
 interface Props {
+  lang: Language;
   candles: Candle[];
   interval: Interval;
   tool: Tool;
@@ -70,6 +72,7 @@ type Drag =
 const fmt = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toPrecision(4));
 
 export function ChartCanvas(p: Props) {
+  const t = makeT(p.lang);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 500 });
@@ -1263,34 +1266,34 @@ export function ChartCanvas(p: Props) {
           }}
         >
           <input
-            autoFocus value={textDraft} maxLength={500} placeholder="Note text"
-            aria-label="Note text" onChange={(e) => setTextDraft(e.target.value)}
+            autoFocus value={textDraft} maxLength={500} placeholder={t("noteText")}
+            aria-label={t("noteText")} onChange={(e) => setTextDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Escape") { setTextEdit(null); p.onToolChange("cursor"); } }}
           />
-          <button type="submit">Save</button>
-          <button type="button" aria-label="Cancel text" onClick={() => { setTextEdit(null); p.onToolChange("cursor"); }}>Cancel</button>
+          <button type="submit">{t("save")}</button>
+          <button type="button" aria-label={t("cancelText")} onClick={() => { setTextEdit(null); p.onToolChange("cursor"); }}>{t("cancel")}</button>
         </form>
       )}
       {p.tool !== "cursor" && !textEdit && (
         <div className="draw-hint">
-          {draft?.awaiting ? "Start set — tap the end point to place"
-            : draft ? "Drag to the end point, release to place"
+          {draft?.awaiting ? t("hintAwaiting")
+            : draft ? t("hintDragEnd")
             : p.tool === "hline" || p.tool === "vline" || p.tool === "text"
-              ? "Tap the chart to place"
+              ? t("hintTapPlace")
               : p.tool === "fib"
-                ? "Drag from swing start to swing end, release to place"
-                : "Press and drag on the chart, release to place"}
+                ? t("hintFib")
+                : t("hintPressDrag")}
         </div>
       )}
       {offscreenMarks > 0 && (
         <button className="offscreen-marks" onClick={fitMarks}>
-          {offscreenMarks} off-screen · fit
+          {t("offscreenFit", { n: offscreenMarks })}
         </button>
       )}
       <div className="chart-controls">
-        <button aria-label="Zoom in" onClick={() => zoomBy(0.7)}><Icon name="plus" /></button>
-        <button aria-label="Zoom out" onClick={() => zoomBy(1.43)}><Icon name="minus" /></button>
-        <button aria-label="Reset view" onClick={resetView}><Icon name="reset" /></button>
+        <button aria-label={t("zoomIn")} onClick={() => zoomBy(0.7)}><Icon name="plus" /></button>
+        <button aria-label={t("zoomOut")} onClick={() => zoomBy(1.43)}><Icon name="minus" /></button>
+        <button aria-label={t("resetView")} onClick={resetView}><Icon name="reset" /></button>
       </div>
       {awayFromRealtime && (
         <button className="realtime-btn" onClick={() => {
@@ -1298,7 +1301,7 @@ export function ChartCanvas(p: Props) {
           setView((v) => ({ ...v, endOffset: 0 }));
           setManualRange(null);
         }}>
-          {view.endOffset > 0.5 ? "Go to realtime ››" : "Auto scale"}
+          {view.endOffset > 0.5 ? t("goRealtime") : t("autoScale")}
         </button>
       )}
     </div>

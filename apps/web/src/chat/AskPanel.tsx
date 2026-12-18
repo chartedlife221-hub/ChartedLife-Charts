@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../ui/icons.js";
+import { makeT, type Language, type StringKey } from "../i18n.js";
 
 export interface ChatMessage {
   id: number;
@@ -7,9 +8,18 @@ export interface ChatMessage {
   lines: string[];
 }
 
-const QUICK = ["Full analysis", "4H support and resistance", "Trendlines", "Draw a channel", "Order blocks"];
+// Quick chips show translated labels but send the English command
+// askData parses, so Arabic UI never breaks the rule engine.
+const QUICK: { label: StringKey; send: string }[] = [
+  { label: "quickFull", send: "Full analysis" },
+  { label: "quickSR", send: "4H support and resistance" },
+  { label: "quickTrend", send: "Trendlines" },
+  { label: "quickChannel", send: "Draw a channel" },
+  { label: "quickOB", send: "Order blocks" },
+];
 
 interface Props {
+  lang: Language;
   messages: ChatMessage[];
   busy: boolean;
   marksShown: number;
@@ -25,6 +35,7 @@ interface Props {
 
 /** Ask CLATS: a trading-only chat that reads and draws on the chart. */
 export function AskPanel(p: Props) {
+  const t = makeT(p.lang);
   const [text, setText] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   const wasMinimized = useRef(p.minimized);
@@ -54,45 +65,42 @@ export function AskPanel(p: Props) {
   if (p.minimized) {
     const last = [...p.messages].reverse().find((m) => m.from === "clats");
     return (
-      <section className="ask-panel ask-min" aria-label="Ask CLATS answer">
+      <section className="ask-panel ask-min" aria-label={t("askAnswer")}>
         <header className="ask-head">
-          <strong>Ask CLATS</strong>
-          <span className="ask-sub">{p.meta ? `Marks: ${p.meta}` : "Rule-based · not AI"}</span>
-          <button className="mini-btn" onClick={p.onExpand}>Expand</button>
-          <button className="icon-btn" aria-label="Close Ask CLATS" onClick={p.onClose}><Icon name="close" size={18} /></button>
+          <strong>{t("askClats")}</strong>
+          <span className="ask-sub">{p.meta ? t("marksMeta", { meta: p.meta }) : t("ruleBased")}</span>
+          <button className="mini-btn" onClick={p.onExpand}>{t("expand")}</button>
+          <button className="icon-btn" aria-label={t("closeAsk")} onClick={p.onClose}><Icon name="close" size={18} /></button>
         </header>
         {last && <p className="ask-min-line">{last.lines.slice(0, 2).join(" ")}</p>}
       </section>
     );
   }
   return (
-    <section className="ask-panel" aria-label="Ask CLATS">
+    <section className="ask-panel" aria-label={t("askClats")}>
       <header className="ask-head">
-        <strong>Ask CLATS</strong>
-        <span className="ask-sub">Rule-based · not AI{p.meta ? ` · Marks: ${p.meta}` : ""}</span>
+        <strong>{t("askClats")}</strong>
+        <span className="ask-sub">{t("ruleBased")}{p.meta ? ` · ${t("marksMeta", { meta: p.meta })}` : ""}</span>
         {p.marksShown > 0 && (
-          <button className="mini-btn ask-clear" onClick={p.onClear}>Clear {p.marksShown} marks</button>
+          <button className="mini-btn ask-clear" onClick={p.onClear}>{t("clearMarks", { n: p.marksShown })}</button>
         )}
-        {p.onCollapse && <button className="mini-btn" onClick={p.onCollapse}>Collapse</button>}
-        <button className="icon-btn" aria-label="Close Ask CLATS" onClick={p.onClose}><Icon name="close" size={18} /></button>
+        {p.onCollapse && <button className="mini-btn" onClick={p.onCollapse}>{t("collapse")}</button>}
+        <button className="icon-btn" aria-label={t("closeAsk")} onClick={p.onClose}><Icon name="close" size={18} /></button>
       </header>
       <div className="ask-list" ref={listRef} role="log" aria-live="polite">
         {p.messages.length === 0 && (
-          <p className="ask-empty">
-            Ask me to read or draw on this chart, for example "4H support and resistance",
-            "trendlines on 1D" or "full analysis".
-          </p>
+<p className="ask-empty">{t("askEmpty")}</p>
         )}
         {p.messages.map((m) => (
           <div key={m.id} className={`ask-msg ask-${m.from}`}>
             {m.lines.map((l, i) => <p key={i}>{l}</p>)}
           </div>
         ))}
-        {p.busy && <div className="ask-msg ask-clats"><p>Reading the chart…</p></div>}
+        {p.busy && <div className="ask-msg ask-clats"><p>{t("readingChart")}</p></div>}
       </div>
       <div className="ask-quick">
         {QUICK.map((q) => (
-          <button key={q} className="chip" disabled={p.busy} onClick={() => send(q)}>{q}</button>
+          <button key={q.send} className="chip" disabled={p.busy} onClick={() => send(q.send)}>{t(q.label)}</button>
         ))}
       </div>
       <form
@@ -102,11 +110,11 @@ export function AskPanel(p: Props) {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Ask: 4H support…"
-          aria-label="Ask CLATS"
+          placeholder={t("askPlaceholder")}
+          aria-label={t("askClats")}
           maxLength={200}
         />
-        <button className="option" type="submit" disabled={p.busy || !text.trim()}>Ask</button>
+        <button className="option" type="submit" disabled={p.busy || !text.trim()}>{t("ask")}</button>
       </form>
     </section>
   );

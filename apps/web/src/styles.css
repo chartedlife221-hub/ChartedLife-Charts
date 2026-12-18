@@ -1325,3 +1325,33 @@ footer{color:#9fb0c2}
 .control-bar{left:58px;pointer-events:none}
 .control-bar .pill,.control-bar .panel{pointer-events:auto}
 @media(max-width:640px){.control-bar{left:54px}}
+
+/* v0.16.0 Arabic RTL. Chrome mirrors (header, Pulse, panels,
+   drawers, footer); the chart itself does not: canvas, tool rail
+   (left), price axis + zoom (right), OHLC/hint/legend anchors and
+   all numbers/symbols stay physical LTR, like trading apps.
+   Arabic must never get letter-spacing (it breaks letter joining)
+   or uppercase transforms on translated tags. */
+.lang-row{display:flex;align-items:center;gap:8px;margin:10px 0}
+.lang-row>span{flex:1;color:var(--muted);font-size:13px;font-weight:650}
+.lang-row .option{min-height:44px;padding:0 16px}
+.lang-toggle{font-weight:800;text-decoration:none;border:1px solid rgba(201,162,75,.55);border-radius:999px;padding:0 14px;color:#e8c877}
+[dir="rtl"]{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+[dir="rtl"] .pulse-tag,[dir="rtl"] .pulse-fx-item small,[dir="rtl"] .pulse-chip small,[dir="rtl"] .panel-group-label,[dir="rtl"] .search-popular{letter-spacing:normal;text-transform:none}
+[dir="rtl"] .search-main,[dir="rtl"] .symbol-btn,[dir="rtl"] .ind-main,[dir="rtl"] .option{text-align:start}
+[dir="rtl"] .control-bar{justify-content:flex-start}
+[dir="rtl"] .pulse-fx-note{margin-left:0;margin-right:auto}
+@media(max-width:480px){[dir="rtl"] .pulse-fx-note{margin-right:0}}
+[dir="rtl"] .mini-btn{margin-left:0;margin-inline-start:10px}
+[dir="rtl"] .symbol-line .note,[dir="rtl"] .symbol-line .gap-note{margin-left:0;margin-inline-start:10px}
+[dir="rtl"] .ask-clear{margin-left:0;margin-right:auto}
+[dir="rtl"] .toggle::after{left:auto;right:3px}
+[dir="rtl"] .toggle.on::after{left:auto;right:25px}
+[dir="rtl"] .profile-panel{right:auto;left:8px}
+[dir="rtl"] .alert-actions .mini-btn{margin-inline-start:0}
+[dir="rtl"] .hidden-row .mini-btn{margin-inline-start:0}
+[dir="rtl"] input[type="number"],[dir="rtl"] .alerts-field input{text-align:center}
+[dir="rtl"] .pulse-strip>strong,[dir="rtl"] .pulse-fx-item b,[dir="rtl"] .ohlc{direction:ltr;unicode-bidi:isolate}
+@media(max-width:640px){
+  [dir="rtl"] .watchlist-drawer,[dir="rtl"] .alerts-drawer{right:auto;left:0;box-shadow:12px 0 32px rgba(0,0,0,.5)}
+}
