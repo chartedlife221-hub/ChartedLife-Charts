@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.16.4 — Ask pill hamza legibility (2026-12-19)
+
+- Arabic pills use font-weight 500 at 15px: 650 synthetic bold at
+  pill size merged the hamza of أ into the alef on Android, so the
+  Ask pill read اسال while panel title/placeholder (v0.16.3 Noto
+  stack) showed اسأل. English pills unchanged.
+
 ## v0.16.3 — Arabic hamza font rendering (2026-12-19)
 
 - RTL font stack prefers Noto Naskh Arabic / Noto Sans Arabic

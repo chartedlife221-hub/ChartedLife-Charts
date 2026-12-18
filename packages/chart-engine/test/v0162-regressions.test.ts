@@ -17,6 +17,8 @@ describe("v0.16.2 targeted live-audit regressions", () => {
     expect(web("styles.css")).toContain('[dir="rtl"] .pill{line-height:1.7;padding-top:2px;padding-bottom:2px;overflow:visible}');
     // v0.16.3: dedicated Arabic fonts first so أ renders with hamza
     expect(web("styles.css")).toContain('font-family:"Noto Naskh Arabic","Noto Sans Arabic",system-ui');
+    // v0.16.4: lighter/larger Arabic pill so hamza is not merged
+    expect(web("styles.css")).toContain('[dir="rtl"] .pill{font-weight:500;font-size:15px}');
   });
 
   it("replay Pulse renders the FX/honesty row, not price only", () => {

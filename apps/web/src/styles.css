@@ -1398,3 +1398,8 @@ footer{padding-inline:10px;box-sizing:border-box}
    as plain alef. Prefer dedicated Arabic fonts shipped on Android/iOS
    so اسأل shows its hamza; system fonts remain fallback. */
 [dir="rtl"],[dir="rtl"] button,[dir="rtl"] input,[dir="rtl"] textarea{font-family:"Noto Naskh Arabic","Noto Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+
+/* v0.16.4 pill hamza: 650 synthetic bold at pill size merges the
+   hamza of أ into the alef on Android. Lighter weight + larger
+   Arabic pill text keeps اسأل legible; EN pills unchanged. */
+[dir="rtl"] .pill{font-weight:500;font-size:15px}
