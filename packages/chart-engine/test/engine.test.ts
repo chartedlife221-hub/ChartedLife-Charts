@@ -3,7 +3,7 @@ import {
   arrowHeadPoints, atrSeries, candleTimeRemaining, channelParallel,
   axisWidthPx, cloneDrawing, defaultVisibleBars, distanceToSegment, fitMarksRange, extendSegmentToRight, drawingStyle, ellipseParams, emaSeries, fibPrices,
   formatCountdown, hexToRgba, indexToTime, normalizeSymbolInput, priceToY,
-  panPriceRange, panView, decayVelocity, rsiSeries, timeToIndex, triangleVertices, yToPrice, zoomView, type Candle,
+  panPriceRange, panView, decayVelocity, nextToolSelection, rsiSeries, timeToIndex, triangleVertices, yToPrice, zoomView, type Candle,
 } from "../src/index.js";
 
 function candles(closes: number[]): Candle[] {
@@ -399,5 +399,22 @@ describe("v0.14.3 audit fixes", () => {
     expect(clampLabelX(300, 110, 318)).toBe(200);
     expect(clampLabelX(62, 110, 318)).toBe(62);
     expect(clampLabelX(10, 110, 318)).toBe(58);
+  });
+});
+
+describe("tool selection toggle", () => {
+  it("tapping the active tool again deselects to cursor", () => {
+    expect(nextToolSelection("trendline", "trendline")).toBe("cursor");
+    expect(nextToolSelection("fib", "fib")).toBe("cursor");
+    expect(nextToolSelection("hline", "hline")).toBe("cursor");
+  });
+  it("tapping cursor always cancels the armed tool", () => {
+    expect(nextToolSelection("trendline", "cursor")).toBe("cursor");
+    expect(nextToolSelection("cursor", "cursor")).toBe("cursor");
+  });
+  it("tapping another tool switches directly", () => {
+    expect(nextToolSelection("trendline", "hline")).toBe("hline");
+    expect(nextToolSelection("fib", "trendline")).toBe("trendline");
+    expect(nextToolSelection("cursor", "fib")).toBe("fib");
   });
 });

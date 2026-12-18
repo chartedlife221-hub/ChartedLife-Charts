@@ -6,14 +6,14 @@ import {
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
   clampLabelX, decayVelocity, fibLevelLines, macdSeries, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
-  type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind,
+  type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind, type Tool,
   type DrawingStyle, type IndicatorSettings, type Interval,
 } from "@chartedlife/chart-engine";
 import type { LayerDrawing } from "./clatsLayer.js";
 import type { SelectedBounds } from "./DrawingToolbar.js";
 import { Icon } from "../ui/icons.js";
 
-export type Tool = "cursor" | DrawingKind;
+export type { Tool } from "@chartedlife/chart-engine";
 
 interface Props {
   candles: Candle[];
@@ -123,7 +123,7 @@ export function ChartCanvas(p: Props) {
   // Switching tools cancels any armed/draft drawing.
   const prevToolRef = useRef(p.tool);
   useEffect(() => {
-    if (prevToolRef.current !== p.tool) { prevToolRef.current = p.tool; setDraft(null); }
+    if (prevToolRef.current !== p.tool) { prevToolRef.current = p.tool; setDraft(null); setTextEdit(null); dragRef.current = null; }
   }, [p.tool]);
 
   // ESC cancels an in-progress drawing / returns to cursor.
@@ -131,6 +131,7 @@ export function ChartCanvas(p: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setDraft(null);
+        setTextEdit(null);
         dragRef.current = null;
         p.onToolChange("cursor");
       }

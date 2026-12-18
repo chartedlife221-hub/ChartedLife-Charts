@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.15.1 — Pulse FX note phone wrap (2026-12-18)
+
+- FX note (daily ref · date · not DXY · Frankfurter) no longer
+  ellipsizes/clips on phone: it wraps to its own compact second
+  line at ≤480px, fully visible at 360px.
+- Drawing tools toggle: tapping the active tool again (rail or
+  panel, incl. Fibonacci/H-Line/Text) deselects back to Cursor,
+  tapping Cursor always cancels the armed tool/draft, and tapping
+  another tool switches directly (Trendline -> H-Line without
+  deselecting first). ESC also cancels draft + text editor.
+
 ## v0.15.0 — Frankfurter Pulse FX reference (2026-12-18)
 
 - Pulse gains one compact FX row from Frankfurter blended daily

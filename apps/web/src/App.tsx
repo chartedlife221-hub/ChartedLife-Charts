@@ -7,7 +7,7 @@ import {
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
   basketLevel, frankfurterUrl, fxCacheIsFresh, mergeFxCache, parseFrankfurterRates, validateFxCache,
-  mergeDrawingBuckets, mergeIndicatorSettings, validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorSettings, validateWatchlist,
+  mergeDrawingBuckets, mergeIndicatorSettings, nextToolSelection, validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorSettings, validateWatchlist,
   type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle, type PriceAlert,
   type FxCache, type IndicatorSettings, type ReplayState,
 } from "@chartedlife/chart-engine";
@@ -311,6 +311,13 @@ export function App() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
   const [openPanel, setOpenPanel] = useState<"timeframe" | "indicators" | "tools" | "style" | "plan" | null>(null);
+  // Tap active tool again -> Cursor (deselect); tap Cursor -> cancel;
+  // tap another tool -> switch directly. ChartCanvas cancels any
+  // armed/draft drawing whenever the tool value changes.
+  const chooseTool = useCallback((tapped: Tool) => {
+    setTool((cur) => nextToolSelection(cur, tapped));
+    setOpenPanel(null);
+  }, []);
   const seqRef = useRef(0);
   const candlesRef = useRef<Candle[]>([]);
   candlesRef.current = candles;
@@ -1608,8 +1615,9 @@ export function App() {
           <div className="tool-rail" data-panel-root aria-label="Drawing rail">
             <button
               className={tool === "cursor" ? "rail-btn on" : "rail-btn"}
-              onClick={() => { setTool("cursor"); setOpenPanel(null); }}
-              aria-label="Cursor"
+              onClick={() => chooseTool("cursor")}
+              aria-label="Cursor — cancel drawing tool"
+              aria-pressed={tool === "cursor"}
               title="Cursor"
             >
               <Icon name="cursor" />
@@ -1626,24 +1634,27 @@ export function App() {
             </button>
             <button
               className={tool === "fib" ? "rail-btn on" : "rail-btn"}
-              onClick={() => { setTool("fib"); setOpenPanel(null); }}
-              aria-label="Fibonacci"
+              onClick={() => chooseTool("fib")}
+              aria-label="Fibonacci — tap again to deselect"
+              aria-pressed={tool === "fib"}
               title="Fibonacci"
             >
               <Icon name="fib" />
             </button>
             <button
               className={tool === "hline" ? "rail-btn on" : "rail-btn"}
-              onClick={() => { setTool("hline"); setOpenPanel(null); }}
-              aria-label="Horizontal line"
+              onClick={() => chooseTool("hline")}
+              aria-label="Horizontal line — tap again to deselect"
+              aria-pressed={tool === "hline"}
               title="Horizontal line"
             >
               <Icon name="hline" />
             </button>
             <button
               className={tool === "text" ? "rail-btn on" : "rail-btn"}
-              onClick={() => { setTool("text"); setOpenPanel(null); }}
-              aria-label="Text"
+              onClick={() => chooseTool("text")}
+              aria-label="Text — tap again to deselect"
+              aria-pressed={tool === "text"}
               title="Text"
             >
               <Icon name="text" />
@@ -1686,7 +1697,8 @@ export function App() {
                         <button
                           key={t.id}
                           className={t.id === tool ? "option selected" : "option"}
-                          onClick={() => { setTool(t.id); setOpenPanel(null); }}
+                          aria-pressed={t.id === tool}
+                          onClick={() => chooseTool(t.id)}
                         >
                           {t.label}
                         </button>
@@ -1888,7 +1900,7 @@ export function App() {
       </div>
 
       <footer title="Charting and research only — no order placement, no profitability claims. Gold is the Binance XAUUSDT perpetual: tracks gold closely, not spot XAUUSD, trades 24/7. Data may be delayed or interrupted.">
-        <span className="footer-copy">Charting only · GOLD = perp · v0.15.0</span>
+        <span className="footer-copy">Charting only · GOLD = perp · v0.15.1</span>
         <button className="footer-link" onClick={() => openLegal("privacy")}>Privacy</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>Terms</button>
       </footer>

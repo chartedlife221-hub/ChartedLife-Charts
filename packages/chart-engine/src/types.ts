@@ -38,6 +38,19 @@ export type DrawingKind =
 
 export type LineStyle = "solid" | "dashed" | "dotted";
 
+/** Cursor plus every drawing kind the user can arm. */
+export type Tool = "cursor" | DrawingKind;
+
+/**
+ * Tool-button tap semantics: tapping the active drawing tool again
+ * deselects it back to Cursor; tapping Cursor always cancels to
+ * Cursor; tapping any other tool switches directly to it.
+ */
+export function nextToolSelection(current: Tool, tapped: Tool): Tool {
+  if (tapped === "cursor" || tapped === current) return "cursor";
+  return tapped;
+}
+
 /** Per-drawing style. Optional fields keep pre-v0.3 saved drawings loading. */
 export interface FibLevelSetting { level: number; color: string; visible: boolean }
 export interface FibSettings {
