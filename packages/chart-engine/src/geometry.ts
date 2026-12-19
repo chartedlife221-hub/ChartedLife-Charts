@@ -1,4 +1,4 @@
-import { DEFAULT_FIB_SETTINGS, INTERVAL_MS, type Anchor, type Candle, type Drawing, type DrawingKind, type FibSettings, type Interval, type LabelPos } from "./types.js";
+import { DEFAULT_FIB_SETTINGS, INTERVAL_MS, type Anchor, type Candle, type Drawing, type DrawingKind, type FibSettings, type HlineExtent, type Interval, type LabelPos } from "./types.js";
 
 /**
  * Fractional candle index for a timestamp. Anchoring drawings to time
@@ -265,7 +265,7 @@ export function extendSegmentToRight(a: Point, b: Point, right: number): Point {
  * by caller; lock/hide are not carried to the clone.
  */
 export function cloneDrawing(d: Drawing, id: string, interval: Interval): Drawing {
-  const dt = d.kind === "hline" ? 0 : 5 * INTERVAL_MS[interval];
+  const dt = d.kind === "hline" && d.hlineExtent !== "segment" ? 0 : 5 * INTERVAL_MS[interval];
   const dp = d.kind === "vline" ? 0 : Math.abs(d.a.price) * 0.005;
   const shift = (a: Anchor): Anchor => ({ time: a.time + dt, price: a.price + dp });
   const copy: Drawing = { ...d, id, a: shift(d.a), b: shift(d.b) };
@@ -436,9 +436,45 @@ export interface LabelAnchor { x: number; y: number; align: "left" | "center" | 
  * centre-top inside; fib: above the start; text: its own anchor.
  * Returned x is the textAlign reference point.
  */
+
+export function hlineExtentOf(d: { hlineExtent?: HlineExtent }): HlineExtent {
+  return d.hlineExtent ?? "both";
+}
+
+/** Pixel span an hline actually paints: both = full plot width,
+ * left = left edge to anchor, right = anchor to right edge,
+ * segment = between its two time anchors. */
+export function hlineSpanPx(
+  extent: HlineExtent, A: Point, B: Point, plotW: number,
+): { x1: number; x2: number } {
+  if (extent === "left") return { x1: 0, x2: A.x };
+  if (extent === "right") return { x1: A.x, x2: plotW };
+  if (extent === "segment") return { x1: Math.min(A.x, B.x), x2: Math.max(A.x, B.x) };
+  return { x1: 0, x2: plotW };
+}
+
+/** Label anchor relative to the hline's painted span (visible span
+ * for full extent), always attached to the line, never displaced. */
+export function hlineLabelAnchor(
+  pos: LabelPos | undefined, span: { x1: number; x2: number }, y: number, plotW: number,
+): LabelAnchor {
+  const p = pos ?? "right";
+  const baseY = y - 14;
+  // Full-width line keeps the proven v0.19.1 positions.
+  if (span.x1 <= 0 && span.x2 >= plotW) {
+    if (p === "left") return { x: 66, y: baseY, align: "left" };
+    if (p === "right") return { x: Math.max(66, plotW - 8), y: baseY, align: "right" };
+    return { x: (54 + plotW) / 2, y: baseY, align: "center" };
+  }
+  if (p === "left") return { x: span.x1 + 6, y: baseY, align: "left" };
+  if (p === "right") return { x: span.x2 - 6, y: baseY, align: "right" };
+  return { x: (span.x1 + span.x2) / 2, y: baseY, align: "center" };
+}
+
 export function labelAnchor(
   kind: DrawingKind, pos: LabelPos | undefined,
   A: Point, B: Point, plotW: number,
+  span?: { x1: number; x2: number },
 ): LabelAnchor {
   // Founder 2026-12-19: a level label sits with its tool on the
   // right by default; other kinds keep centre.
@@ -455,10 +491,7 @@ export function labelAnchor(
     // sits 14px above the line so the selection handle (r=8 on the
     // line) never covers the text; left starts clear of rail+handle,
     // right ends 8px clear of the axis.
-    const y = A.y - 14;
-    if (p === "left") return { x: 66, y, align: "left" };
-    if (p === "right") return { x: Math.max(66, plotW - 8), y, align: "right" };
-    return { x: (54 + plotW) / 2, y, align: "center" };
+    return hlineLabelAnchor(p, span ?? { x1: 0, x2: plotW }, A.y, plotW);
   }
   if (kind === "vline") {
     if (p === "left") return { x: clampX(A.x - 6), y: 16, align: "right" };

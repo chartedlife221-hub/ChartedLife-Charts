@@ -170,9 +170,15 @@ export interface Drawing {
   hidden?: boolean;
   /** Rectangle/trendline: keep drawing to the right edge of the chart. */
   extendRight?: boolean;
+  /** Hline only; absent = "both" (legacy full-width line). */
+  hlineExtent?: HlineExtent;
 }
 
 export type DrawingSource = "user" | "clats";
+
+/** Hline extent: full both ways (default), extend one way from the
+ * anchor, or a short segment between two time anchors. */
+export type HlineExtent = "both" | "left" | "right" | "segment";
 
 /** Resolve a drawing's effective style, defaulting legacy drawings. */
 export function drawingStyle(d: Drawing): DrawingStyle {

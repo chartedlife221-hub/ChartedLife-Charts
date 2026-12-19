@@ -4,7 +4,7 @@ import {
   defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels,
-  axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
+  axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, hlineExtentOf, hlineSpanPx, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartType, type ChartView, type Drawing, type DrawingKind, type Tool,
   type DrawingStyle, type IndicatorInstance, type Interval,
@@ -671,7 +671,8 @@ export function ChartCanvas(p: Props) {
         ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(A2.x, A2.y); ctx.lineTo(B2.x, B2.y); ctx.stroke();
       } else if (d.kind === "hline") {
-        ctx.beginPath(); ctx.moveTo(0, A.y); ctx.lineTo(g.plotW, A.y); ctx.stroke();
+        const span = hlineSpanPx(hlineExtentOf(d), A, B, g.plotW);
+        ctx.beginPath(); ctx.moveTo(span.x1, A.y); ctx.lineTo(span.x2, A.y); ctx.stroke();
         if (clatsLabel) {
           const label = `${clatsLabel} · ${fmt(d.a.price)}`;
           // Keep clear of the right price tag / zoom controls.
@@ -683,10 +684,11 @@ export function ChartCanvas(p: Props) {
         } else {
           const userText = !isDraft && "text" in d ? d.text : undefined;
           const pos = !isDraft && "labelPos" in d ? d.labelPos : undefined;
-          let priceX = 58;
-          if (userText && (pos ?? "center") === "left") {
+          const extent = hlineExtentOf(d);
+          let priceX = extent === "both" || extent === "left" ? 58 : span.x1 + 6;
+          if (userText && (pos ?? "right") === "left") {
             ctx.font = textFontString(st.textSize, st.textFont, st.textBold);
-            priceX = 66 + ctx.measureText(userText).width + 14;
+            priceX = (extent === "both" ? 66 : span.x1 + 6) + ctx.measureText(userText).width + 14;
           }
           queueLabel({
             text: fmt(d.a.price), x: priceX, y: A.y - 4, color: st.color,
@@ -769,7 +771,8 @@ export function ChartCanvas(p: Props) {
       // price tag, another label, or the hidden-count chip obstacle.
       // It now renders immediately on the Save redraw, every time.
       if (!isDraft && d.kind !== "text" && !clatsLabel && "text" in d && d.text) {
-        const anchor = labelAnchor(d.kind, st.labelPos, A, B, g.plotW);
+        const anchor = labelAnchor(d.kind, st.labelPos, A, B, g.plotW,
+          d.kind === "hline" ? hlineSpanPx(hlineExtentOf(d), A, B, g.plotW) : undefined);
         queueLabel({
           text: d.text, x: anchor.x, y: anchor.y, color: st.color,
           font: textFontString(st.textSize, st.textFont, st.textBold),
@@ -999,6 +1002,10 @@ export function ChartCanvas(p: Props) {
         const A = xyOf(g, d.a);
         // Text handle sits below the baseline, never over the glyphs.
         if (d.kind === "text") handle(A.x, A.y + 16, true);
+        else if (d.kind === "hline" && hlineExtentOf(d) === "segment") {
+          const B = xyOf(g, d.b);
+          handle(A.x, A.y, true); handle(B.x, A.y, true);
+        }
         else handle(Math.min(A.x, g.plotW - 10), A.y, d.id === p.selectedId);
       } else {
         const A = xyOf(g, d.a);
@@ -1040,9 +1047,10 @@ export function ChartCanvas(p: Props) {
         const hx = A.x;
         if (Math.hypot(x - hx, y - (A.y + 16)) <= 34) return { id: d.id, which: "a" };
       } else if (Math.hypot(x - A.x, y - A.y) <= HANDLE_HIT) return { id: d.id, which: "a" };
-      if (d.kind !== "hline" && d.kind !== "vline" && d.kind !== "text") {
+      if ((d.kind !== "hline" && d.kind !== "vline" && d.kind !== "text") ||
+          (d.kind === "hline" && hlineExtentOf(d) === "segment")) {
         const B = xyOf(g, d.b);
-        if (Math.hypot(x - B.x, y - B.y) <= HANDLE_HIT) return { id: d.id, which: "b" };
+        if (Math.hypot(x - B.x, y - A.y) <= HANDLE_HIT) return { id: d.id, which: "b" };
       }
       if (d.kind === "channel" && d.c) {
         const C = xyOf(g, d.c);
@@ -1073,11 +1081,13 @@ export function ChartCanvas(p: Props) {
       const labelDist = d.kind !== "text" && d.source !== "clats" && d.text
         ? (() => { const sz = clampTextSize(d.textSize ?? 14);
             const w = Math.max(44, d.text.length * sz * 0.58);
-            const anchor = labelAnchor(d.kind, d.labelPos, A, B, g.plotW);
+            const anchor = labelAnchor(d.kind, d.labelPos, A, B, g.plotW,
+              d.kind === "hline" ? hlineSpanPx(hlineExtentOf(d), A, B, g.plotW) : undefined);
             return pointInBox(x, y, labelHitBox(anchor, w, sz)) ? -1 : Infinity; })()
         : Infinity;
       const dist = Math.min(labelDist,
-        d.kind === "hline" ? Math.abs(y - A.y)
+        d.kind === "hline" ? (() => { const sp = hlineSpanPx(hlineExtentOf(d), A, B, g.plotW);
+            return distanceToSegment(x, y, sp.x1, A.y, sp.x2, A.y); })()
         : d.kind === "vline" ? Math.abs(x - A.x)
         : d.kind === "text"
           ? (() => { const sz = clampTextSize(d.textSize ?? 14);
@@ -1339,7 +1349,15 @@ export function ChartCanvas(p: Props) {
       const anchor = anchorAt(x, y);
       p.onDrawingsChange(p.drawings.map((d) => {
         if (d.id !== drag.id) return d;
-        if (d.kind === "hline") { const a = { time: d.a.time, price: anchor.price }; return { ...d, a, b: a }; }
+        if (d.kind === "hline") {
+          if (hlineExtentOf(d) === "segment") {
+            // Endpoints resize horizontally; price locked to the line.
+            return drag.which === "a"
+              ? { ...d, a: { time: anchor.time, price: d.a.price } }
+              : { ...d, b: { time: anchor.time, price: d.a.price } };
+          }
+          const a = { time: d.a.time, price: anchor.price }; return { ...d, a, b: a };
+        }
         if (d.kind === "vline") { const a = { time: anchor.time, price: d.a.price }; return { ...d, a, b: a }; }
         if (d.kind === "text") return { ...d, a: anchor, b: anchor };
         if (drag.which === "c") return { ...d, c: anchor };
@@ -1348,7 +1366,7 @@ export function ChartCanvas(p: Props) {
     } else if (drag.type === "body") {
       const cur = anchorAt(x, y);
       const kind = drag.orig.kind;
-      const dt = kind === "hline" ? 0 : cur.time - drag.start.time;
+      const dt = kind === "hline" && hlineExtentOf(drag.orig) !== "segment" ? 0 : cur.time - drag.start.time;
       const dp = kind === "vline" ? 0 : cur.price - drag.start.price;
       const shift = (a: Anchor): Anchor => ({ time: a.time + dt, price: a.price + dp });
       p.onDrawingsChange(p.drawings.map((d) =>
@@ -1432,7 +1450,10 @@ export function ChartCanvas(p: Props) {
     const g = geom();
     const pts = [selectedDrawing.a, selectedDrawing.b, ...(selectedDrawing.c ? [selectedDrawing.c] : [])]
       .map((a) => xyOf(g, a));
-    if (selectedDrawing.kind === "hline") pts.push({ x: 60, y: pts[0]!.y }, { x: g.plotW - 90, y: pts[0]!.y });
+    if (selectedDrawing.kind === "hline") {
+      const sp = hlineSpanPx(hlineExtentOf(selectedDrawing), pts[0]!, pts[1]!, g.plotW);
+      pts.push({ x: sp.x1, y: pts[0]!.y }, { x: sp.x2, y: pts[0]!.y });
+    }
     if (selectedDrawing.kind === "vline") pts.push({ x: pts[0]!.x, y: 60 }, { x: pts[0]!.x, y: g.priceH - 40 });
     const xs = pts.map((q) => q.x); const ys = pts.map((q) => q.y);
     const b: SelectedBounds = {

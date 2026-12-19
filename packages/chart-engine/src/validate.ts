@@ -4,7 +4,7 @@ import {
   type Drawing,
   type DrawingKind,
   type DrawingStyle, type FibSettings, type LabelPos,
-  type LineStyle, type TextFont, clampTextSize,
+  type HlineExtent, type LineStyle, type TextFont, clampTextSize,
 } from "./types.js";
 
 /**
@@ -152,6 +152,16 @@ function validateDrawing(input: unknown): Drawing | null {
   const c = validAnchor(input.c);
   if (c) drawing.c = c;
   if (input.extendRight === true) drawing.extendRight = true;
+  if (drawing.kind === "hline" && typeof input.hlineExtent === "string" &&
+      ["both", "left", "right", "segment"].includes(input.hlineExtent)) {
+    drawing.hlineExtent = input.hlineExtent as HlineExtent;
+    if (drawing.hlineExtent === "segment") {
+      // Segment endpoints share one price; order them by time.
+      const [lo, hi] = a.time <= b.time ? [a, b] : [b, a];
+      drawing.a = { time: lo.time, price: a.price };
+      drawing.b = { time: hi.time, price: a.price };
+    }
+  }
   if (input.locked === true) drawing.locked = true;
   if (input.hidden === true) drawing.hidden = true;
   Object.assign(drawing, validFill(input), validTextStyle(input));

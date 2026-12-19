@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.20.5 — horizontal line extent options (2026-12-19)
+- Founder: hline text still same; line should extend right full,
+  left full, or be a short segment per user requirement.
+- Docked sheet Extend row for hlines (EN/AR): Full both ways
+  (default, legacy), Extend left (left edge to anchor), Extend
+  right (anchor to right edge), Short segment (between two time
+  anchors; choosing it creates anchor..+20 candles, endpoints drag
+  horizontally with price locked, body drag moves the segment).
+- Label L/C/R is relative to the painted span, always-show and
+  attached above the line; hit test respects the extent; alert and
+  distance price unchanged. Additive `hlineExtent` field, validator
+  normalizes segment price/order, legacy drawings default both.
+
 ## v0.20.4 — user drawing label always visible (2026-12-19)
 - Live v0.20.3 audit: movement PASS all pan/zoom, but an hline
   label was invisible Left/Centre/Right after Save until the line

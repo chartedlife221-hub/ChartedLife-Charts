@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   DEFAULT_FIB_SETTINGS, clampTextSize, cloneFibSettings, drawingStyle, hexToRgba,
-  type Drawing, type DrawingStyle, type LabelPos, type LineStyle, type TextFont,
+  hlineExtentOf, type Drawing, type DrawingStyle, type HlineExtent, type LabelPos, type LineStyle, type TextFont,
 } from "@chartedlife/chart-engine";
 import { Icon } from "../ui/icons.js";
 import { makeT, type Language, type StringKey } from "../i18n.js";
@@ -42,6 +42,12 @@ const LABEL_POSITIONS: { id: LabelPos; label: StringKey }[] = [
   { id: "left", label: "posLeft" },
   { id: "center", label: "posCenter" },
   { id: "right", label: "posRight" },
+];
+const HLINE_EXTENTS: { id: HlineExtent; label: StringKey }[] = [
+  { id: "both", label: "extentBoth" },
+  { id: "left", label: "extentLeft" },
+  { id: "right", label: "extentRightFull" },
+  { id: "segment", label: "extentSegment" },
 ];
 const TEXT_FONTS: { id: TextFont; label: StringKey }[] = [
   { id: "sans", label: "fontSans" },
@@ -210,7 +216,7 @@ export function DrawingSettings(props: {
  */
 export function DrawingToolbar(p: Props) {
   const t = makeT(p.lang);
-  const [open, setOpen] = useState<"color" | "width" | "line" | "text" | "settings" | null>(null);
+  const [open, setOpen] = useState<"color" | "width" | "line" | "text" | "settings" | "extent" | null>(null);
   useEffect(() => { setOpen(null); }, [p.drawing.id]);
   const st = drawingStyle(p.drawing);
   const toggle = (v: typeof open) => setOpen((o) => (o === v ? null : v));
@@ -240,6 +246,13 @@ export function DrawingToolbar(p: Props) {
           <button className="dt-btn" aria-label={p.drawing.kind === "fib" ? t("fibSettings") : t("fillSettings")}
             title={t("settings")} aria-expanded={open === "settings"} onClick={() => toggle("settings")}>
             <Icon name="settings" size={18} /><small>{p.drawing.kind === "fib" ? t("levels") : t("fill")}</small>
+          </button>
+        )}
+        {p.drawing.kind === "hline" && (
+          <button className={hlineExtentOf(p.drawing) !== "both" ? "dt-btn on" : "dt-btn"}
+            aria-label={t("lineExtent")} title={t("lineExtent")}
+            aria-expanded={open === "extent"} onClick={() => toggle("extent")}>
+            <Icon name="extend" size={18} /><small>{t("extend")}</small>
           </button>
         )}
         {EXTENDABLE.has(p.drawing.kind) && (
@@ -310,6 +323,17 @@ export function DrawingToolbar(p: Props) {
           ))}
         </div>
       )}
+      {open === "extent" && p.drawing.kind === "hline" && (<>
+        <div className="panel-group-label">{t("lineExtent")}</div>
+        <div className="dt-expand" role="group" aria-label={t("lineExtent")}>
+          {HLINE_EXTENTS.map((e) => (
+            <button key={e.id}
+              className={hlineExtentOf(p.drawing) === e.id ? "dt-chip on" : "dt-chip"}
+              aria-pressed={hlineExtentOf(p.drawing) === e.id}
+              onClick={() => p.onPatch({ hlineExtent: e.id })}>{t(e.label)}</button>
+          ))}
+        </div>
+      </>)}
       {open === "settings" && (
         <DrawingSettings lang={p.lang} kind={p.drawing.kind} style={st} colors={p.colors}
           onPatch={(patch) => p.onPatch(patch)} />

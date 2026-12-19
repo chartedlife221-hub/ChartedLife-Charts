@@ -917,9 +917,19 @@ export function App() {
       setUndo({ drawings, selectedId, label: t("drawingHidden") });
       undoTimer.current = window.setTimeout(() => setUndo(null), 6000);
     }
-    updateDrawings(drawings.map((d) => (d.id === selected.id ? { ...d, ...patch } : d)));
+    updateDrawings(drawings.map((d) => {
+      if (d.id !== selected.id) return d;
+      const next = { ...d, ...patch };
+      // Choosing Segment on a full line: give it two time anchors
+      // (anchor .. +20 candles) so endpoints can be dragged shorter.
+      if (next.kind === "hline" && patch.hlineExtent === "segment" &&
+          next.b.time <= next.a.time) {
+        next.b = { time: next.a.time + 20 * INTERVAL_MS[interval], price: next.a.price };
+      }
+      return next;
+    }));
     if (patch.hidden) setSelectedId(null);
-  }, [drawings, selected, selectedId, updateDrawings]);
+  }, [drawings, selected, selectedId, updateDrawings, interval, t]);
 
   const offerUndo = useCallback((label: string) => {
     window.clearTimeout(undoTimer.current);
