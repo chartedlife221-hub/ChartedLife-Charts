@@ -8,6 +8,16 @@
  * clamping, or focus-based reshuffle. Overlap is resolved only by
  * hiding lower-priority labels (deterministic: priority, then input
  * order) and counting them for the "+N labels hidden" chip.
+ *
+ * Exception (v0.20.4): a request flagged `alwaysShow` — the user's
+ * own drawing label/text — is NEVER hidden: not by an overlapping
+ * label (its own price tag included), not by a UI obstacle (the
+ * hidden-count chip), not by input order. Live audit v0.20.3: an
+ * hline label was invisible Left/Centre/Right after Save and only
+ * appeared once the line was dragged clear of whatever covered it.
+ * An alwaysShow label still hides lower-priority labels that overlap
+ * it, and two alwaysShow labels may overlap each other (both show,
+ * at their exact anchors — user text is the user's to place).
  */
 export interface AnchoredLabelRequest {
   id: string;
@@ -17,6 +27,8 @@ export interface AnchoredLabelRequest {
   height: number;
   align?: "left" | "center" | "right";
   priority?: number;
+  /** User-authored label: always placed, never hidden (v0.20.4). */
+  alwaysShow?: boolean;
 }
 export interface AnchoredLabelBox { left: number; top: number; right: number; bottom: number }
 export interface PlacedAnchoredLabel {
@@ -68,8 +80,11 @@ export function selectAnchoredLabels(
   const kept: typeof candidates = [];
   const hidden = new Set<string>(invalidIds);
   for (const c of byPriority) {
-    if (obstacles.some((o) => boxesOverlap(c.box, o, pad))
-      || kept.some((k) => boxesOverlap(c.box, k.box, pad))) hidden.add(c.r.id);
+    // alwaysShow (user's own label) bypasses obstacle/overlap hiding
+    // entirely; it is kept first-class and still hides lower labels.
+    if (!c.r.alwaysShow
+      && (obstacles.some((o) => boxesOverlap(c.box, o, pad))
+        || kept.some((k) => boxesOverlap(c.box, k.box, pad)))) hidden.add(c.r.id);
     else kept.push(c);
   }
   const keptIds = new Set(kept.map((c) => c.r.id));

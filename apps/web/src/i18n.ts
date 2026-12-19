@@ -391,7 +391,7 @@ const en = {
   noteNotVerified: "Not verified — tap to check on Binance",
   // v0.18.0
   syncErrorRetry: "Sync failed — tap to retry",
-  appVersion: "ChartedLife Charts v0.20.3 · beta",
+  appVersion: "ChartedLife Charts v0.20.4 · beta",
   hintDraw: "Draw",
   hintClats: "CLATS marks",
   hintSignIn: "Sign in to sync",
@@ -851,7 +851,7 @@ const ar: Record<StringKey, string> = {
   noteNotVerified: "غير موثّق — اضغط للتحقق في Binance",
   // v0.18.0
   syncErrorRetry: "فشلت المزامنة — اضغط لإعادة المحاولة",
-  appVersion: "ChartedLife Charts v0.20.3 · تجريبي",
+  appVersion: "ChartedLife Charts v0.20.4 · تجريبي",
   hintDraw: "ارسم",
   hintClats: "علامات CLATS",
   hintSignIn: "سجّل الدخول للمزامنة",

@@ -119,6 +119,41 @@ describe("selectAnchoredLabels (v0.20.3 literal anchoring)", () => {
     expect(anchoredLabelBox(req("l", 66, 186)).left).toBe(62);
   });
 
+  it("alwaysShow user label is never hidden by price tag, chip obstacle, or other labels (v0.20.4)", () => {
+    // Live v0.20.3 audit: hline label invisible Left/Centre/Right
+    // after Save until dragged; only the price tag showed. Simulate
+    // each position with the own price tag, a CLATS label and the
+    // hidden-count chip obstacle all overlapping the user label.
+    const chip = { left: 54, top: 576, right: 260, bottom: 600 };
+    for (const pos of [
+      { x: 66, align: "left" as const },
+      { x: 223, align: "center" as const },
+      { x: 392, align: "right" as const },
+    ]) {
+      const { placed, hiddenIds } = selectAnchoredLabels([
+        req("price", pos.x, 586, { priority: 3, align: pos.align }),
+        req("clats", pos.x, 588, { priority: 2, align: pos.align }),
+        req("text", pos.x, 590, { priority: 6, align: pos.align }),
+        req("user", pos.x, 586, { priority: 6, align: pos.align, alwaysShow: true }),
+      ], { visibleTop: 0, visibleBottom: 600, obstacles: [chip] });
+      expect(placed.map((p) => p.id)).toContain("user");
+      expect(hiddenIds).not.toContain("user");
+      const user = placed.find((p) => p.id === "user")!;
+      expect([user.x, user.y, user.moved]).toEqual([pos.x, 586, 0]);
+    }
+  });
+
+  it("alwaysShow hides lower labels overlapping it; two alwaysShow both show", () => {
+    const { placed, hiddenIds } = selectAnchoredLabels([
+      req("price", 300, 300, { priority: 3 }),
+      req("user1", 300, 300, { priority: 6, alwaysShow: true }),
+      req("user2", 310, 302, { priority: 6, alwaysShow: true }),
+      req("clats", 300, 304, { priority: 2 }),
+    ]);
+    expect(placed.map((p) => p.id)).toEqual(["user1", "user2"]);
+    expect(hiddenIds).toEqual(["price", "clats"]);
+  });
+
   it("dense CLATS set: every shown label at anchor, rest counted hidden", () => {
     const requests = Array.from({ length: 30 }, (_, i) =>
       req(`m${i}`, 300, 100 + i * 6, { priority: i % 3 }));

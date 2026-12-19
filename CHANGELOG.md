@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.20.4 — user drawing label always visible (2026-12-19)
+- Live v0.20.3 audit: movement PASS all pan/zoom, but an hline
+  label was invisible Left/Centre/Right after Save until the line
+  was dragged; only its price tag showed. Root cause: anchored
+  label selection could hide the user label (priority 4) behind a
+  higher/equal label or the hidden-count chip obstacle, and
+  input-order painting let later labels/the chip cover it.
+- Fix: user tool labels and text drawings are `alwaysShow` at top
+  priority (6) — never hidden by their own price tag, another
+  label, or a UI obstacle — and paint last, after the chip, so
+  the label renders immediately on the Save redraw with no drag.
+  Lower-priority labels overlapping it still hide (counted);
+  zero-displacement anchoring from v0.20.3 is unchanged.
+- Tests: alwaysShow survives price-tag/CLATS/chip overlap at
+  Left/Centre/Right anchors; two alwaysShow labels both show.
+
 ## v0.20.3 — labels attached to chart/tools: zero displacement (2026-12-19)
 - Founder video review: marked text levels and CLATS text levels
   still moved during pan/zoom. Root cause: system labels were

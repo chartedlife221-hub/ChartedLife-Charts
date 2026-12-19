@@ -591,6 +591,8 @@ export function ChartCanvas(p: Props) {
       width: number; height: number;
       color: string; font: string; priority: number; alpha: number;
       align?: "left" | "center" | "right";
+      /** User-authored label: always shown, painted last (v0.20.4). */
+      alwaysShow?: boolean;
     }
     const labelQueue: QueuedLabel[] = [];
     const queueLabel = (l: Omit<QueuedLabel, "id" | "alpha" | "width" | "height"> & { alpha?: number }) => {
@@ -757,16 +759,21 @@ export function ChartCanvas(p: Props) {
         if (text) queueLabel({
           text, x: A.x, y: A.y, color: st.color,
           font: textFontString(st.textSize, st.textFont, st.textBold),
-          priority: 5,
+          priority: 6, alwaysShow: true,
         });
       }
       // User label on any non-text tool (e.g. "4H support" on hline).
+      // Highest priority + alwaysShow (v0.20.4): live audit found it
+      // invisible Left/Centre/Right after Save until the line was
+      // dragged — anchored selection could hide it behind its own
+      // price tag, another label, or the hidden-count chip obstacle.
+      // It now renders immediately on the Save redraw, every time.
       if (!isDraft && d.kind !== "text" && !clatsLabel && "text" in d && d.text) {
         const anchor = labelAnchor(d.kind, st.labelPos, A, B, g.plotW);
         queueLabel({
           text: d.text, x: anchor.x, y: anchor.y, color: st.color,
           font: textFontString(st.textSize, st.textFont, st.textBold),
-          priority: 4, align: anchor.align,
+          priority: 6, align: anchor.align, alwaysShow: true,
         });
       }
       if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline" || d.kind === "channel")) {
@@ -803,9 +810,10 @@ export function ChartCanvas(p: Props) {
     ctx.restore(); // end drawings price-pane clip
 
     // Select shown labels at their exact anchors. Deterministic
-    // priority order (user text 5 > user label 4 > user price/vline
+    // priority order (user label/text 6 alwaysShow > user price/vline
     // 3 > CLATS level/fib 2 > CLATS zone 1, input order ties);
     // overlapping lower-priority labels are hidden, never moved.
+    // alwaysShow user labels are never hidden (v0.20.4).
     let selection = selectAnchoredLabels(labelQueue, {
       visibleTop: 0, visibleBottom: g.priceH,
     });
@@ -822,9 +830,7 @@ export function ChartCanvas(p: Props) {
       });
     }
     const byId = new Map(labelQueue.map((l) => [l.id, l]));
-    // Paint in input order (CLATS overlay queued before user
-    // drawings, so user labels paint on top) at exact anchors.
-    for (const placed of selection.placed) {
+    const paintLabel = (placed: (typeof selection.placed)[number]) => {
       const l = byId.get(placed.id)!;
       ctx.save();
       ctx.setLineDash([]);
@@ -836,6 +842,14 @@ export function ChartCanvas(p: Props) {
       ctx.fillText(l.text, placed.x, placed.y);
       ctx.textAlign = "left";
       ctx.restore();
+    };
+    // Paint system/price labels in input order at exact anchors,
+    // then the hidden-count chip, then user labels LAST (v0.20.4):
+    // a user label is never covered by its own price tag, another
+    // label, or the chip — it is visible immediately after Save,
+    // with no drag needed to reveal it.
+    for (const placed of selection.placed) {
+      if (!byId.get(placed.id)!.alwaysShow) paintLabel(placed);
     }
     const totalHidden = selection.hiddenIds.length;
     if (totalHidden > 0) {
@@ -847,6 +861,9 @@ export function ChartCanvas(p: Props) {
       ctx.fillStyle = TEXT;
       ctx.fillText(chip, 58, g.priceH - 8);
       ctx.restore();
+    }
+    for (const placed of selection.placed) {
+      if (byId.get(placed.id)!.alwaysShow) paintLabel(placed);
     }
     ctx.font = "11.5px system-ui, sans-serif";
 
