@@ -1589,7 +1589,7 @@ export function ChartCanvas(p: Props) {
       )}
       {offBelow > 0 && (
         <button type="button" className={gesturing ? "edge-chevron bottom gesturing" : "edge-chevron bottom"}
-          style={{ top: Math.max(48, geom().priceH - 46) }}
+          style={{ top: Math.max(112, geom().priceH - 104) }}
           aria-label={t("offscreenBelow", { n: offBelow })} onClick={fitMarks}>
           <span aria-hidden="true">▼{offBelow}</span>
         </button>

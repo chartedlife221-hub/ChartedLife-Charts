@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.20.9 — chevron placement clear zones (2026-12-20)
+- Placement audit FAIL v0.20.8: top ▲ hidden behind 15m/Indicators
+  pills, bottom ▼ overlapped Zoom+ circle, gesture clarity unseen.
+- Top chevron now 64px below plot top (clear of control pills),
+  shifted left of price axis; bottom chevron lifted to priceH-104
+  (above zoom/realtime row and volume edge, no overlap).
+- Opacity idle .45 -> .55, gesturing .95 with stronger backing pill
+  so the gesture state actually reads on phone.
+
 ## v0.20.8 — kill the pill: edge chevrons only (2026-12-20)
 - Founder: merged pill still distraction, not premium. Team 5/6
   (Verity dissent preserved): delete pill + count dot + 4s timer

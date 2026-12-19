@@ -1728,10 +1728,15 @@ footer .lang-toggle{min-height:44px;max-height:none}
 .dt-step:disabled{opacity:.35}
 
 /* v0.20.7 legend once; v0.20.8 pill killed — faint edge chevrons
-   only (44px hit area, whisper visual), counts in CLATS panel. */
+   only (44px hit area, whisper visual), counts in CLATS panel.
+   v0.20.9 placement audit fix: top chevron below the 15m/Indicators
+   control pills (64px from plot top, left of price axis); bottom
+   chevron lifted above zoom/realtime row (inline top priceH-104 in
+   ChartCanvas). Idle .55, gesturing .95 with stronger backing. */
 .clats-legend{pointer-events:auto;z-index:30}
 .clats-legend button{min-width:36px;min-height:36px;cursor:pointer}
-.edge-chevron{position:absolute;left:50%;transform:translateX(-50%);z-index:16;width:56px;height:44px;min-height:44px;padding:0;border:0;background:transparent;color:#c9a24b;font-size:11px;font-weight:650;opacity:.45;transition:opacity .25s;cursor:pointer}
-.edge-chevron.top{top:0}
+.edge-chevron{position:absolute;left:calc(50% - 72px);transform:translateX(-50%);z-index:16;width:56px;height:44px;min-height:44px;padding:0;border:0;background:transparent;color:#c9a24b;font-size:11px;font-weight:650;opacity:.55;transition:opacity .25s;cursor:pointer}
+.edge-chevron.top{top:64px}
 .edge-chevron.gesturing{opacity:.95}
 .edge-chevron span{display:inline-block;padding:2px 7px;border-radius:999px;background:rgba(16,21,29,.55)}
+.edge-chevron.gesturing span{background:rgba(16,21,29,.88)}
