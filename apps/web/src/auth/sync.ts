@@ -1,6 +1,11 @@
 import { supabase } from "./supabase.js";
 
+export class SyncConflictError extends Error {
+  constructor() { super("sync-conflict"); this.name = "SyncConflictError"; }
+}
 export interface CloudState {
+  /** Monotonic revision; push refuses to overwrite a newer rev. */
+  rev?: number;
   watchlist?: unknown;
   drawings?: Record<string, unknown>;
   /** Additive from v0.10.0; older clients ignore it, newer validate it. */
@@ -15,12 +20,23 @@ export async function fetchCloudState(userId: string): Promise<CloudState | null
   return (data?.state as CloudState | undefined) ?? null;
 }
 
-export async function pushCloudState(userId: string, state: CloudState): Promise<void> {
+export async function pushCloudState(
+  userId: string, state: CloudState, expectedRev?: number,
+): Promise<number> {
+  // Revision guard: never silently overwrite a newer cloud copy
+  // (concurrent phone+desktop edits). Caller tracks last seen rev.
+  const current = await fetchCloudState(userId);
+  const currentRev = typeof current?.rev === "number" ? current.rev : 0;
+  if (expectedRev !== undefined && current && currentRev !== expectedRev) {
+    throw new SyncConflictError();
+  }
+  const rev = Math.max(currentRev, expectedRev ?? 0) + 1;
   const { error } = await supabase.from("user_state").upsert(
-    { user_id: userId, state, updated_at: new Date().toISOString() },
+    { user_id: userId, state: { ...state, rev }, updated_at: new Date().toISOString() },
     { onConflict: "user_id" },
   );
   if (error) throw new Error(error.message);
+  return rev;
 }
 
 export function collectDrawings(): Record<string, unknown> {
@@ -66,12 +82,16 @@ export function clearCloudDeletedFor(userId: string): void {
   } catch { /* storage unavailable */ }
 }
 
-export function applyDrawings(drawings: Record<string, unknown>): void {
+export function applyDrawings(drawings: Record<string, unknown>): boolean {
   try {
     for (const [k, v] of Object.entries(drawings)) {
       if (k.startsWith("chartedlife.drawings.")) localStorage.setItem(k, JSON.stringify(v));
     }
-  } catch { /* storage unavailable */ }
+    return true;
+  } catch {
+    window.dispatchEvent(new CustomEvent("chartedlife:storage-error"));
+    return false;
+  }
 }
 
 export async function deleteCloudState(userId: string): Promise<void> {

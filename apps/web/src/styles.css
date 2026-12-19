@@ -1742,3 +1742,23 @@ footer .lang-toggle{min-height:44px;max-height:none}
 .edge-chevron.gesturing span{background:rgba(16,21,29,.88)}
 
 /* v0.20.10: chevron z38 above canvas/pills, below panels (40+); explicit pointer-events/touch-action, span never target. */
+
+/* v0.21.0 batched quiet pack: Pulse one row collapsed (price/change/
+   LIVE/toggle, distance only near), details on tap-expand. Smaller
+   zoom trio + cursor tile, OHLC/legend clear of CLATS labels,
+   Arabic footer wraps instead of clipping. */
+.pulse-strip.collapsed{min-height:44px;flex-wrap:nowrap;overflow:hidden;align-content:center}
+.pulse-strip.collapsed .pulse-mood,.pulse-strip.collapsed .pulse-session,
+.pulse-strip.collapsed .pulse-chip,.pulse-strip.collapsed .pulse-fx{display:none}
+.pulse-strip.expanded{min-height:44px}
+.pulse-toggle{flex:0 0 44px;width:44px;height:44px;min-height:44px;margin-inline-start:auto;border:0;background:transparent;color:var(--muted);font-size:15px;cursor:pointer}
+.pulse-distance{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.chart-controls button{width:38px;height:38px;min-height:38px;opacity:.88}
+.rail-btn{width:42px;height:42px;min-height:42px}
+.rail-btn.on{transform:none}
+.ohlc{max-width:min(52vw,320px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+footer{flex-wrap:wrap;row-gap:2px}
+.footer-copy{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[dir="rtl"] footer{flex-wrap:wrap}
+[dir="rtl"] .footer-copy{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
+[dir="rtl"] .pulse-strip.collapsed{flex-wrap:nowrap}

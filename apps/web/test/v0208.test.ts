@@ -37,6 +37,6 @@ describe("v0.20.8 kill pill, edge chevrons", () => {
     expect(i18n.match(/offscreenAbove:/g)).toHaveLength(2);
     expect(i18n.match(/offscreenBelow:/g)).toHaveLength(2);
     expect(i18n).toContain("▲▼ marks off-screen, tap to fit");
-    expect(i18n).toContain("v0.20.10");
+    expect(i18n).toContain("v0.21.0");
   });
 });

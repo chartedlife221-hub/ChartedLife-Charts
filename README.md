@@ -4,7 +4,7 @@ Own live charting system, built so CLATS (Charted Life Advanced Trading
 System) can run on charts we own — no TradingView subscription gate.
 **Charting and research only: no order placement, no profitability claims.**
 
-## What works today (v0.18.0 beta)
+## What works today (v0.21.0 beta)
 
 - Live candlestick charts: **BTC/USDT, ETH/USDT** (Binance public feed),
   **GOLD via Binance XAUUSDT perpetual** (clearly labeled — tracks gold,
@@ -28,7 +28,8 @@ System) can run on charts we own — no TradingView subscription gate.
   triangle, ready-made Fibonacci (drag swing-to-swing, levels auto-drawn),
   text. Drag-draw with live preview, auto-return to cursor after placing,
   drag endpoints/body to adjust, anchored to time+price, persisted
-  per symbol+timeframe.
+  per symbol across timeframes (up to 500 per symbol —
+  drawings are never the paywall, never claim unlimited).
 - Drawing styles: 10-color palette, line width 1/2/3, solid/dashed/dotted.
   Applies to the next drawing (default persisted) and live to the
   selected drawing; stored per drawing, legacy drawings load with defaults.
@@ -111,4 +112,6 @@ UI says so instead of faking data. Feeds may be delayed or interrupted
    done in v0.7.0), journaling
    Stage 3 hypothetical plans from day one; Shadow validation on 5m/15m
    before any authority switch.
-4. Alerts, saved layouts/accounts, trade journal.
+4. Saved layouts, trade journal. (Price/drawing-touch alerts and
+   Google cloud sync already ship in beta; alerts evaluate only
+   while the tab is open — no server/push alerts yet.)

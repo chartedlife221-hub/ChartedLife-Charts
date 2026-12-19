@@ -21,6 +21,6 @@ describe("v0.20.10 chevron tap-fit reliable", () => {
     expect(canvas).toContain('"edge-chevron top gesturing"');
   });
   it("version bumped EN/AR", () => {
-    expect(i18n.match(/v0\.20\.10/g)).toHaveLength(2);
+    expect(i18n.match(/v0\.21\.0/g)).toHaveLength(2);
   });
 });

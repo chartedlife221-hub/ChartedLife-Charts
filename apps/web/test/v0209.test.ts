@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 const canvas = readFileSync(new URL("../src/chart/ChartCanvas.tsx", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const i18n = readFileSync(new URL("../src/i18n.ts", import.meta.url), "utf8");
-describe("v0.20.9 chevron placement clear zones", () => {
+describe("v0.21.0 chevron placement clear zones", () => {
   it("top chevron below control pills, left of price axis", () => {
     expect(css).toContain(".edge-chevron.top{top:64px}");
     expect(css).not.toContain(".edge-chevron.top{top:0}");
@@ -22,6 +22,6 @@ describe("v0.20.9 chevron placement clear zones", () => {
     expect(canvas).toContain("markGesture");
   });
   it("version bumped EN/AR", () => {
-    expect(i18n.match(/v0\.20\.10/g)).toHaveLength(2);
+    expect(i18n.match(/v0\.21\.0/g)).toHaveLength(2);
   });
 });

@@ -98,6 +98,12 @@ export async function fetchKlines(
 
 export type FeedStatus = "loading" | "live" | "reconnecting" | "error" | "not-connected";
 
+/** No tick for this long on an open socket = frozen LIVE; reconnect. */
+export const TICK_STALE_MS = 20_000;
+export function isTickStale(lastTickAt: number, now: number): boolean {
+  return lastTickAt > 0 && now - lastTickAt > TICK_STALE_MS;
+}
+
 /** Live kline stream with exponential-backoff reconnect. Returns a closer. */
 export function connectKlines(
   pair: string,
@@ -111,12 +117,21 @@ export function connectKlines(
   let retry = 0;
   let connectedOnce = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastTickAt = 0;
+  // Watchdog: half-open socket must not show LIVE with frozen price.
+  const watchdog = setInterval(() => {
+    if (!closed && ws && ws.readyState === WebSocket.OPEN && isTickStale(lastTickAt, Date.now())) {
+      onStatus("reconnecting");
+      ws.close(); // onclose schedules reconnect with backoff
+    }
+  }, 5_000);
 
   const open = () => {
     const wsBase = marketOf(pair) === "futures" ? FUTURES_WS : WS;
     ws = new WebSocket(`${wsBase}/${pair.toLowerCase()}@kline_${interval}`);
     ws.onopen = () => {
       retry = 0;
+      lastTickAt = Date.now();
       onStatus("live");
       // Candles may have been missed while disconnected; the caller
       // backfills from REST and merges (gaps are surfaced, not hidden).
@@ -129,6 +144,7 @@ export function connectKlines(
           k?: Record<string, string | boolean>;
         };
         if (!msg.k) return;
+        lastTickAt = Date.now();
         onCandle({
           time: Number(msg.k.t),
           open: Number(msg.k.o),
@@ -153,6 +169,7 @@ export function connectKlines(
   open();
   return () => {
     closed = true;
+    clearInterval(watchdog);
     if (timer) clearTimeout(timer);
     ws?.close();
   };

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.21.0 — batched quiet pack (2026-12-20)
+- Pulse collapsed to one row (price/change/LIVE/toggle, distance
+  only when near); tap expands mood/session/strongest/weakest/FX.
+- Smaller zoom trio/cursor tile, OHLC ellipsis clear of CLATS
+  labels, Arabic footer wraps instead of clipping.
+- Time axis labelled with device timezone (Kuwait GMT+3 when
+  Asia/Kuwait); candle countdown labelled with clock glyph.
+- Sync revision guard: push refuses overwriting newer cloud rev
+  (concurrent devices), conflict surfaced; storage-full surfaced.
+- Tick watchdog: 20s no tick on open socket -> reconnecting +
+  reconnect, never frozen LIVE.
+- README stale claims fixed (version, drawings per symbol up to
+  500, alerts/sync shipped tab-open only).
+
 ## v0.20.10 — chevron tap-fit reliable (2026-12-20)
 - Live v0.20.9 placement PASS, tap-fit FAIL: click-only chevron
   could be swallowed by canvas gesture/overlay stacking (z16 under

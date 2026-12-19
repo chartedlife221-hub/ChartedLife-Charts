@@ -933,6 +933,12 @@ export function ChartCanvas(p: Props) {
     ctx.fillStyle = TEXT;
     for (const t of filterSpacedLabels(timeCandidates, 8))
       ctx.fillText(t.label, t.x, timeAxisBaselineY(g.plotH));
+    // Timezone honesty: axis times are device-local; label them.
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    const tzLabel = tz === "Asia/Kuwait" ? "Kuwait GMT+3" : tz.replace("_", " ");
+    ctx.font = "10px system-ui, sans-serif";
+    ctx.fillStyle = "rgba(159,176,194,.85)";
+    ctx.fillText(tzLabel, 54, timeAxisBaselineY(g.plotH) - 14);
 
     // Last-price chip, countdown/time, LIVE pill: three separate
     // boxes in the axis with gaps, price centred on the last-price
@@ -964,7 +970,7 @@ export function ChartCanvas(p: Props) {
     ctx.textAlign = "center";
     ctx.fillText(p.replayMode
       ? new Date(last.time).toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" })
-      : countdown, tag.x + tag.w / 2, timeY + 11);
+      : `◷ ${countdown}`, tag.x + tag.w / 2, timeY + 11);
     ctx.textAlign = "left";
     // Honest feed pill above the price chip, own box.
     const feedLabel = p.replayMode ? "REPLAY"

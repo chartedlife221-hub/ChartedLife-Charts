@@ -27,7 +27,7 @@ import {
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
 import {
   applyDrawings, clearCloudDeletedFor, cloudDeletedFor, collectDrawings,
-  deleteCloudState, fetchCloudState, markCloudDeletedFor, pushCloudState,
+  deleteCloudState, fetchCloudState, markCloudDeletedFor, pushCloudState, SyncConflictError,
 } from "./auth/sync.js";
 import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
 import { AlertsPanel, formatAlertPrice, type NewAlertInput } from "./alerts/AlertsPanel.js";
@@ -108,11 +108,14 @@ function loadDrawings(symbol: string): Drawing[] {
   return out;
 }
 
-function saveJson(key: string, value: unknown) {
+function saveJson(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    /* storage unavailable */
+    // Surface, never silent: quota/private-mode save loss must be seen.
+    window.dispatchEvent(new CustomEvent("chartedlife:storage-error"));
+    return false;
   }
 }
 
@@ -534,6 +537,12 @@ export function App() {
   }, [drawingKey]);
 
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [pulseExpanded, setPulseExpanded] = useState(false);
+  useEffect(() => {
+    const onStorageError = () => setNotice(t("storageFull"));
+    window.addEventListener("chartedlife:storage-error", onStorageError);
+    return () => window.removeEventListener("chartedlife:storage-error", onStorageError);
+  }, [t]);
   const [syncAt, setSyncAt] = useState<number | null>(null);
   // v0.20.7 quiet chart: CLATS legend teaches once (first activation),
 // dismissal/auto-hide persisted across symbols and sessions.
@@ -557,6 +566,7 @@ export function App() {
   // Delete-tombstone hold: while set and the synced-state signature is
   // unchanged, debounced pushes are suppressed (see signature helper).
   const pushHoldRef = useRef<{ userId: string; signature: string } | null>(null);
+  const cloudRevRef = useRef<number | undefined>(undefined);
   const stateRef = useRef({ watchlist, style, indicators, showClats, alerts, lang, chartType, favourites });
   stateRef.current = { watchlist, style, indicators, showClats, alerts, lang, chartType, favourites };
   // L2: on sign-in, cloud wins if present; first time, import this
@@ -578,6 +588,7 @@ export function App() {
     void (async () => {
       try {
         const cloud = await fetchCloudState(cloudUser.id);
+        cloudRevRef.current = typeof cloud?.rev === "number" ? cloud.rev : 0;
         if (cancelled) return;
         if (cloud && (cloud.watchlist !== undefined || cloud.drawings || cloud.alerts !== undefined)) {
           if (cloud.watchlist !== undefined) {
@@ -625,10 +636,10 @@ export function App() {
           setSyncMsg(t("syncPausedAfterDelete"));
         } else {
           const cur = stateRef.current;
-          await pushCloudState(cloudUser.id, {
+          cloudRevRef.current = await pushCloudState(cloudUser.id, {
             watchlist: cur.watchlist, drawings: collectDrawings(), alerts: cur.alerts,
             settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang, chartType: cur.chartType, favourites: cur.favourites },
-          });
+          }, cloudRevRef.current);
           clearCloudDeletedFor(cloudUser.id);
           if (!cancelled) { setSyncStatus("synced"); setSyncMsg(t("importedDevice")); }
           setSyncAt(Date.now());
@@ -671,14 +682,15 @@ export function App() {
       void pushCloudState(cloudUser.id, {
         watchlist, drawings: collectDrawings(), alerts,
         settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites },
-      }).then(() => {
+      }, cloudRevRef.current).then((rev) => {
+        cloudRevRef.current = rev;
         if (pushHoldRef.current?.userId === cloudUser.id) {
           pushHoldRef.current = null;
           clearCloudDeletedFor(cloudUser.id);
         }
         setSyncStatus("synced");
         setSyncMsg(t("synced")); setSyncAt(Date.now());
-      }).catch(() => { setSyncStatus("error"); setSyncMsg(t("syncFailed")); });
+      }).catch((e: unknown) => { setSyncStatus("error"); setSyncMsg(e instanceof SyncConflictError ? t("syncConflict") : t("syncFailed")); });
     }, 1200);
     return () => clearTimeout(timer);
   }, [cloudUser, watchlist, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, syncRetryNonce, t]);
@@ -1387,6 +1399,8 @@ export function App() {
     return { price, note: edge.edge === "level" ? t("alertMeHereNote")
       : t("alertEdgeNote", { edge: t(edge.edge === "top" ? "edgeTop" : "edgeBottom"), price: formatAlertPrice(price) }) };
   })();
+  const currentTicker = symbolInfo(symbol).pair ? tickers[symbolInfo(symbol).pair!] : undefined;
+  const nearestNear = !!nearest && !!last && (nearest.direction === "at" || nearest.absDistance / Math.max(1, last.close) <= 0.002);
   const pulseRows = watchlist
     .map((sym) => ({ sym, info: symbolInfo(sym), ticker: symbolInfo(sym).pair ? tickers[symbolInfo(sym).pair!] : undefined }))
     .filter((r) => r.ticker);
@@ -1537,9 +1551,11 @@ export function App() {
           {pulseFx}
         </section>
       ) : (
-      <section className="pulse-strip" aria-label={t("pulse")}>
+      <section className={pulseExpanded ? "pulse-strip expanded" : "pulse-strip collapsed"} aria-label={t("pulse")}>
         <span className="pulse-tag">{t("pulse")}</span>
         <strong dir="ltr">{last ? last.close.toLocaleString(locale) : "—"}</strong>
+        {currentTicker && <span dir="ltr" className={currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}>{currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%</span>}
+        <button type="button" className="pulse-toggle" aria-expanded={pulseExpanded} aria-label={t(pulseExpanded ? "pulseCollapse" : "pulseExpand")} onClick={() => setPulseExpanded((v) => !v)}>{pulseExpanded ? "▴" : "▾"}</button>
         <span className="pulse-live">{status === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance")) : status === "not-connected" ? t("feedNotConnected") : status === "reconnecting" ? t("reconnecting") : t("loading")}</span>
         <span
           className={pulseAvg === null ? "pulse-mood" : pulseAvg >= 0 ? "chg-up" : "chg-down"}
@@ -1548,7 +1564,7 @@ export function App() {
           {pulseAvg === null ? pulseMood : <>{pulseMood}<span className="pulse-avg"> · {t("watchlistAvg")} <bdi dir="ltr">{pulseAvg >= 0 ? "+" : ""}{pulseAvg.toFixed(2)}% 24h</bdi></span></>}
         </span>
         {sessionLabel && <span className="pulse-session" title={`${t("sessionsToggle")} — ${t("sessionsNote")}`}>{sessionLabel}</span>}
-        {nearest && (
+        {nearest && (pulseExpanded || nearestNear) && (
           <span className="pulse-distance" title={`${t("nearestLevel")}${nearest.level.label ? ` · ${nearest.level.label}` : ""}`}>
             <span className="pulse-distance-label">{t("nearestLevel")}{nearest.level.label ? ` · ${nearest.level.label}` : ""}:</span>{" "}
             {nearest.direction === "at"
