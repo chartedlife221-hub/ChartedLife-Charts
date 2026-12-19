@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.20.1 — live-audit fixes: EMA/Volume, Arabic Pulse, distance (2026-12-19)
+- EMA50 into Volume: overlay indicators are now clipped to the
+  price pane in data space (`polylineBandPaths` cuts segments at
+  the pane edge with interpolated crossings) before stroking, so
+  no canvas clip state can let them paint into Volume. Drawings,
+  CLATS overlay and draft preview also paint inside a price-pane
+  clip (they previously had only the outer plot clip, so a gold
+  trendline/channel/fib diagonal could cross Volume the same way);
+  vline and the last-price line stop at the price pane.
+- Arabic Pulse overlap: RTL chips no longer shrink below their
+  nowrap contents (`flex:1 1 0` removed); chips size to content,
+  truncate inside, strip wraps — identical EN/AR. Session and
+  distance chips capped/truncating.
+- Distance chip "AUDIT:32.6" missing space: the whitespace text
+  node between flex items is dropped by layout; chip now uses
+  flex gap, spacing correct EN/AR.
+- Tool rail stays physical-left in Arabic by design (chart chrome
+  LTR, v0.16); pinned explicitly so it cannot drift mirrored.
+- Not visual proof: no headless renderer here; live phone audit
+  EN/AR after deploy remains the verification.
+
 ## v0.20.0 — comprehensive audit fix pack + ideas 1-4 (2026-12-19)
 - Audit fixes: text drawings measured/clamped full-visible with
   handle clear of glyphs; overlay indicators clipped to price

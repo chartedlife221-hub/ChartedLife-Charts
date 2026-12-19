@@ -1701,3 +1701,19 @@ footer .lang-toggle{min-height:44px;max-height:none}
 .pulse-distance-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .pulse-distance bdi{flex:none}
 .option-sub{display:block;font-size:11.5px;font-weight:500;color:#93a3b5;margin-top:2px}
+
+/* v0.20.1 live-audit fixes: Arabic Pulse overlap, distance spacing,
+   rail stays physical-left in RTL (chart chrome LTR by design).
+   Root cause overlap: [dir=rtl] .pulse-chip{flex:1 1 0} shrank the
+   GOLD/ETH chips below their nowrap contents, whose text then
+   painted over the neighbouring chip when the distance chip took
+   row width. Chips now size to content, shrink only with inner
+   truncation, and the strip wraps — identical EN/AR. */
+.pulse-strip{flex-wrap:wrap;overflow:visible}
+.pulse-chip{flex:0 1 auto;min-width:0;max-width:100%;justify-content:flex-start}
+[dir="rtl"] .pulse-chip{flex:0 1 auto}
+.pulse-chip b,.pulse-chip span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pulse-session{display:inline-block;flex:0 1 auto;min-width:0;max-width:min(76vw,360px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:20px}
+.pulse-distance{flex:0 1 auto;min-width:0;max-width:min(76vw,360px);gap:4px}
+.pulse-mood,.pulse-strip .chg-up,.pulse-strip .chg-down{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[dir="rtl"] .tool-rail{left:0;right:auto}

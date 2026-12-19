@@ -4,7 +4,7 @@ import {
   defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  axisTagRect, clampLabelX, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, textFontString, clampTextSize, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
+  axisTagRect, clampLabelX, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, textFontString, clampTextSize, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartType, type ChartView, type Drawing, type DrawingKind, type Tool,
   type DrawingStyle, type IndicatorInstance, type Interval,
@@ -412,16 +412,20 @@ export function ChartCanvas(p: Props) {
       ctx.strokeStyle = inst.color;
       ctx.lineWidth = width;
       ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      let started = false;
+      // Data-space band clip (v0.20.1): segments are cut at the price
+      // pane edge before stroking, so EMA50 can never paint into
+      // Volume even if canvas clip state is ever disturbed. Nulls
+      // break the line (VWAP days, warm-up) as before.
+      const points: ({ x: number; y: number } | null)[] = [];
       for (let i = g.start; i < g.end; i++) {
         const v = series[i];
-        if (v == null) { if (inst.kind === "vwap") started = false; continue; }
-        const x = g.xForIndex(i);
-        const y = priceToY(g.scale, v);
-        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        points.push(v == null ? null : { x: g.xForIndex(i), y: priceToY(g.scale, v) });
       }
-      ctx.stroke();
+      for (const path of polylineBandPaths(points, 0, g.priceH)) {
+        ctx.beginPath();
+        path.forEach((pt, j) => { if (j === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+        ctx.stroke();
+      }
       ctx.lineWidth = 1;
       ctx.globalAlpha = 1;
       }
@@ -562,14 +566,17 @@ export function ChartCanvas(p: Props) {
     ctx.strokeStyle = "rgba(148,163,184,.22)";
     ctx.beginPath(); ctx.moveTo(0, g.priceH); ctx.lineTo(g.plotW, g.priceH); ctx.stroke();
     g.panes.forEach((_, i) => { const y = g.priceH + g.volH + i * g.paneH; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke(); });
-    // Last-price line across the plot
+    // Last-price line across the plot — price pane only; a manual
+    // pan can push lastY into Volume, where it must not paint.
     const liveColor = last.close >= last.open ? UP : DOWN;
-    ctx.strokeStyle = liveColor;
-    ctx.globalAlpha = 0.65;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath(); ctx.moveTo(0, lastY); ctx.lineTo(g.plotW, lastY); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
+    if (lastY >= 0 && lastY <= g.priceH) {
+      ctx.strokeStyle = liveColor;
+      ctx.globalAlpha = 0.65;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(0, lastY); ctx.lineTo(g.plotW, lastY); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
 
     // Chart labels (CLATS marks, user h-line prices, Fibonacci levels) are
     // queued during drawing, then laid out in pixel space so near-identical
@@ -694,7 +701,7 @@ export function ChartCanvas(p: Props) {
           });
         }
       } else if (d.kind === "vline") {
-        ctx.beginPath(); ctx.moveTo(A.x, 0); ctx.lineTo(A.x, g.priceH + g.volH); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(A.x, 0); ctx.lineTo(A.x, g.priceH); ctx.stroke();
         const label = new Date(d.a.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         queueLabel({
           text: label, x: Math.max(58, A.x + 4), y: 14, color: st.color,
@@ -793,6 +800,14 @@ export function ChartCanvas(p: Props) {
       ctx.setLineDash([]);
       ctx.lineWidth = 1;
     };
+    // Drawings + CLATS overlay + draft are price-space: clip to the
+    // price pane (v0.20.1). They previously painted under only the
+    // outer plot clip, so a gold trendline/channel/fib diagonal
+    // could cross Volume exactly like the reported EMA50 escape.
+    // Labels are queued here but painted after restore, bounded by
+    // the label layout; handles paint last, outside this clip.
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, g.plotW, g.priceH); ctx.clip();
     for (const d of p.overlay ?? []) {
       ctx.globalAlpha = d.faded ? 0.35 : 0.9;
       drawOne(d, false);
@@ -800,6 +815,7 @@ export function ChartCanvas(p: Props) {
     }
     for (const d of p.drawings) if (!d.hidden) drawOne(d, false);
     if (draft) drawOne(draft, true);
+    ctx.restore(); // end drawings price-pane clip
 
     // Lay out queued labels in pixel space (recomputed every render, so
     // zoom/resize/symbol changes re-deconflict). Reserve a bottom strip

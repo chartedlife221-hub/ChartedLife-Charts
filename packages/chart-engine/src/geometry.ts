@@ -338,6 +338,59 @@ export function clampLabelX(x: number, textWidthPx: number, plotWidthPx: number,
 }
 
 /**
+ * Clip a polyline to a horizontal band [minY, maxY] in data space,
+ * returning the visible subpaths with interpolated crossing points.
+ * Overlay indicators (EMA50) must never paint below the price pane
+ * into Volume — this guarantee holds regardless of canvas clip
+ * state, save/restore balance, or draw order (live audit v0.20.0:
+ * the line still crossed the Volume label bottom-left despite the
+ * canvas price-pane clip). Null points break the line (VWAP days,
+ * indicator warm-up); segments are clipped, never y-clamped, so no
+ * fake flat line hugs the pane edge.
+ */
+export function polylineBandPaths(
+  points: readonly (Point | null)[],
+  minY: number,
+  maxY: number,
+): Point[][] {
+  if (!Number.isFinite(minY) || !Number.isFinite(maxY) || maxY <= minY) return [];
+  const paths: Point[][] = [];
+  let current: Point[] | null = null;
+  const eps = 1e-9;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const p = points[i];
+    const q = points[i + 1];
+    if (!p || !q || !Number.isFinite(p.x) || !Number.isFinite(p.y)
+      || !Number.isFinite(q.x) || !Number.isFinite(q.y)) {
+      current = null;
+      continue;
+    }
+    const dy = q.y - p.y;
+    let lo = 0;
+    let hi = 1;
+    if (dy === 0) {
+      if (p.y < minY || p.y > maxY) { current = null; continue; }
+    } else {
+      const t1 = (minY - p.y) / dy;
+      const t2 = (maxY - p.y) / dy;
+      lo = Math.max(0, Math.min(t1, t2));
+      hi = Math.min(1, Math.max(t1, t2));
+      if (lo > hi) { current = null; continue; }
+    }
+    const a = { x: p.x + (q.x - p.x) * lo, y: p.y + dy * lo };
+    const b = { x: p.x + (q.x - p.x) * hi, y: p.y + dy * hi };
+    const last = current?.at(-1);
+    if (current && last && Math.abs(last.x - a.x) <= eps && Math.abs(last.y - a.y) <= eps) {
+      if (Math.abs(b.x - a.x) > eps || Math.abs(b.y - a.y) > eps) current.push(b);
+    } else {
+      current = Math.abs(b.x - a.x) <= eps && Math.abs(b.y - a.y) <= eps ? [a] : [a, b];
+      paths.push(current);
+    }
+  }
+  return paths.filter((path) => path.length > 1);
+}
+
+/**
  * Floating selection-toolbar placement. It must never cover the
  * 48px tool rail (rail shortcuts Fib/H-Line/Text were untappable
  * while a drawing was selected — the drag then panned and placed
