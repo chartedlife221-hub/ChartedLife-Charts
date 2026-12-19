@@ -192,3 +192,9 @@ export function clusterNearLabels<T extends ClusterableLabel>(
   }
   return out;
 }
+
+
+/** Axis tag rect with a safe inset: never flush with the canvas edge. */
+export function axisTagRect(plotW: number, axisW: number, inset = 4): { x: number; w: number } {
+  return { x: plotW + inset, w: Math.max(24, axisW - inset * 2) };
+}

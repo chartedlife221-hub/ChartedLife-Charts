@@ -1594,3 +1594,110 @@ footer .lang-toggle{min-height:36px;max-height:40px;display:inline-flex;align-it
   .share-panel{left:54px;width:min(320px,calc(100dvw - 140px));
     max-width:calc(100dvw - 140px);box-sizing:border-box}
 }
+
+/* v0.19.7: search results visible + no "Synced" label.
+   Root cause of hidden results: v0.19.3/v0.19.5 set
+   header overflow:hidden at phone width, and header's
+   backdrop-filter makes it the containing block for the fixed
+   .search-results — so the dropdown was clipped at the header's
+   bottom edge, exactly where the Pulse strip sits. The flex
+   header budget (v0.19.5) already cannot overflow, so the clip
+   is removed; symbol ellipsis + html overflow-x:clip remain. */
+header{overflow:visible}
+.top-stack{position:relative;z-index:90;overflow:visible}
+.search-box.expanded{position:relative;z-index:140;min-width:0}
+/* Dim sits above Pulse/chart, below the results. It stays
+   pointer-events:none (v0.14.2); outside-tap close is the
+   document pointerdown handler outside [data-search-root]. */
+.search-box .panel-backdrop{z-index:139}
+.search-results{
+  position:absolute;top:calc(100% + 6px);
+  inset-inline-start:0;inset-inline-end:auto;
+  width:min(560px,calc(100dvw - 20px));
+  max-width:calc(100dvw - 20px);box-sizing:border-box;
+  max-height:min(58dvh,560px);overflow-y:auto;
+  overscroll-behavior:contain;z-index:141;
+  background:#10151d;border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 24px 60px rgba(0,0,0,.65);
+}
+.search-main{min-height:48px}
+@media(max-width:640px){
+  /* Fixed, but containing block is the header (backdrop-filter):
+     top is measured from the header's top edge, just below the
+     search input, overlaying Pulse/chart. left/right physical so
+     EN and AR (RTL) get the same full-width sheet. */
+  .search-results{
+    position:fixed;top:calc(64px + env(safe-area-inset-top));
+    left:10px;right:10px;width:auto;
+    max-height:min(62dvh,calc(100dvh - 84px - env(safe-area-inset-top)));
+  }
+}
+/* Sync: no Synced/Syncing label near profile. Only a real failure
+   shows, as a full-width retry bar under Pulse (measured into
+   --top-stack-h, so pills/chart shift instead of overlapping). */
+.sync-error-bar{
+  display:flex;align-items:center;justify-content:center;
+  width:calc(100% - 16px);min-height:44px;margin:6px 8px 0;
+  padding:8px 12px;border-radius:12px;cursor:pointer;
+  color:#ffb74d;background:rgba(255,183,77,.10);
+  border:1px solid rgba(255,183,77,.55);font-weight:700;
+}
+
+/* v0.20.0 comprehensive audit fix pack + ideas 1-4 */
+/* Brand visible on phone: v0.19.5 hid ALL symbol spans <=480px,
+   including .brand-mark. Hide only the duplicate price line. */
+@media(max-width:480px){
+  header .symbol-btn span:not(.brand-mark){display:none}
+  header .symbol-btn .brand-mark{display:block;font-size:9.5px}
+}
+/* 44px hit areas: stars, indicator add, search star, footer links */
+.fav-star{min-width:44px;min-height:44px;padding:6px}
+.ind-catalog-main{min-height:48px}
+.ind-catalog-main svg{flex:none}
+.search-row .icon-btn{min-width:44px;min-height:44px}
+footer .footer-link{min-height:44px;display:inline-flex;align-items:center;padding-inline:8px}
+footer{padding-inline:10px;gap:4px}
+footer .lang-toggle{min-height:44px;max-height:none}
+.profile-panel .footer-link{min-height:44px}
+/* Rail: distribute, no stranded share/alerts, active-tool dot */
+.tool-rail{justify-content:space-evenly;padding:8px 0}
+.share-rail-btn,.alerts-rail-btn{margin-top:0}
+.rail-btn{position:relative;width:44px;height:44px;min-height:44px}
+.rail-dot{position:absolute;top:5px;inset-inline-end:5px;width:8px;height:8px;border-radius:50%;background:var(--gold-soft,#e8c877)}
+/* Sheets: sticky head below pills, scroll padding, bottom safe pad */
+.panel-head{position:sticky;top:-14px;z-index:2;background:#10151d;padding:10px 0 8px;margin-bottom:6px}
+.tools-sheet{top:64px;max-height:calc(100dvh - 190px);padding-bottom:calc(18px + env(safe-area-inset-bottom));scroll-padding-bottom:24px}
+.drawing-toolbar.docked{padding-bottom:calc(14px + env(safe-area-inset-bottom));scroll-padding-bottom:24px;right:82px}
+@media(max-width:640px){.drawing-toolbar.docked{right:8px}}
+.dt-alert-note{margin:6px 2px 2px;font-size:11.5px;line-height:1.4;color:#a7b4c4}
+.dt-alert{color:#e8c877}
+/* Profile: close never overlaps first row; scroll cue padding */
+.profile-panel{padding-top:60px;padding-bottom:calc(28px + env(safe-area-inset-bottom));scroll-padding-bottom:28px}
+.profile-panel .drawer-close{top:10px;inset-inline-end:10px;right:auto;min-width:44px;min-height:44px}
+.profile-panel>.option:first-of-type{padding-inline-end:12px}
+/* Pulse: reserved height so replay/live swap never jumps */
+.pulse-strip{min-height:86px;align-content:center}
+.pulse-session,.pulse-distance{display:inline-flex;align-items:center;min-height:28px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:650;border:1px solid rgba(201,162,75,.45);color:#e8c877;background:rgba(201,162,75,.08);white-space:nowrap}
+.pulse-distance{border-color:rgba(38,190,170,.45);color:#7fe3d4;background:rgba(38,190,170,.08)}
+/* OHLC wraps instead of truncating */
+.ohlc{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35;max-width:calc(100% - 150px)}
+/* Zoom controls above volume/date axis, 44px */
+.chart-controls{right:86px;bottom:58px;gap:6px}
+.chart-controls button{width:44px;height:44px;min-height:44px}
+@media(max-width:640px){.chart-controls{right:82px;bottom:54px}}
+/* CLATS legend below pill row, clear of labels */
+.clats-legend{top:96px}
+.offscreen-marks{top:126px}
+/* Arabic panels mirror to inline-start; chart chrome stays LTR */
+[dir="rtl"] .control-bar .panel{left:auto;right:8px}
+[dir="rtl"] .profile-panel{right:auto;left:10px}
+[dir="rtl"] .panel-plan{right:auto;left:14px}
+[dir="rtl"] footer{direction:rtl}
+.clats-card-actions{display:flex;flex-wrap:wrap}
+.clats-card-actions .option{flex:1 1 30%;min-height:44px}
+
+/* v0.20.0 Sentinel fixes: distance chip truncates long labels */
+.pulse-distance{max-width:min(76vw,360px)}
+.pulse-distance-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pulse-distance bdi{flex:none}
+.option-sub{display:block;font-size:11.5px;font-weight:500;color:#93a3b5;margin-top:2px}

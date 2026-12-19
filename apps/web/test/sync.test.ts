@@ -59,7 +59,7 @@ describe("beta copy honesty", () => {
   it("version lives in profile, footer keeps charting-only/GOLD-perp (v0.18.0)", () => {
     for (const lang of ["en", "ar"] as const) {
       const t = makeT(lang);
-      expect(t("appVersion")).toContain("v0.19.6");
+      expect(t("appVersion")).toContain("v0.20.0");
       expect(t("footerCopy")).not.toMatch(/v0\./);
       expect(t("footerCopy")).toContain("GOLD perp");
     }
@@ -74,7 +74,7 @@ describe("beta copy honesty", () => {
   it("sync + stream-down copy exists EN/AR", () => {
     for (const lang of ["en", "ar"] as const) {
       const t = makeT(lang);
-      for (const k of ["syncSyncing", "syncSynced", "syncErrorRetry", "alertsStreamDown",
+      for (const k of ["syncErrorRetry", "alertsStreamDown",
         "hintDraw", "hintClats", "hintSignIn", "jumpToDate", "crossesEither"] as const) {
         expect(t(k).length).toBeGreaterThan(0);
         expect(t(k)).not.toBe(k);

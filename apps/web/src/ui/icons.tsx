@@ -9,12 +9,13 @@ export type IconName =
   | "share" | "bell" | "search" | "star" | "starFilled" | "close"
   | "trash" | "clone" | "lock" | "unlock" | "eye" | "extend"
   | "play" | "pause" | "stepBack" | "stepForward" | "reset"
-  | "plus" | "minus" | "chevron" | "user" | "check" | "settings";
+  | "tools" | "plus" | "minus" | "chevron" | "user" | "check" | "settings";
 
 const PATHS: Record<IconName, ReactNode> = {
   cursor: <path d="M5 3l14 7-6.5 1.5L9 18z" />,
   trendline: <><path d="M4 20L20 4" /><circle cx="4" cy="20" r="1.6" /><circle cx="20" cy="4" r="1.6" /></>,
-  fib: <><path d="M4 5h16M4 10h16M4 15h16M4 20h16" /><path d="M7 3v18" strokeDasharray="2 3" /></>,
+  fib: <><path d="M5 19L19 5" /><path d="M3 8h7M3 12h10M3 16h13" /><circle cx="5" cy="19" r="1.6" /><circle cx="19" cy="5" r="1.6" /></>,
+  tools: <><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z" /><path d="M14.5 6.5l3 3" /></>,
   hline: <><path d="M3 12h18" /><circle cx="12" cy="12" r="1.8" /></>,
   vline: <><path d="M12 3v18" /><circle cx="12" cy="12" r="1.8" /></>,
   arrow: <><path d="M4 20L19 5" /><path d="M10 5h9v9" /></>,

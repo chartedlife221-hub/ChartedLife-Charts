@@ -4,7 +4,7 @@ import {
   defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  clampLabelX, decayVelocity, filterSpacedLabels, isTapGesture, labelAnchor, textFontString, clampTextSize, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
+  axisTagRect, clampLabelX, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, textFontString, clampTextSize, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartType, type ChartView, type Drawing, type DrawingKind, type Tool,
   type DrawingStyle, type IndicatorInstance, type Interval,
@@ -50,6 +50,8 @@ interface Props {
   chartType?: ChartType;
   /** Visible window start index, for older-history backfill. */
   onVisibleStartChange?: (startIndex: number) => void;
+  /** London/New York session shading (default on, subtle). */
+  showSessions?: boolean;
 }
 
 const UP = "#26a69a";
@@ -59,7 +61,7 @@ const TEXT = "#b9c6d6";
 const DRAW_COLOR = "#f0b90b"; // legacy default / handle accent
 const AXIS_W = 72; // desktop; axisWidthPx(size.w) narrows it on small phones
 const TIME_AXIS_H = 22;
-const HANDLE_HIT = 22; // px touch target for drawing endpoints
+const HANDLE_HIT = 24; // 48px diameter hit area // px touch target for drawing endpoints
 const defaultView = (w: number): ChartView => ({ visible: defaultVisibleBars(w), endOffset: 0 });
 
 interface Hover { x: number; y: number; index: number; price: number }
@@ -291,16 +293,42 @@ export function ChartCanvas(p: Props) {
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, g.plotW, g.plotH - TIME_AXIS_H); ctx.clip();
 
+    // Session ribbon: London (gold) / New York (teal) shading in the
+    // price pane only, DST-correct bands from the engine. Subtle by
+    // design; labels only where the band is wide enough to read.
+    if (p.showSessions !== false && p.candles[g.start] && p.candles[g.end - 1]) {
+      const t0 = p.candles[g.start]!.time;
+      const t1 = p.candles[g.end - 1]!.time + INTERVAL_MS[p.interval];
+      for (const band of sessionBandsForRange(t0, t1)) {
+        const x1 = g.xForIndex(timeToIndex(p.candles, p.interval, band.start));
+        const x2 = g.xForIndex(timeToIndex(p.candles, p.interval, band.end));
+        const left = Math.max(0, Math.min(x1, x2));
+        const right = Math.min(g.plotW, Math.max(x1, x2));
+        if (right - left < 2) continue;
+        ctx.fillStyle = band.kind === "london" ? "rgba(232,200,119,.055)" : "rgba(38,190,170,.055)";
+        ctx.fillRect(left, 0, right - left, g.priceH);
+        if (right - left > 76) {
+          ctx.fillStyle = band.kind === "london" ? "rgba(232,200,119,.55)" : "rgba(38,190,170,.55)";
+          ctx.font = "600 10px system-ui, sans-serif";
+          ctx.fillText(band.kind === "london" ? t("sessionLondon") : t("sessionNewYork"), left + 6, 104);
+          ctx.font = "11.5px system-ui, sans-serif";
+        }
+      }
+    }
     // Volume
     const volTop = g.priceH;
     ctx.fillStyle = TEXT;
-    ctx.fillText("Volume", 58, volTop + 13);
+    ctx.fillText(t("volume"), 58, volTop + 13);
     for (let i = g.start; i < g.end; i++) {
       const c = p.candles[i]!;
       const h = g.volMax ? (c.volume / g.volMax) * g.volH : 0;
       ctx.fillStyle = c.close >= c.open ? "rgba(38,166,154,.45)" : "rgba(239,83,80,.45)";
       ctx.fillRect(g.xForIndex(i) - g.step * 0.32, volTop + g.volH - h, Math.max(1, g.step * 0.64), h);
     }
+    // Price-pane clip: candles + overlay indicators (EMA etc.) can
+    // never escape into the volume/panes below (audit: EMA50 did).
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, g.plotW, g.priceH); ctx.clip();
     // Price series by chart type. Drawings/CLATS anchors are in
     // time+price space, so switching type never moves them; replay
     // passes a slice, so every type is replay-safe.
@@ -398,6 +426,7 @@ export function ChartCanvas(p: Props) {
       ctx.globalAlpha = 1;
       }
     }
+    ctx.restore(); // end price-pane clip
     // Pane instances stack below volume in list order (cap in geom).
     g.panes.forEach((inst, paneIdx) => {
       const top = g.priceH + g.volH + paneIdx * g.paneH;
@@ -722,10 +751,19 @@ export function ChartCanvas(p: Props) {
         }
         ctx.strokeStyle = st.color;
       } else if (d.kind === "text") {
+        // Full string always inside the plot: measured, clamped clear
+        // of rail/axis/top chrome, on a readable pill. Anchor time
+        // still owns position; only the rendered box is clamped, so
+        // timeframe switches can never shrink it to a letter.
         ctx.save(); ctx.setLineDash([]);
         ctx.font = textFontString(st.textSize, st.textFont, st.textBold);
+        const text = ("text" in d ? d.text : "") ?? "";
+        const w = ctx.measureText(text).width;
+        const tx = clampLabelX(A.x, w, g.plotW);
+        const ty = Math.min(Math.max(A.y, 104), Math.max(104, g.priceH - 8));
+        labelBg(text, tx, ty);
         ctx.fillStyle = st.color;
-        ctx.fillText(("text" in d ? d.text : "") ?? "", A.x, A.y);
+        ctx.fillText(text, tx, ty);
         ctx.font = "11.5px system-ui, sans-serif";
         ctx.restore();
       }
@@ -781,10 +819,10 @@ export function ChartCanvas(p: Props) {
     }
     const labelGap = Math.max(19, ...clustered.map((l) =>
       (Number(/([0-9.]+)px/.exec(l.font)?.[1] ?? 11.5) + 5)));
-    const capacity = labelCapacity(54, g.priceH - 6, labelGap);
+    const capacity = labelCapacity(96, g.priceH - 6, labelGap);
     const reserveBottom = clustered.length > capacity ? 18 : 0;
     const layout = layoutChartLabels(clustered, {
-      minGap: labelGap, top: 54, bottom: g.priceH - 6 - reserveBottom,
+      minGap: labelGap, top: 96, bottom: g.priceH - 6 - reserveBottom,
       focusY: lastY, visibleTop: 0, visibleBottom: g.priceH,
     });
     const byId = new Map(clustered.map((l) => [l.id, l]));
@@ -852,19 +890,19 @@ export function ChartCanvas(p: Props) {
       const ay = priceToY(g.scale, price) + 4;
       if (ay < 54) continue; // top label sits behind the pill row
       if (ay > feedYPre - 2 && ay < feedYPre + stackH + 6) continue;
-      ctx.fillText(fmt(price), g.plotW + 6, ay);
+      ctx.fillText(fmt(price), g.plotW + 8, ay);
     }
     g.panes.forEach((inst, i) => {
       if (inst.kind !== "rsi" && inst.kind !== "stochastic") return;
       const top = g.priceH + g.volH + i * g.paneH;
       for (const level of inst.kind === "rsi" ? [30, 70] : [20, 80]) {
-        ctx.fillText(String(level), g.plotW + 6, top + g.paneH - (level / 100) * g.paneH + 4);
+        ctx.fillText(String(level), g.plotW + 8, top + g.paneH - (level / 100) * g.paneH + 4);
       }
     });
     // Time axis labels: collect candidates, then width-aware spacing
     // deconfliction (long date+time labels reserve full width), never
     // under the rail (left) or clipped at the price axis (right).
-    const maxLabels = Math.max(4, Math.floor(g.plotW / 72));
+    const maxLabels = Math.max(4, Math.floor(g.plotW / 56));
     const labelEvery = Math.max(1, Math.ceil(view.visible / maxLabels));
     ctx.font = "11.5px system-ui, sans-serif";
     const timeCandidates: { x: number; w: number; label: string; day: number }[] = [];
@@ -885,7 +923,7 @@ export function ChartCanvas(p: Props) {
       lastLabelDay = day;
     }
     ctx.fillStyle = TEXT;
-    for (const t of filterSpacedLabels(timeCandidates, 12))
+    for (const t of filterSpacedLabels(timeCandidates, 8))
       ctx.fillText(t.label, t.x, timeAxisBaselineY(g.plotH));
 
     // Last-price chip, countdown/time, LIVE pill: three separate
@@ -898,26 +936,27 @@ export function ChartCanvas(p: Props) {
     const feedY = stackTop;
     const chipY = stackTop + 18;
     const timeY = chipY + 22;
+    const tag = axisTagRect(g.plotW, g.axisW);
     ctx.fillStyle = flashing ? (flash.dir > 0 ? UP : DOWN) : liveColor;
     ctx.beginPath();
-    ctx.roundRect(g.plotW + 2, chipY, g.axisW - 4, 20, 4);
+    ctx.roundRect(tag.x, chipY, tag.w, 20, 4);
     ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 12px system-ui, sans-serif";
     if (ctx.measureText(fmt(last.close)).width > g.axisW - 10)
       ctx.font = "bold 10.5px system-ui, sans-serif";
-    ctx.fillText(fmt(last.close), g.plotW + 5, chipY + 14);
+    ctx.fillText(fmt(last.close), tag.x + 4, chipY + 14);
     // Countdown/time in its own subtle box below the price chip.
     ctx.fillStyle = "rgba(21,27,37,.92)";
     ctx.beginPath();
-    ctx.roundRect(g.plotW + 2, timeY, g.axisW - 4, 14, 4);
+    ctx.roundRect(tag.x, timeY, tag.w, 14, 4);
     ctx.fill();
     ctx.fillStyle = TEXT;
     ctx.font = "10.5px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(p.replayMode
       ? new Date(last.time).toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" })
-      : countdown, g.plotW + 2 + (g.axisW - 4) / 2, timeY + 11);
+      : countdown, tag.x + tag.w / 2, timeY + 11);
     ctx.textAlign = "left";
     // Honest feed pill above the price chip, own box.
     const feedLabel = p.replayMode ? "REPLAY"
@@ -929,8 +968,8 @@ export function ChartCanvas(p: Props) {
     ctx.font = "bold 10.5px system-ui, sans-serif";
     if (ctx.measureText(feedLabel).width > g.axisW - 12)
       ctx.font = "bold 8.5px system-ui, sans-serif";
-    const fw = g.axisW - 4;
-    const feedX = g.plotW + 2;
+    const fw = tag.w;
+    const feedX = tag.x;
     ctx.fillStyle = p.replayMode || p.feedStatus === "replay-picking" ? "rgba(201,162,75,.95)"
       : p.feedStatus === "live" ? "rgba(38,166,154,.95)" : "rgba(90,100,115,.95)";
     ctx.beginPath(); ctx.roundRect(feedX, feedY, fw, 15, 7); ctx.fill();
@@ -943,7 +982,7 @@ export function ChartCanvas(p: Props) {
     // Drawing handles LAST so axis/price labels never cover them.
     const handle = (x: number, y: number, active: boolean) => {
       ctx.beginPath();
-      ctx.arc(x, y, active ? 8 : 6, 0, Math.PI * 2);
+      ctx.arc(x, y, active ? 9 : 7, 0, Math.PI * 2);
       ctx.fillStyle = "#0b0e13";
       ctx.fill();
       ctx.strokeStyle = active ? "#ffffff" : DRAW_COLOR;
@@ -955,7 +994,9 @@ export function ChartCanvas(p: Props) {
       if (d.hidden || d.id !== p.selectedId) continue; // handles: selected only
       if (d.kind === "hline" || d.kind === "vline" || d.kind === "text") {
         const A = xyOf(g, d.a);
-        handle(Math.min(A.x, g.plotW - 10), A.y, d.id === p.selectedId);
+        // Text handle sits below the baseline, never over the glyphs.
+        if (d.kind === "text") handle(Math.max(62, Math.min(A.x, g.plotW - 12)), A.y + 16, true);
+        else handle(Math.min(A.x, g.plotW - 10), A.y, d.id === p.selectedId);
       } else {
         const A = xyOf(g, d.a);
         const B = xyOf(g, d.b);
@@ -973,7 +1014,7 @@ export function ChartCanvas(p: Props) {
       handle(A.x, A.y, true);
       handle(B.x, B.y, true);
     }
-  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, size, view.visible, xyOf]);
+  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, p.showSessions, size, view.visible, xyOf]);
 
   // ---- interaction -----------------------------------------------------
   const localPos = (e: React.PointerEvent) => {

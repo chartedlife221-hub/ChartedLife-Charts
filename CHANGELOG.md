@@ -1,5 +1,49 @@
 # Changelog
 
+## v0.20.0 — comprehensive audit fix pack + ideas 1-4 (2026-12-19)
+- Audit fixes: text drawings measured/clamped full-visible with
+  handle clear of glyphs; overlay indicators clipped to price
+  pane (EMA50 no longer escapes into volume); LIVE/price/countdown
+  tags inset from edge; sheet sticky heads + bottom safe padding;
+  phone brand restored (only duplicate price line hidden); 44px
+  stars/footer/rail/zoom targets; distinct tools icon + fib icon;
+  rail distributed; legal scroll resets on Privacy/Terms switch;
+  Arabic panels mirror, Volume translated; OHLC wraps; denser
+  deconflicted date axis; Pulse reserved height (no replay jump);
+  profile close clear of CLATS row; CLATS labels/legend below pills.
+- Idea 1: "Alert me here" in docked sheet + CLATS card creates a
+  touch price alert at the line/zone edge (tab-open honesty kept).
+- Idea 2: London/New York session shading (DST-aware, toggle in
+  profile, on by default) + Pulse session status with next open
+  in Kuwait time.
+- Idea 3: Pulse nearest-level distance (your drawings + CLATS
+  zones), descriptive only.
+- Idea 4: search recents, GOLD first in Popular, Arabic aliases
+  (الذهب/بيتكوين…) resolve to symbols.
+- Sentinel REVISE fixes: unlisted SILVER/OIL search aliases removed
+  until listed; trendline "Alert me here" uses the line's price at
+  the latest candle as a disclosed static snapshot (button shows
+  the price; rectangle/CLATS note names the top/bottom edge used);
+  session shading disclosed EN/AR "Weekdays only — public holidays
+  not included" (profile sub-label + Pulse title); distance chip
+  says "at this level" and truncates long labels; identical touch
+  alerts are deduped with a notice.
+- Not visual proof: no headless renderer here; live phone audit
+  EN/AR after deploy remains the verification.
+
+## v0.19.7 — search results visible, Synced label removed (2026-12-19)
+- Founder-reported: typing in search showed no results. Root
+  cause: phone header `overflow:hidden` (v0.19.3/v0.19.5) plus
+  header backdrop-filter containing block clipped the fixed
+  results dropdown at the header's bottom edge, behind Pulse.
+  Header clip removed (flex budget already cannot overflow);
+  results now layer above Pulse/chart with dim backdrop,
+  max-height scroll and 48px tappable rows, phone EN/AR.
+  Outside-tap/Escape/cancel close unchanged.
+- "Synced" indicator near the profile button removed (also
+  Syncing/paused labels). Only a real sync failure shows, as a
+  full-width tap-to-retry bar under Pulse.
+
 ## v0.19.6 — CLATS in profile, Draw style pill removed (2026-12-19)
 - Founder-directed: tapping a drawing tool no longer makes a
   "Draw style" pill appear beside CLATS. Pill and its style panel

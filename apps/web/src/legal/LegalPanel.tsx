@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { makeT, type Language, type TFunc } from "../i18n.js";
 
 export type LegalDoc = "privacy" | "terms";
@@ -11,9 +12,13 @@ export function LegalPanel({ doc, lang, onClose, onSwitch }: {
   onSwitch: (d: LegalDoc) => void;
 }) {
   const t = makeT(lang);
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Switching Privacy <-> Terms must open at the top, never inherit
+  // the previous document's scroll position (audit defect).
+  useEffect(() => { panelRef.current?.scrollTo({ top: 0 }); }, [doc]);
   return (
     <div className="legal-backdrop" role="dialog" aria-modal="true" aria-label={doc === "privacy" ? t("privacyPolicy") : t("termsOfUse")}>
-      <div className="legal-panel">
+      <div className="legal-panel" ref={panelRef}>
         <div className="panel-head">
           <h3>{doc === "privacy" ? t("privacyPolicy") : t("termsOfUse")}</h3>
           <button className="panel-close" aria-label={t("close")} onClick={onClose}>✕</button>

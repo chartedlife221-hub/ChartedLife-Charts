@@ -22,6 +22,12 @@ interface Props {
   onPatch: (patch: Partial<Drawing>) => void;
   onClone: () => void;
   onDelete: () => void;
+  /** Create a price alert at this drawing level/zone edge. */
+  onAlertHere?: (() => void) | undefined;
+  /** Button label incl. snapshot price, e.g. "Alert me here · 4,321.5". */
+  alertHereLabel?: string | undefined;
+  /** Disclosure note (static snapshot / which edge) shown under the row. */
+  alertHereNote?: string | undefined;
 }
 
 const WIDTHS: DrawingStyle["width"][] = [1, 2, 3];
@@ -239,6 +245,11 @@ export function DrawingToolbar(p: Props) {
               : p.onPatch({ extendRight: !p.drawing.extendRight })}
           ><Icon name="extend" size={18} /><small>{t("extend")}</small></button>
         )}
+        {p.onAlertHere && (p.drawing.kind === "hline" || p.drawing.kind === "rectangle" || p.drawing.kind === "trendline") && (
+          <button className="dt-btn dt-alert" aria-label={p.alertHereLabel ?? t("alertMeHere")} title={p.alertHereNote ?? t("alertMeHereNote")} onClick={p.onAlertHere}>
+            <Icon name="bell" size={18} /><small>{p.alertHereLabel ?? t("alertMeHere")}</small>
+          </button>
+        )}
         <button className="dt-btn" aria-label={t("cloneDrawing")} title={t("clone")} onClick={p.onClone}><Icon name="clone" size={18} /><small>{t("clone")}</small></button>
         <button
           className={p.drawing.locked ? "dt-btn on" : "dt-btn"}
@@ -256,6 +267,9 @@ export function DrawingToolbar(p: Props) {
           onClick={() => setOpen((o) => (o ? null : "settings"))}
         ><span className={open ? "chev open" : "chev"}><Icon name="chevron" size={18} /></span></button>
       </div>
+      {p.onAlertHere && (p.drawing.kind === "hline" || p.drawing.kind === "rectangle" || p.drawing.kind === "trendline") && (
+        <p className="dt-alert-note">{p.alertHereNote ?? t("alertMeHereNote")}</p>
+      )}
       {open === "color" && (
         <div className="dt-expand dt-swatches">
           {p.colors.map((c) => (

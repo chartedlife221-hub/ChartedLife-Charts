@@ -3,7 +3,9 @@ import {
   DEFAULT_DRAWING_STYLE, INTERVAL_MS, alertsPausedForReplay, cloneDrawing, createReplay,
   decodeShareHash, encodeShareHash, replayChartReservePx, shareFooterLines,
   shareImageFileName, shareImageMode, type ShareImageMode,
-  drawingStyle, evaluateAlerts, findGaps, normalizeSymbolInput, rearmAlert,
+  alertPriceForLevel, drawingStyle, evaluateAlerts, findGaps, formatDistance, formatSessionCountdown,
+  nearestLevel, nearestZoneEdge, normalizeSymbolInput, rearmAlert, resolveSearchAlias, sessionStatus,
+  trendlinePriceAtTime, type LevelRef,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
   basketLevel, frankfurterUrl, fxCacheIsFresh, mergeFxCache, parseFrankfurterRates, validateFxCache,
@@ -219,6 +221,18 @@ export function App() {
   // CLATS layer is off until the user turns it on (remembered on this device).
   const [showClats, setShowClats] = useState<boolean>(() =>
     INITIAL_SHARE ? INITIAL_SHARE.clats : loadStored("chartedlife.showClats") === true);
+  // Session ribbon on by default (subtle), remembered on device.
+  const [showSessions, setShowSessions] = useState<boolean>(() =>
+    loadStored("chartedlife.showSessions") !== false);
+  const [recentSymbols, setRecentSymbols] = useState<string[]>(() => {
+    const v = loadStored("chartedlife.recentSymbols");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 6) : [];
+  });
+  const [minuteNow, setMinuteNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setMinuteNow(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
   // Ask CLATS chat: what was said and what it drew (session only, never saved).
   const [askOpen, setAskOpen] = useState(false);
   const [askBusy, setAskBusy] = useState(false);
@@ -784,12 +798,17 @@ export function App() {
     if (!searchOpen) return;
     const id = window.setTimeout(() => {
       const q = query.trim().toUpperCase();
+      // Arabic + English aliases (الذهب, بيتكوين, gold…) resolve first.
+      const alias = resolveSearchAlias(query);
       const builtins = SYMBOLS.filter(
         (s) => !q || s.symbol.includes(q) || s.label.toUpperCase().includes(q) ||
-          ((q === "GOLD" || q === "XAU" || q === "XAUUSD") && (s.symbol === "XAUUSDT" || s.symbol === "PAXGUSDT")),
-      );
+          (alias === "GOLD" && (s.symbol === "XAUUSDT" || s.symbol === "PAXGUSDT")) ||
+          (alias !== null && s.symbol === alias),
+      ).sort((a, b) => Number(b.symbol === "XAUUSDT") - Number(a.symbol === "XAUUSDT"));
       const normalized = normalizeSymbolInput(query);
       const results = [...builtins];
+      if (alias && alias !== "GOLD" && alias.endsWith("USDT") &&
+          !results.some((s) => s.symbol === alias)) results.unshift(symbolInfo(alias));
       // GOLD/XAU aliases resolve to the verified GOLD perp + PAXG
       // builtins; never add an unverified GOLD/USDT twin beside them.
       const goldAlias = normalized === "GOLDUSDT" || normalized === "XAUUSDUSDT";
@@ -819,6 +838,11 @@ export function App() {
         return next;
       });
     }
+    setRecentSymbols((prev) => {
+      const next = [target.symbol, ...prev.filter((x) => x !== target.symbol)].slice(0, 6);
+      saveJson("chartedlife.recentSymbols", next);
+      return next;
+    });
     exitReplay(); // symbol switch always returns to live first
     setCandles([]); setStatus("loading"); // no stale-candle flash under new label
     setSymbol(target.symbol);
@@ -1078,13 +1102,31 @@ export function App() {
         }));
   }, [symbol, info.label, showNotice, t]);
   const createLineAlert = useCallback((price: number) => {
+    if (alerts.some((a) => a.symbol === symbol && a.condition === "touch" && a.price === price)) {
+      showNotice(t("alertDuplicate", { label: info.label, price: formatAlertPrice(price) }));
+      return;
+    }
     const alert: PriceAlert = {
       id: crypto.randomUUID(), symbol, condition: "touch", price,
       note: t("horizontalLine"), state: "active", createdAt: Date.now(), fromDrawing: true,
     };
     setAlerts((prev) => [alert, ...prev]);
     showNotice(t("alertSetTouch", { label: info.label, price: formatAlertPrice(price) }));
-  }, [symbol, info.label, showNotice]);
+  }, [alerts, symbol, info.label, showNotice, t]);
+  const createLevelAlert = useCallback((price: number, note: string) => {
+    const p = alertPriceForLevel(price);
+    if (p === null) return;
+    if (alerts.some((a) => a.symbol === symbol && a.condition === "touch" && a.price === p)) {
+      showNotice(t("alertDuplicate", { label: info.label, price: formatAlertPrice(p) }));
+      return;
+    }
+    const alert: PriceAlert = {
+      id: crypto.randomUUID(), symbol, condition: "touch", price: p,
+      note, state: "active", createdAt: Date.now(), fromDrawing: true,
+    };
+    setAlerts((prev) => [alert, ...prev]);
+    showNotice(t("alertSetTouch", { label: info.label, price: formatAlertPrice(p) }));
+  }, [alerts, symbol, info.label, showNotice, t]);
   const deleteAlert = useCallback((id: string) => {
     alertPrevPrices.current.delete(id);
     setAlerts((prev) => {
@@ -1255,6 +1297,71 @@ export function App() {
     };
   }, [openPanel]);
 
+  const session = sessionStatus(minuteNow);
+  const sessionLabel = session.active.length === 2 ? t("sessionOverlap")
+    : session.active.length === 1
+      ? t("sessionNow", { session: t(session.active[0] === "london" ? "sessionLondon" : "sessionNewYork") })
+      : session.next
+        ? t("sessionOpensIn", {
+            session: t(session.next.kind === "london" ? "sessionLondon" : "sessionNewYork"),
+            in: formatSessionCountdown(session.next.inMs),
+            time: session.kuwaitTimeForNext ?? "",
+          })
+        : "";
+  const levelRefs: LevelRef[] = [
+    ...drawings.filter((d) => !d.hidden).flatMap((d): LevelRef[] =>
+      d.kind === "hline" ? [{ price: d.a.price, ...(d.text ? { label: d.text } : {}), source: "drawing" }]
+      : d.kind === "rectangle" ? [
+          { price: d.a.price, ...(d.text ? { label: d.text } : {}), source: "drawing" },
+          { price: d.b.price, ...(d.text ? { label: d.text } : {}), source: "drawing" }]
+      : []),
+    ...overlay.flatMap((d): LevelRef[] =>
+      d.kind === "hline" ? [{ price: d.a.price, ...(d.text ? { label: d.text } : {}), source: "clats" }]
+      : d.kind === "rectangle" ? [
+          { price: d.a.price, ...(d.text ? { label: d.text } : {}), source: "clats" },
+          { price: d.b.price, ...(d.text ? { label: d.text } : {}), source: "clats" }]
+      : []),
+  ];
+  const nearest = !replay && last ? nearestLevel(last.close, levelRefs) : null;
+  // "Alert me here" target for the selected drawing: hline = its price,
+  // rectangle = edge nearest current price, trendline = static snapshot
+  // of the line's price at the latest candle (disclosed, never follows).
+  const selectedAlert = (() => {
+    if (!selected || !last) return null;
+    if (selected.kind === "hline") {
+      const price = alertPriceForLevel(selected.a.price);
+      return price === null ? null : { price, note: t("alertMeHereNote") };
+    }
+    if (selected.kind === "rectangle") {
+      const edge = nearestZoneEdge(selected.a.price, selected.b.price, last.close);
+      const price = edge ? alertPriceForLevel(edge.price) : null;
+      if (!edge || price === null) return null;
+      return { price, note: edge.edge === "level" ? t("alertMeHereNote")
+        : t("alertEdgeNote", { edge: t(edge.edge === "top" ? "edgeTop" : "edgeBottom"), price: formatAlertPrice(price) }) };
+    }
+    if (selected.kind === "trendline") {
+      const raw = trendlinePriceAtTime(selected.a, selected.b, last.time);
+      const price = raw === null ? null : alertPriceForLevel(raw);
+      return price === null ? null
+        : { price, note: t("alertTrendlineNote", { price: formatAlertPrice(price) }) };
+    }
+    return null;
+  })();
+  // Same disclosure for a tapped CLATS mark (zone edge / segment snapshot).
+  const markAlert = (() => {
+    if (!selectedMark || !last) return null;
+    if (selectedMark.shape === "segment" || selectedMark.shape === "channel") {
+      const raw = trendlinePriceAtTime(selectedMark.a, selectedMark.b, last.time);
+      const price = raw === null ? null : alertPriceForLevel(raw);
+      return price === null ? null
+        : { price, note: t("alertTrendlineNote", { price: formatAlertPrice(price) }) };
+    }
+    const edge = nearestZoneEdge(selectedMark.a.price, selectedMark.b.price, last.close);
+    const price = edge ? alertPriceForLevel(edge.price) : null;
+    if (!edge || price === null) return null;
+    return { price, note: edge.edge === "level" ? t("alertMeHereNote")
+      : t("alertEdgeNote", { edge: t(edge.edge === "top" ? "edgeTop" : "edgeBottom"), price: formatAlertPrice(price) }) };
+  })();
   const pulseRows = watchlist
     .map((sym) => ({ sym, info: symbolInfo(sym), ticker: symbolInfo(sym).pair ? tickers[symbolInfo(sym).pair!] : undefined }))
     .filter((r) => r.ticker);
@@ -1319,6 +1426,22 @@ export function App() {
             <>
             <button className="panel-backdrop" aria-label={t("closeSearch")} onClick={closeSearch} />
             <div className="search-results" role="listbox">
+              {!query.trim() && recentSymbols.length > 0 && (
+                <>
+                  <div className="search-note search-popular">{t("recentSearches")}</div>
+                  {recentSymbols.map((sym) => {
+                    const info2 = symbolInfo(sym);
+                    return (
+                      <div key={`recent-${sym}`} className="search-row">
+                        <button className="search-main" onClick={() => void switchSymbol(info2)}>
+                          <span><bdi dir="ltr">{info2.label}</bdi></span>
+                          <small>{symbolNote(info2)}</small>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </>
+              )}
               {!query.trim() && <div className="search-note search-popular">{t("popular")}</div>}
               {searchBusy && <div className="search-note">{t("checkingBinance")}</div>}
               {searchError && <div className="search-note search-error" role="alert">{searchError}</div>}
@@ -1376,17 +1499,6 @@ export function App() {
         <div className={`status status-${replay ? "replay" : status}`}>
           <span className="dot" /> {replay ? "REPLAY" : t(status === "live" ? "statusLive" : status === "loading" ? "statusLoading" : status === "reconnecting" ? "statusReconnecting" : status === "error" ? "statusError" : "statusNotConnected")}
         </div>
-        {cloudUser && syncStatus !== "idle" && (
-          syncStatus === "error" ? (
-            <button className="sync-indicator sync-error" onClick={retrySync} role="status">
-              {t("syncErrorRetry")}
-            </button>
-          ) : (
-            <span className={`sync-indicator sync-${syncStatus}`} role="status">
-              {t(syncStatus === "syncing" ? "syncSyncing" : syncStatus === "paused" ? "syncPaused" : "syncSynced")}
-            </span>
-          )
-        )}
       </header>
       {(replay || replayPicking) && last ? (
         <section className="pulse-strip pulse-replay" aria-label={t("replayControls")}>
@@ -1410,6 +1522,15 @@ export function App() {
         >
           {pulseAvg === null ? pulseMood : <>{pulseMood}<span className="pulse-avg"> · {t("watchlistAvg")} <bdi dir="ltr">{pulseAvg >= 0 ? "+" : ""}{pulseAvg.toFixed(2)}% 24h</bdi></span></>}
         </span>
+        {sessionLabel && <span className="pulse-session" title={`${t("sessionsToggle")} — ${t("sessionsNote")}`}>{sessionLabel}</span>}
+        {nearest && (
+          <span className="pulse-distance" title={`${t("nearestLevel")}${nearest.level.label ? ` · ${nearest.level.label}` : ""}`}>
+            <span className="pulse-distance-label">{t("nearestLevel")}{nearest.level.label ? ` · ${nearest.level.label}` : ""}:</span>{" "}
+            {nearest.direction === "at"
+              ? <span>{t("atLevel")}</span>
+              : <bdi dir="ltr">{t("ptsAway", { pts: formatDistance(nearest.absDistance), dir: t(nearest.direction === "above" ? "above" : "below") })}</bdi>}
+          </span>
+        )}
         {pulseBest && (
           <button className="pulse-chip" aria-label={t("strongestAria", { label: pulseBest.info.label })} title={t("strongestTitle")} onClick={() => void switchSymbol(pulseBest.info)}>
             <small>{t("strongest")}</small>
@@ -1426,6 +1547,11 @@ export function App() {
         )}
         {pulseFx}
       </section>
+      )}
+      {cloudUser && syncStatus === "error" && (
+        <button className="sync-error-bar" onClick={retrySync} role="status">
+          {t("syncErrorRetry")}
+        </button>
       )}
       </div>
       {firstRunHint && !replay && !selected && (
@@ -1457,6 +1583,14 @@ export function App() {
             <span className="premium-badge">{t("clatsPremium")}</span>
             <span className="profile-clats-beta">{t("betaFree")}</span>
             {(showClats || askMarks.length > 0) && <span className="active-dot" aria-hidden="true" />}
+          </button>
+          <button
+            className={showSessions ? "option on" : "option"}
+            aria-pressed={showSessions}
+            onClick={() => { const next = !showSessions; setShowSessions(next); saveJson("chartedlife.showSessions", next); }}
+          >
+            {t("sessionsToggle")}{showSessions ? " ✓" : ""}
+            <small className="option-sub">{t("sessionsNote")}</small>
           </button>
           <button className="option" data-panel-root onClick={() => { setProfileOpen(false); setOpenPanel("plan"); }}>
             {t("decisionDeskSoon")}
@@ -1797,6 +1931,7 @@ export function App() {
               onSelectedBounds={setSelectedBounds}
               onDraggingChange={setDraggingDrawing}
               chartType={chartType}
+              showSessions={showSessions}
               onVisibleStartChange={onVisibleStartChange}
             />
           ) : (
@@ -1828,6 +1963,12 @@ export function App() {
               onPatch={patchSelected}
               onClone={cloneSelected}
               onDelete={deleteSelected}
+              alertHereLabel={selectedAlert
+                ? t("alertMeHerePrice", { price: formatAlertPrice(selectedAlert.price) }) : undefined}
+              alertHereNote={selectedAlert?.note}
+              onAlertHere={selectedAlert ? () => {
+                createLevelAlert(selectedAlert.price, selected.text || t("alertFromDrawing"));
+              } : undefined}
             />
           )}
           {undo && (
@@ -1901,9 +2042,15 @@ export function App() {
               <p>{selectedMark.reason}</p>
               <p className="clats-disclaimer">{t("clatsDisclaimer")}</p>
               <div className="clats-card-actions">
+                {markAlert && (
+                  <button className="option" onClick={() => {
+                    createLevelAlert(markAlert.price, `${selectedMark.label} · ${t("alertFromZone")}`);
+                  }}>{t("alertMeHerePrice", { price: formatAlertPrice(markAlert.price) })}</button>
+                )}
                 <button className="option" onClick={copyMark}>{t("copyDrawings")}</button>
                 <button className="option" onClick={dismissMark}>{t("close")}</button>
               </div>
+              <p className="clats-disclaimer">{markAlert?.note ?? t("alertMeHereNote")}</p>
             </div>
           )}
           <div className="tool-rail" data-panel-root aria-label={t("drawingRail")}>
@@ -1917,14 +2064,15 @@ export function App() {
               <Icon name="cursor" />
             </button>
             <button
-              className={tool !== "cursor" ? "rail-btn on" : "rail-btn"}
+              className={openPanel === "tools" ? "rail-btn on" : "rail-btn"}
               onClick={() => togglePanel("tools")}
               aria-expanded={openPanel === "tools"}
               aria-haspopup="true"
               aria-label={t("drawingToolsCurrent", { label: currentToolLabel })}
               title={currentToolLabel}
             >
-              <Icon name={TOOL_ICONS[tool]} />
+              <Icon name="tools" />
+              {tool !== "cursor" && tool !== "fib" && tool !== "hline" && tool !== "text" && <span className="rail-dot" aria-hidden="true" />}
             </button>
             <button
               className={tool === "fib" ? "rail-btn on" : "rail-btn"}
