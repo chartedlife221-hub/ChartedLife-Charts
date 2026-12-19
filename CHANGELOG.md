@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.20.3 — labels attached to chart/tools: zero displacement (2026-12-19)
+- Founder video review: marked text levels and CLATS text levels
+  still moved during pan/zoom. Root cause: system labels were
+  deconflicted in screen space (19px gap layout + S/R clustering +
+  duplicate merging + edge clamps), so shown labels sat away from
+  their price and reshuffled as neighbours entered/left.
+- Literal fix: every label (user level text/price, text drawings,
+  CLATS level/zone, Fibonacci) is painted exactly at its anchor —
+  priceToY(price) plus a constant offset, x from its tool — with
+  the identical pan/zoom transform as candles/lines. The label
+  layout/cluster/merge machinery is deleted; overlap is resolved
+  only by hiding lower-priority labels (deterministic priority,
+  then input order) and counting them in the "+N labels hidden"
+  chip. No leader lines, no clamping, no sticking at plot edges.
+- Tests: anchor y == priceToY(price)+offset for shown labels,
+  pan-translation invariance (same shown set, exact delta),
+  overlap hides instead of shifting. Live phone audit still owed:
+  pan/zoom with CLATS on — labels must move only with their lines.
+
 ## v0.20.2 — label stability: user labels anchored, CLATS never reshuffles (2026-12-19)
 - Root cause: one shared label queue — a large user text size inflated
   the global label gap and spread every CLATS label; live-price focus

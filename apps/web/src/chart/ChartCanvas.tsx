@@ -3,8 +3,8 @@ import {
   adxSeries, arrowHeadPoints, atrSeries, axisWidthPx, bollingerSeries, candleTimeRemaining, channelParallel,
   defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
-  clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  axisTagRect, clampLabelX, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
+  formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels,
+  axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartType, type ChartView, type Drawing, type DrawingKind, type Tool,
   type DrawingStyle, type IndicatorInstance, type Interval,
@@ -578,38 +578,33 @@ export function ChartCanvas(p: Props) {
       ctx.globalAlpha = 1;
     }
 
-    // Chart labels (CLATS marks, user h-line prices, Fibonacci levels) are
-    // queued during drawing, then laid out in pixel space so near-identical
-    // prices can never stack illegibly. Moved labels get a leader line back
-    // to their true price; overflow is hidden and counted, never stacked.
+    // Chart labels (CLATS marks, user level text/prices, Fibonacci
+    // levels, text drawings) are queued at their EXACT anchor and
+    // painted there (v0.20.3, Founder literal requirement): no
+    // deconfliction displacement, clustering, merging, clamping or
+    // leader lines. Overlap hides lower-priority labels only, and
+    // the hidden count is shown in the chip. Pan/zoom therefore
+    // moves every shown label with the identical transform as its
+    // candle/line/tool — attached together, always.
     interface QueuedLabel {
       id: string; text: string; x: number; y: number;
+      width: number; height: number;
       color: string; font: string; priority: number; alpha: number;
-      align?: CanvasTextAlign;
-      /** user = anchored exactly to its drawing, never deconflicted
-       *  against CLATS/system labels (v0.20.2 stability). */
-      lane?: "user" | "system";
-      dedupe?: string; dedupeBase?: string; dedupeCount?: number;
-      clusterKey?: string; clusterCount?: number; value?: number;
+      align?: "left" | "center" | "right";
     }
     const labelQueue: QueuedLabel[] = [];
-    const queueLabel = (l: Omit<QueuedLabel, "id" | "alpha"> & { alpha?: number }) => {
-      // Off-plot labels are off-screen, not hidden: never queue or count
-      // them (off-screen CLATS marks already have their own pill).
+    const queueLabel = (l: Omit<QueuedLabel, "id" | "alpha" | "width" | "height"> & { alpha?: number }) => {
+      // Off-plot anchors are off-screen, not hidden: never queue or
+      // count them (off-screen CLATS marks have their own pill).
       if (l.y < 0 || l.y > g.priceH) return;
-      // Same CLATS label repeated nearby (dense FVG/OB) merges into the
-      // first as "FVG ×3": represented, not hidden, so not chip-counted.
-      if (l.dedupe) {
-        const kept = labelQueue.find((o) => o.dedupe === l.dedupe && Math.abs(o.y - l.y) < 44);
-        if (kept) {
-          kept.dedupeCount = (kept.dedupeCount ?? 1) + 1;
-          kept.text = `${kept.dedupeBase ?? kept.text} ×${kept.dedupeCount}`;
-          return;
-        }
-      }
+      const prevFont = ctx.font;
+      ctx.font = l.font;
+      const width = ctx.measureText(l.text).width;
+      ctx.font = prevFont;
+      const height = Number(/([0-9.]+)px/.exec(l.font)?.[1] ?? 11.5);
       labelQueue.push({
-        alpha: ctx.globalAlpha, ...l, id: `lbl-${labelQueue.length}`,
-        ...(l.dedupe ? { dedupeBase: l.text, dedupeCount: 1 } : {}),
+        alpha: ctx.globalAlpha, ...l, width, height,
+        id: `lbl-${labelQueue.length}`,
       });
     };
     const labelBg = (text: string, x: number, y: number, align: CanvasTextAlign = "left") => {
@@ -679,16 +674,9 @@ export function ChartCanvas(p: Props) {
           const label = `${clatsLabel} · ${fmt(d.a.price)}`;
           // Keep clear of the right price tag / zoom controls.
           const lx = Math.max(58, g.plotW - ctx.measureText(label).width - 52);
-          // Near S/R levels cluster in pixel space (28px) into one
-          // truthful "R ×N · lo–hi" label instead of hiding the extras.
-          const side = /^(R|S|Level)\b/.exec(clatsLabel)?.[1];
           queueLabel({
             text: label, x: lx, y: A.y - 4, color: st.color,
             font: "11.5px system-ui, sans-serif", priority: 2,
-            ...(side ? {
-              clusterKey: side, value: d.a.price,
-              clusterCount: Number(/×(\d+)/.exec(clatsLabel)?.[1] ?? 1),
-            } : {}),
           });
         } else {
           const userText = !isDraft && "text" in d ? d.text : undefined;
@@ -700,14 +688,14 @@ export function ChartCanvas(p: Props) {
           }
           queueLabel({
             text: fmt(d.a.price), x: priceX, y: A.y - 4, color: st.color,
-            font: "11.5px system-ui, sans-serif", priority: 3, lane: "user",
+            font: "11.5px system-ui, sans-serif", priority: 3,
           });
         }
       } else if (d.kind === "vline") {
         ctx.beginPath(); ctx.moveTo(A.x, 0); ctx.lineTo(A.x, g.priceH); ctx.stroke();
         const label = new Date(d.a.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
         queueLabel({
-          text: label, x: Math.max(58, A.x + 4), y: 14, color: st.color,
+          text: label, x: A.x + 4, y: 14, color: st.color,
           font: "11.5px system-ui, sans-serif", priority: 3,
         });
       } else if (d.kind === "rectangle") {
@@ -753,7 +741,7 @@ export function ChartCanvas(p: Props) {
             ctx.font = "11.5px system-ui, sans-serif";
             queueLabel({
             text,
-            x: clampLabelX(x1 + 4, ctx.measureText(text).width, g.plotW), y: y - 3, color,
+            x: x1 + 4, y: y - 3, color,
             font: "11.5px system-ui, sans-serif", priority: 2,
             alpha: level === 0.618 ? 0.98 : 0.85,
             });
@@ -761,21 +749,16 @@ export function ChartCanvas(p: Props) {
         }
         ctx.strokeStyle = st.color;
       } else if (d.kind === "text") {
-        // Full string always inside the plot: measured, clamped clear
-        // of rail/axis/top chrome, on a readable pill. Anchor time
-        // still owns position; only the rendered box is clamped, so
-        // timeframe switches can never shrink it to a letter.
-        ctx.save(); ctx.setLineDash([]);
-        ctx.font = textFontString(st.textSize, st.textFont, st.textBold);
+        // Painted exactly at its anchor (time/price), like every
+        // other label: no clamp sticking at plot edges while
+        // panning. Highest priority — user text is never hidden
+        // behind a system label.
         const text = ("text" in d ? d.text : "") ?? "";
-        const w = ctx.measureText(text).width;
-        const tx = clampLabelX(A.x, w, g.plotW);
-        const ty = Math.min(Math.max(A.y, 20), Math.max(20, g.priceH - 8));
-        labelBg(text, tx, ty);
-        ctx.fillStyle = st.color;
-        ctx.fillText(text, tx, ty);
-        ctx.font = "11.5px system-ui, sans-serif";
-        ctx.restore();
+        if (text) queueLabel({
+          text, x: A.x, y: A.y, color: st.color,
+          font: textFontString(st.textSize, st.textFont, st.textBold),
+          priority: 5,
+        });
       }
       // User label on any non-text tool (e.g. "4H support" on hline).
       if (!isDraft && d.kind !== "text" && !clatsLabel && "text" in d && d.text) {
@@ -783,7 +766,7 @@ export function ChartCanvas(p: Props) {
         queueLabel({
           text: d.text, x: anchor.x, y: anchor.y, color: st.color,
           font: textFontString(st.textSize, st.textFont, st.textBold),
-          priority: 4, align: anchor.align, lane: "user",
+          priority: 4, align: anchor.align,
         });
       }
       if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline" || d.kind === "channel")) {
@@ -791,12 +774,11 @@ export function ChartCanvas(p: Props) {
         ctx.font = "600 11px system-ui, sans-serif";
         const w = ctx.measureText(clatsLabel).width;
         const lx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : (A.x + rawB.x) / 2 - w / 2;
-        const fx = Math.max(58, Math.min(lx, g.plotW - w - 52));
         queueLabel({
-          text: clatsLabel, x: fx,
+          text: clatsLabel, x: lx,
           y: d.kind === "rectangle" ? Math.min(A.y, B.y) + 11 : Math.min(A.y, rawB.y) - 4,
           color: st.color, font: "600 11px system-ui, sans-serif",
-          priority: 1, dedupe: clatsLabel,
+          priority: 1,
         });
         ctx.restore();
       }
@@ -820,82 +802,42 @@ export function ChartCanvas(p: Props) {
     if (draft) drawOne(draft, true);
     ctx.restore(); // end drawings price-pane clip
 
-    // Lay out queued labels in pixel space (recomputed every render, so
-    // zoom/resize/symbol changes re-deconflict). Reserve a bottom strip
-    // for the hidden-count chip when overflow is already known.
-    // Cluster near S/R levels first, then lay out with an adaptive cap:
-    // as many labels as the plot height fits at 19px spacing (a phone
-    // plot fits ~30, not a fixed 12). Within a priority class the labels
-    // nearest the live price win; the chip counts only labels actually
-    // withheld at this zoom, recomputed every render.
-    // v0.20.2 label stability: user labels are anchored exactly to
-    // their drawing and NEVER enter the system deconfliction, so
-    // adjusting a drawing's text/size/position cannot move CLATS
-    // marks, and panning moves every label only with its price.
-    // System (CLATS/fib) labels deconflict among themselves only,
-    // at a FIXED gap (a big user font previously inflated the
-    // global gap and spread every CLATS label), with no focusY
-    // (live-price proximity previously reshuffled which labels
-    // survived/were cluster representatives on every tick/pan).
-    const userLabels = labelQueue.filter((l) => l.lane === "user");
-    const clustered = clusterNearLabels(
-      labelQueue.filter((l) => l.lane !== "user"), 28);
-    for (const l of clustered) {
-      if (l.mergedLabels > 1 && l.clusterKey && l.clusterValueMin !== undefined && l.clusterValueMax !== undefined) {
-        l.text = `${l.clusterKey} ×${l.clusterCount} · ${fmt(l.clusterValueMin)}–${fmt(l.clusterValueMax)}`;
-        ctx.font = l.font;
-        l.x = Math.max(58, g.plotW - ctx.measureText(l.text).width - 52);
-      }
-    }
-    const labelGap = 19; // fixed: system fonts are 11-11.5px
-    const capacity = labelCapacity(96, g.priceH - 6, labelGap);
-    const reserveBottom = clustered.length > capacity ? 18 : 0;
-    const layout = layoutChartLabels(clustered, {
-      minGap: labelGap, top: 96, bottom: g.priceH - 6 - reserveBottom,
+    // Select shown labels at their exact anchors. Deterministic
+    // priority order (user text 5 > user label 4 > user price/vline
+    // 3 > CLATS level/fib 2 > CLATS zone 1, input order ties);
+    // overlapping lower-priority labels are hidden, never moved.
+    let selection = selectAnchoredLabels(labelQueue, {
       visibleTop: 0, visibleBottom: g.priceH,
     });
-    const byId = new Map(clustered.map((l) => [l.id, l]));
-    for (const placed of layout.placed) {
+    if (selection.hiddenIds.length > 0) {
+      // The hidden-count chip is screen-fixed bottom-left; treat it
+      // as an obstacle so it never covers a shown label — a label
+      // under it is hidden (and counted), not displaced.
+      ctx.font = "11px system-ui, sans-serif";
+      const chipW = ctx.measureText(
+        `+${selection.hiddenIds.length} labels hidden — zoom in`).width;
+      selection = selectAnchoredLabels(labelQueue, {
+        visibleTop: 0, visibleBottom: g.priceH,
+        obstacles: [{ left: 54, top: g.priceH - 24, right: 58 + chipW + 8, bottom: g.priceH }],
+      });
+    }
+    const byId = new Map(labelQueue.map((l) => [l.id, l]));
+    // Paint in input order (CLATS overlay queued before user
+    // drawings, so user labels paint on top) at exact anchors.
+    for (const placed of selection.placed) {
       const l = byId.get(placed.id)!;
       ctx.save();
       ctx.setLineDash([]);
       ctx.globalAlpha = l.alpha;
       ctx.font = l.font;
-      if (Math.abs(placed.moved) > 8) {
-        // Leader back to the true price so a nudged label stays honest.
-        ctx.strokeStyle = l.color;
-        ctx.globalAlpha = l.alpha * 0.55;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(l.x - 5, placed.y - 3);
-        ctx.lineTo(l.x - 5, placed.trueY);
-        ctx.lineTo(l.x - 1, placed.trueY);
-        ctx.stroke();
-        ctx.globalAlpha = l.alpha;
-      }
       ctx.textAlign = l.align ?? "left";
-      labelBg(l.text, l.x, placed.y, l.align ?? "left");
+      labelBg(l.text, placed.x, placed.y, l.align ?? "left");
       ctx.fillStyle = l.color;
-      ctx.fillText(l.text, l.x, placed.y);
+      ctx.fillText(l.text, placed.x, placed.y);
       ctx.textAlign = "left";
       ctx.restore();
     }
-    // User labels last (on top), exactly at their anchor: only a
-    // hard plot clamp, no deconfliction drift.
-    for (const l of userLabels) {
-      ctx.save();
-      ctx.setLineDash([]);
-      ctx.globalAlpha = l.alpha;
-      ctx.font = l.font;
-      const uy = Math.min(Math.max(l.y, 18), Math.max(18, g.priceH - 4));
-      ctx.textAlign = l.align ?? "left";
-      labelBg(l.text, l.x, uy, l.align ?? "left");
-      ctx.fillStyle = l.color;
-      ctx.fillText(l.text, l.x, uy);
-      ctx.textAlign = "left";
-      ctx.restore();
-    }
-    const totalHidden = layout.hiddenIds.length;
+    const totalHidden = selection.hiddenIds.length;
     if (totalHidden > 0) {
       ctx.save();
       ctx.setLineDash([]);
@@ -1039,7 +981,7 @@ export function ChartCanvas(p: Props) {
       if (d.kind === "hline" || d.kind === "vline" || d.kind === "text") {
         const A = xyOf(g, d.a);
         // Text handle sits below the baseline, never over the glyphs.
-        if (d.kind === "text") handle(Math.max(62, Math.min(A.x, g.plotW - 12)), A.y + 16, true);
+        if (d.kind === "text") handle(A.x, A.y + 16, true);
         else handle(Math.min(A.x, g.plotW - 10), A.y, d.id === p.selectedId);
       } else {
         const A = xyOf(g, d.a);
@@ -1078,7 +1020,7 @@ export function ChartCanvas(p: Props) {
       // hit-test that exact spot with a fatter radius, else drags miss
       // and pan the chart instead of moving the text.
       if (d.kind === "text") {
-        const hx = Math.max(62, Math.min(A.x, g.plotW - 12));
+        const hx = A.x;
         if (Math.hypot(x - hx, y - (A.y + 16)) <= 34) return { id: d.id, which: "a" };
       } else if (Math.hypot(x - A.x, y - A.y) <= HANDLE_HIT) return { id: d.id, which: "a" };
       if (d.kind !== "hline" && d.kind !== "vline" && d.kind !== "text") {
@@ -1115,8 +1057,7 @@ export function ChartCanvas(p: Props) {
         ? (() => { const sz = clampTextSize(d.textSize ?? 14);
             const w = Math.max(44, d.text.length * sz * 0.58);
             const anchor = labelAnchor(d.kind, d.labelPos, A, B, g.plotW);
-            const uy = Math.min(Math.max(anchor.y, 18), Math.max(18, g.priceH - 4));
-            return pointInBox(x, y, labelHitBox({ ...anchor, y: uy }, w, sz)) ? -1 : Infinity; })()
+            return pointInBox(x, y, labelHitBox(anchor, w, sz)) ? -1 : Infinity; })()
         : Infinity;
       const dist = Math.min(labelDist,
         d.kind === "hline" ? Math.abs(y - A.y)
@@ -1124,9 +1065,7 @@ export function ChartCanvas(p: Props) {
         : d.kind === "text"
           ? (() => { const sz = clampTextSize(d.textSize ?? 14);
               const w = Math.max(44, (d.text?.length ?? 4) * sz * 0.58);
-              const tx = clampLabelX(A.x, w, g.plotW);
-              const ty = Math.min(Math.max(A.y, 20), Math.max(20, g.priceH - 8));
-              return pointInBox(x, y, labelHitBox({ x: tx, y: ty, align: "left" }, w, sz, 14)) ? -1 : Infinity; })()
+              return pointInBox(x, y, labelHitBox({ x: A.x, y: A.y, align: "left" }, w, sz, 14)) ? -1 : Infinity; })()
         : d.kind === "fib"
           ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
               ...fibLevelLines(d.a, d.b, d.fib).map(({ price }) => {

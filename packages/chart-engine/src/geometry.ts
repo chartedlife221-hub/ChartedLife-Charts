@@ -425,7 +425,7 @@ export function isTapGesture(dx: number, dy: number, ms?: number): boolean {
   return true;
 }
 
-export interface LabelAnchor { x: number; y: number; align: CanvasTextAlign }
+export interface LabelAnchor { x: number; y: number; align: "left" | "center" | "right" }
 
 /**
  * Pixel anchor for a user label on any drawing kind. A/B are the
@@ -443,9 +443,11 @@ export function labelAnchor(
   // Founder 2026-12-19: a level label sits with its tool on the
   // right by default; other kinds keep centre.
   const p = pos ?? (kind === "hline" ? "right" : "center");
-  const minX = 58;
-  const maxX = Math.max(minX, plotW - 56);
-  const clampX = (x: number) => Math.max(minX, Math.min(x, maxX));
+  // v0.20.3 literal anchoring: NO clamp. A label's x is a pure
+  // function of its tool's pixel endpoints (hline side positions
+  // are the tool's own span), so pan/zoom moves label and tool
+  // together. Clamping made labels stick/detach at plot edges.
+  const clampX = (x: number) => x;
   if (kind === "text") return { x: A.x, y: A.y, align: "left" };
   if (kind === "hline") {
     // Visible plot runs from the tool rail (54px) to the price axis

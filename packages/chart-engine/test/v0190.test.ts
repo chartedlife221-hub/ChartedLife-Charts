@@ -100,10 +100,13 @@ describe("v0.19 labelAnchor per kind/position", () => {
     expect(labelAnchor("fib", "left", A, B, W)).toEqual({ x: 104, y: 94, align: "left" });
     expect(labelAnchor("text", "right", A, B, W)).toEqual({ x: 100, y: 200, align: "left" });
   });
-  it("clamps inside plot on narrow widths", () => {
+  it("never clamps: anchor tracks the tool exactly (v0.20.3)", () => {
     const r = labelAnchor("hline", "right", A, B, 200);
     expect(r.x).toBe(192);
-    expect(labelAnchor("trendline", "left", { x: 0, y: 0 }, B, W).x).toBeGreaterThanOrEqual(58);
+    // Trendline label at 8% of segment from x=0: 24, unclamped —
+    // it moves with the segment during pan, never sticks at 58.
+    expect(labelAnchor("trendline", "left", { x: 0, y: 0 }, B, W).x).toBeCloseTo(24);
+    expect(labelAnchor("rectangle", "left", { x: -50, y: 0 }, B, W).x).toBe(-44);
   });
 });
 
