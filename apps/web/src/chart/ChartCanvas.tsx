@@ -65,7 +65,7 @@ const HANDLE_HIT = 24; // 48px diameter hit area // px touch target for drawing 
 const defaultView = (w: number): ChartView => ({ visible: defaultVisibleBars(w), endOffset: 0 });
 
 interface Hover { x: number; y: number; index: number; price: number }
-interface Draft { kind: DrawingKind; a: Anchor; b: Anchor; startX: number; startY: number; awaiting?: boolean }
+interface Draft { kind: DrawingKind; a: Anchor; b: Anchor; startX: number; startY: number; awaiting?: boolean; hlineExtent?: "both" | "left" | "right" | "segment" }
 type Drag =
   | { type: "pan"; x: number; y: number; view: ChartView; moved: boolean;
       range: { min: number; max: number }; priceH: number;
