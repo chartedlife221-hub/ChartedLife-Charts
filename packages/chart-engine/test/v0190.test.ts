@@ -69,18 +69,16 @@ describe("v0.19 labelAnchor per kind/position", () => {
   const A = { x: 100, y: 200 };
   const B = { x: 300, y: 100 };
   const W = 400;
-  it("hline left/center/right above line, clear of rail and axis", () => {
-    // Visible plot = rail(54)..axis(400): left clear of rail+handle,
-    // centre = true midpoint 227, right 8px clear of axis; baseline
-    // 14px above line so handle (r=8) never covers text.
-    expect(labelAnchor("hline", "left", A, B, W)).toEqual({ x: 66, y: 186, align: "left" });
-    expect(labelAnchor("hline", "center", A, B, W)).toEqual({ x: 227, y: 186, align: "center" });
-    expect(labelAnchor("hline", "right", A, B, W)).toEqual({ x: 392, y: 186, align: "right" });
-    // Phone plot widths: exact anchors scale with plotW.
-    expect(labelAnchor("hline", "center", A, B, 464).x).toBe(259);
-    expect(labelAnchor("hline", "right", A, B, 464).x).toBe(456);
-    expect(labelAnchor("hline", "left", A, B, 296).x).toBe(66);
-    expect(labelAnchor("hline", undefined, A, B, W).align).toBe("right"); // v0.20.2 default with tool
+  it("hline left/center/right = alignment around anchor time x (v0.20.6)", () => {
+    // A.x=100 is the anchor candle: left text ends at 94, centre at
+    // 100, right text starts at 106; baseline 14px above line.
+    // Independent of plotW — never screen-centred/edge-pinned.
+    expect(labelAnchor("hline", "left", A, B, W)).toEqual({ x: 94, y: 186, align: "right" });
+    expect(labelAnchor("hline", "center", A, B, W)).toEqual({ x: 100, y: 186, align: "center" });
+    expect(labelAnchor("hline", "right", A, B, W)).toEqual({ x: 106, y: 186, align: "left" });
+    expect(labelAnchor("hline", "center", A, B, 464).x).toBe(100);
+    expect(labelAnchor("hline", "right", A, B, 296).x).toBe(106);
+    expect(labelAnchor("hline", undefined, A, B, W).align).toBe("left"); // default right of anchor
   });
   it("vline top with side by position", () => {
     expect(labelAnchor("vline", "left", A, B, W)).toMatchObject({ y: 16, align: "right" });
@@ -102,7 +100,7 @@ describe("v0.19 labelAnchor per kind/position", () => {
   });
   it("never clamps: anchor tracks the tool exactly (v0.20.3)", () => {
     const r = labelAnchor("hline", "right", A, B, 200);
-    expect(r.x).toBe(192);
+    expect(r.x).toBe(106); // anchor-relative, plotW-independent
     // Trendline label at 8% of segment from x=0: 24, unclamped —
     // it moves with the segment during pan, never sticks at 58.
     expect(labelAnchor("trendline", "left", { x: 0, y: 0 }, B, W).x).toBeCloseTo(24);

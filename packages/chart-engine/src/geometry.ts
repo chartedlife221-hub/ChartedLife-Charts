@@ -453,18 +453,26 @@ export function hlineSpanPx(
   return { x1: 0, x2: plotW };
 }
 
-/** Label anchor relative to the hline's painted span (visible span
- * for full extent), always attached to the line, never displaced. */
+/** Label anchor for an hline, always attached to the line.
+ * Segment: L/C/R relative to its painted span (both ends are time
+ * anchors, so it already moves with the candles).
+ * Both/left/right (v0.20.6, Founder video): the label is anchored
+ * to the anchor TIME x — Left/Centre/Right is text alignment
+ * around that point (left = text ends left of the anchor, right =
+ * text starts right of it), so time pan/zoom moves the label with
+ * the candles exactly like its anchor candle. The previous
+ * span-relative positions (screen centre / plot edges) stayed
+ * screen-pinned while time moved underneath. */
 export function hlineLabelAnchor(
   pos: LabelPos | undefined, span: { x1: number; x2: number }, y: number, plotW: number,
+  anchorX?: number, extent?: HlineExtent,
 ): LabelAnchor {
   const p = pos ?? "right";
   const baseY = y - 14;
-  // Full-width line keeps the proven v0.19.1 positions.
-  if (span.x1 <= 0 && span.x2 >= plotW) {
-    if (p === "left") return { x: 66, y: baseY, align: "left" };
-    if (p === "right") return { x: Math.max(66, plotW - 8), y: baseY, align: "right" };
-    return { x: (54 + plotW) / 2, y: baseY, align: "center" };
+  if (extent !== "segment" && anchorX !== undefined) {
+    if (p === "left") return { x: anchorX - 6, y: baseY, align: "right" };
+    if (p === "right") return { x: anchorX + 6, y: baseY, align: "left" };
+    return { x: anchorX, y: baseY, align: "center" };
   }
   if (p === "left") return { x: span.x1 + 6, y: baseY, align: "left" };
   if (p === "right") return { x: span.x2 - 6, y: baseY, align: "right" };
@@ -475,6 +483,7 @@ export function labelAnchor(
   kind: DrawingKind, pos: LabelPos | undefined,
   A: Point, B: Point, plotW: number,
   span?: { x1: number; x2: number },
+  extent?: HlineExtent,
 ): LabelAnchor {
   // Founder 2026-12-19: a level label sits with its tool on the
   // right by default; other kinds keep centre.
@@ -491,7 +500,7 @@ export function labelAnchor(
     // sits 14px above the line so the selection handle (r=8 on the
     // line) never covers the text; left starts clear of rail+handle,
     // right ends 8px clear of the axis.
-    return hlineLabelAnchor(p, span ?? { x1: 0, x2: plotW }, A.y, plotW);
+    return hlineLabelAnchor(p, span ?? { x1: 0, x2: plotW }, A.y, plotW, A.x, extent);
   }
   if (kind === "vline") {
     if (p === "left") return { x: clampX(A.x - 6), y: 16, align: "right" };

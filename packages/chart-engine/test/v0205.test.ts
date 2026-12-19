@@ -20,12 +20,15 @@ describe("v0.20.5 hline extent", () => {
     expect(hlineLabelAnchor("left", span, 100, 400)).toEqual({ x: 206, y: 86, align: "left" });
     expect(hlineLabelAnchor("center", span, 100, 400)).toEqual({ x: 260, y: 86, align: "center" });
     expect(hlineLabelAnchor("right", span, 100, 400)).toEqual({ x: 314, y: 86, align: "right" });
-    expect(labelAnchor("hline", "right", A, B, 400, span).x).toBe(314);
+    expect(labelAnchor("hline", "right", A, B, 400, span, "segment").x).toBe(314);
   });
-  it("full extent keeps proven label positions", () => {
-    expect(hlineLabelAnchor("left", { x1: 0, x2: 400 }, 100, 400).x).toBe(66);
-    expect(hlineLabelAnchor("right", { x1: 0, x2: 400 }, 100, 400).x).toBe(392);
-    expect(hlineLabelAnchor("center", { x1: 0, x2: 400 }, 100, 400).x).toBe(227);
+  it("full/left/right label anchored to anchor time x (v0.20.6)", () => {
+    const span = { x1: 0, x2: 400 };
+    expect(hlineLabelAnchor("left", span, 100, 400, 200, "both")).toEqual({ x: 194, y: 86, align: "right" });
+    expect(hlineLabelAnchor("center", span, 100, 400, 200, "both")).toEqual({ x: 200, y: 86, align: "center" });
+    expect(hlineLabelAnchor("right", span, 100, 400, 200, "both")).toEqual({ x: 206, y: 86, align: "left" });
+    expect(hlineLabelAnchor("center", { x1: 0, x2: 200 }, 100, 400, 200, "left").x).toBe(200);
+    expect(hlineLabelAnchor("center", { x1: 200, x2: 400 }, 100, 400, 200, "right").x).toBe(200);
   });
   it("validator keeps extent, normalizes segment price/order, drops invalid", () => {
     const base = { id: "h1", kind: "hline", a: { time: 2000, price: 50 }, b: { time: 1000, price: 99 }, color: "#f0b90b" };

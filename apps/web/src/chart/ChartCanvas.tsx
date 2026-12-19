@@ -675,24 +675,31 @@ export function ChartCanvas(p: Props) {
         ctx.beginPath(); ctx.moveTo(span.x1, A.y); ctx.lineTo(span.x2, A.y); ctx.stroke();
         if (clatsLabel) {
           const label = `${clatsLabel} · ${fmt(d.a.price)}`;
-          // Keep clear of the right price tag / zoom controls.
-          const lx = Math.max(58, g.plotW - ctx.measureText(label).width - 52);
+          // Anchored to the mark's anchor time (v0.20.6): moves with
+          // the candles on time pan/zoom, never screen-pinned.
           queueLabel({
-            text: label, x: lx, y: A.y - 4, color: st.color,
+            text: label, x: A.x + 6, y: A.y - 4, color: st.color,
             font: "11.5px system-ui, sans-serif", priority: 2,
           });
         } else {
-          const userText = !isDraft && "text" in d ? d.text : undefined;
           const pos = !isDraft && "labelPos" in d ? d.labelPos : undefined;
           const extent = hlineExtentOf(d);
-          let priceX = extent === "both" || extent === "left" ? 58 : span.x1 + 6;
-          if (userText && (pos ?? "right") === "left") {
-            ctx.font = textFontString(st.textSize, st.textFont, st.textBold);
-            priceX = (extent === "both" ? 66 : span.x1 + 6) + ctx.measureText(userText).width + 14;
-          }
+          // Price tag anchored with the label (v0.20.6), opposite
+          // side of the anchor point so the two never overlap and
+          // neither is screen-pinned: label right -> price left of
+          // anchor; label left -> price right; centre -> price
+          // centred below the line. Segment: at segment start.
+          const lp = pos ?? "right";
+          const priceAnchor = extent === "segment"
+            ? { x: span.x1 + 6, y: A.y - 4, align: "left" as const }
+            : lp === "left"
+              ? { x: A.x + 6, y: A.y - 4, align: "left" as const }
+              : lp === "center"
+                ? { x: A.x, y: A.y + 16, align: "center" as const }
+                : { x: A.x - 6, y: A.y - 4, align: "right" as const };
           queueLabel({
-            text: fmt(d.a.price), x: priceX, y: A.y - 4, color: st.color,
-            font: "11.5px system-ui, sans-serif", priority: 3,
+            text: fmt(d.a.price), x: priceAnchor.x, y: priceAnchor.y, color: st.color,
+            font: "11.5px system-ui, sans-serif", priority: 3, align: priceAnchor.align,
           });
         }
       } else if (d.kind === "vline") {
@@ -772,7 +779,8 @@ export function ChartCanvas(p: Props) {
       // It now renders immediately on the Save redraw, every time.
       if (!isDraft && d.kind !== "text" && !clatsLabel && "text" in d && d.text) {
         const anchor = labelAnchor(d.kind, st.labelPos, A, B, g.plotW,
-          d.kind === "hline" ? hlineSpanPx(hlineExtentOf(d), A, B, g.plotW) : undefined);
+          d.kind === "hline" ? hlineSpanPx(hlineExtentOf(d), A, B, g.plotW) : undefined,
+          d.kind === "hline" ? hlineExtentOf(d) : undefined);
         queueLabel({
           text: d.text, x: anchor.x, y: anchor.y, color: st.color,
           font: textFontString(st.textSize, st.textFont, st.textBold),
@@ -1006,7 +1014,7 @@ export function ChartCanvas(p: Props) {
           const B = xyOf(g, d.b);
           handle(A.x, A.y, true); handle(B.x, A.y, true);
         }
-        else handle(Math.min(A.x, g.plotW - 10), A.y, d.id === p.selectedId);
+        else handle(A.x, A.y, d.id === p.selectedId); // exact anchor: moves with candles
       } else {
         const A = xyOf(g, d.a);
         const B = xyOf(g, d.b);
@@ -1082,7 +1090,8 @@ export function ChartCanvas(p: Props) {
         ? (() => { const sz = clampTextSize(d.textSize ?? 14);
             const w = Math.max(44, d.text.length * sz * 0.58);
             const anchor = labelAnchor(d.kind, d.labelPos, A, B, g.plotW,
-              d.kind === "hline" ? hlineSpanPx(hlineExtentOf(d), A, B, g.plotW) : undefined);
+              d.kind === "hline" ? hlineSpanPx(hlineExtentOf(d), A, B, g.plotW) : undefined,
+              d.kind === "hline" ? hlineExtentOf(d) : undefined);
             return pointInBox(x, y, labelHitBox(anchor, w, sz)) ? -1 : Infinity; })()
         : Infinity;
       const dist = Math.min(labelDist,
@@ -1268,7 +1277,15 @@ export function ChartCanvas(p: Props) {
     if (picked && picked.source !== "clats") {
       // Own drawing: select immediately so body drag works.
       p.onSelect(picked.id);
-      if (!picked.locked) {
+      if (picked.kind === "hline" && hlineExtentOf(picked) !== "segment") {
+        // v0.20.6 Founder video: dragging the chart grabbed the
+        // selected full-width line and changed its price
+        // (46984 -> 44736). A full/extend hline body drag now PANS
+        // the chart; only its handle drag moves the price.
+        // Segment body drag still moves the segment; text/rectangle
+        // and other body drags remain intentional moves.
+        dragRef.current = startPan(x, y);
+      } else if (!picked.locked) {
         dragRef.current = { type: "body", id: picked.id, start: anchorAt(x, y), orig: picked };
         p.onDraggingChange?.(true);
       } else {

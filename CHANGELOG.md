@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.20.6 — hline label anchored to time; body drag pans (2026-12-19)
+- Founder video v0.20.5: full hline label Centre stayed
+  screen-centred while time panned (not attached to chart), and
+  dragging the chart grabbed the selected line, changing its price
+  46984 -> 44736 unintentionally.
+- Both/left/right hline label now anchored to the anchor TIME x:
+  Left/Centre/Right is text alignment around that point, moving
+  with the candles on time pan/zoom, exactly on price. Segment
+  label stays span-relative. Price tag anchored opposite the
+  label at the same anchor point (centre: below line); CLATS hline
+  label anchored to mark time; handle at exact anchor x.
+- Full/extend hline body drag now pans the chart and never
+  changes price; only handle drag moves price. Segment body drag
+  still moves the segment; text/rectangle body drag unchanged.
+
 ## v0.20.5 — horizontal line extent options (2026-12-19)
 - Founder: hline text still same; line should extend right full,
   left full, or be a short segment per user requirement.
