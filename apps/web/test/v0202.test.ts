@@ -1,16 +1,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 const canvas = readFileSync(new URL("../src/chart/ChartCanvas.tsx", import.meta.url), "utf8");
-describe("v0.20.2 label stability guards", () => {
-  it("user labels never enter system deconfliction", () => {
-    expect(canvas).toContain('l.lane === "user"');
-    expect(canvas).toContain('l.lane !== "user"');
-    expect(canvas).toContain('lane: "user"');
+describe("v0.20.2 label stability guards (superseded by v0.20.3 anchoring)", () => {
+  it("no lane split, no system deconfliction at all", () => {
+    expect(canvas).not.toContain('lane: "user"');
+    expect(canvas).toContain("selectAnchoredLabels(labelQueue");
   });
-  it("system gap fixed, no focusY reshuffle", () => {
-    expect(canvas).toContain("const labelGap = 19");
-    expect(canvas).not.toContain("focusY: lastY");
-    expect(canvas).not.toContain("clusterNearLabels(labelQueue, 28, lastY)");
+  it("no gap layout, no focusY reshuffle, no clustering", () => {
+    expect(canvas).not.toContain("labelGap");
+    expect(canvas).not.toContain("focusY");
+    expect(canvas).not.toContain("clusterNearLabels");
+    expect(canvas).not.toContain("layoutChartLabels");
   });
   it("selection does not change label priority", () => {
     expect(canvas).not.toContain("priority: selected ?");

@@ -18,8 +18,8 @@ describe("v0.20.0 audit fixes", () => {
     expect(tail).toContain("footer .footer-link{min-height:44px");
     expect(tail).toContain(".tool-rail{justify-content:space-evenly");
   });
-  it("text measured/clamped, EMA price-pane clip, tag inset", () => {
-    expect(canvas).toContain("clampLabelX(A.x, w, g.plotW)");
+  it("text anchored exact (v0.20.3 supersedes clamp), EMA clip, tag inset", () => {
+    expect(canvas).not.toContain("clampLabelX(A.x, w, g.plotW)");
     expect(canvas).toContain("ctx.rect(0, 0, g.plotW, g.priceH); ctx.clip()");
     expect(canvas).toContain("axisTagRect(g.plotW, g.axisW)");
     expect(canvas).toContain('t("volume")');

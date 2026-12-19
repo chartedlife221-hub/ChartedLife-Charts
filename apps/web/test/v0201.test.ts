@@ -16,7 +16,7 @@ describe("v0.20.1 audit fixes", () => {
     const clipAt = canvas.indexOf("end drawings price-pane clip");
     const overlayAt = canvas.indexOf("for (const d of p.overlay");
     const draftAt = canvas.indexOf("if (draft) drawOne(draft, true);");
-    const labelsAt = canvas.indexOf("const clustered = clusterNearLabels");
+    const labelsAt = canvas.indexOf("let selection = selectAnchoredLabels");
     expect(overlayAt).toBeGreaterThan(-1);
     expect(draftAt).toBeGreaterThan(overlayAt);
     expect(clipAt).toBeGreaterThan(draftAt);
