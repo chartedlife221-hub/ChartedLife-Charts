@@ -1,6 +1,11 @@
 # Changelog
 
-## v0.18.0 — Tier A + B improvement pack (2026-12-19, local, not yet deployed)
+## v0.18.1 — phone-audit fixes (2026-12-19)
+- First-run hint row no longer overlapped by the chart toolbar at
+  phone width (EN/AR); tools-panel favourite stars no longer clip
+  at the panel edge.
+
+## v0.18.0 — Tier A + B improvement pack (2026-12-19, deployed Pages run #73)
 
 Trust & first impression:
 - Visible sync status outside profile (syncing/synced/paused) with
