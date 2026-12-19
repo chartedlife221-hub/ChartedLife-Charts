@@ -1160,9 +1160,10 @@ export function ChartCanvas(p: Props) {
   }, [size.w, stopInertia]);
 
   const zoomBy = useCallback((factor: number, frac = 0.85) => {
+    markGesture();
     viewTouchedRef.current = true;
     setView((v) => zoomView(v, factor, frac, p.candles.length));
-  }, [p.candles.length]);
+  }, [p.candles.length, markGesture]);
 
   const placeDraft = (dft: Draft) => {
     const g = geom();
@@ -1497,6 +1498,14 @@ export function ChartCanvas(p: Props) {
   const offBelow = offscreenList.filter((d) => d.a.price < scaleNow.min).length;
   const offscreenMarks = offAbove + offBelow;
   const fitMarks = () => { if (fitRange) setManualRange(fitRange); };
+  // v0.20.10 tap-fit audit FAIL: click-only chevron could be swallowed
+  // (canvas gesture / overlay stacking). Fit on pointerdown itself,
+  // stop propagation so canvas never starts a pan/deselect, click as
+  // fallback (idempotent — same range).
+  const chevronTap = (e: React.PointerEvent | React.MouseEvent) => {
+    e.stopPropagation();
+    fitMarks();
+  };
   // Counts live in the CLATS panel only — no on-chart text chrome.
   const onClatsStatus = p.onClatsStatus;
   useEffect(() => {
@@ -1583,14 +1592,14 @@ export function ChartCanvas(p: Props) {
       )}
       {offAbove > 0 && (
         <button type="button" className={gesturing ? "edge-chevron top gesturing" : "edge-chevron top"}
-          aria-label={t("offscreenAbove", { n: offAbove })} onClick={fitMarks}>
+          aria-label={t("offscreenAbove", { n: offAbove })} onPointerDown={chevronTap} onClick={chevronTap}>
           <span aria-hidden="true">▲{offAbove}</span>
         </button>
       )}
       {offBelow > 0 && (
         <button type="button" className={gesturing ? "edge-chevron bottom gesturing" : "edge-chevron bottom"}
           style={{ top: Math.max(112, geom().priceH - 104) }}
-          aria-label={t("offscreenBelow", { n: offBelow })} onClick={fitMarks}>
+          aria-label={t("offscreenBelow", { n: offBelow })} onPointerDown={chevronTap} onClick={chevronTap}>
           <span aria-hidden="true">▼{offBelow}</span>
         </button>
       )}

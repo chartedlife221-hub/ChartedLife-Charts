@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.20.10 — chevron tap-fit reliable (2026-12-20)
+- Live v0.20.9 placement PASS, tap-fit FAIL: click-only chevron
+  could be swallowed by canvas gesture/overlay stacking (z16 under
+  control-bar/panels, span as tap target).
+- Fit now fires on pointerdown with stopPropagation (canvas never
+  pans/deselects), click kept as idempotent fallback; z-index 38
+  (above canvas/pills, below panels), explicit pointer-events:auto
+  + touch-action:manipulation, 56x44 hit, span pointer-events:none.
+- Gesture brightening also on zoom buttons via zoomBy markGesture.
+
 ## v0.20.9 — chevron placement clear zones (2026-12-20)
 - Placement audit FAIL v0.20.8: top ▲ hidden behind 15m/Indicators
   pills, bottom ▼ overlapped Zoom+ circle, gesture clarity unseen.

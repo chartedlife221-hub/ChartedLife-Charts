@@ -17,17 +17,17 @@ describe("v0.20.8 kill pill, edge chevrons", () => {
     expect(canvas).toContain("offBelow");
     expect(canvas).toContain("▲{offAbove}");
     expect(canvas).toContain("▼{offBelow}");
-    expect(canvas).toContain('onClick={fitMarks}');
+    expect(canvas).toContain('onPointerDown={chevronTap}');
     expect(canvas).toContain('t("offscreenAbove"');
     expect(canvas).toContain('t("offscreenBelow"');
   });
   it("faint idle, clearer gesturing, >=40px hit area, plot edge", () => {
     expect(css).toContain(".edge-chevron{");
     expect(css).toContain("height:44px;min-height:44px");
-    expect(css).toContain("opacity:.55"); // v0.20.9 idle raised
+    expect(css).toContain("opacity:.55"); // v0.20.10 idle raised
     expect(css).toContain(".edge-chevron.gesturing{opacity:.95}");
     expect(canvas).toContain("markGesture");
-    expect(canvas).toContain("geom().priceH - 104"); // v0.20.9 above zoom row
+    expect(canvas).toContain("geom().priceH - 104"); // v0.20.10 above zoom row
   });
   it("counts in CLATS panel only EN/AR, legend teaches chevrons", () => {
     expect(app).toContain('t("clatsCounts"');
@@ -37,6 +37,6 @@ describe("v0.20.8 kill pill, edge chevrons", () => {
     expect(i18n.match(/offscreenAbove:/g)).toHaveLength(2);
     expect(i18n.match(/offscreenBelow:/g)).toHaveLength(2);
     expect(i18n).toContain("▲▼ marks off-screen, tap to fit");
-    expect(i18n).toContain("v0.20.9");
+    expect(i18n).toContain("v0.20.10");
   });
 });

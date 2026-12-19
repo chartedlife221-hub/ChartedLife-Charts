@@ -22,6 +22,6 @@ describe("v0.20.9 chevron placement clear zones", () => {
     expect(canvas).toContain("markGesture");
   });
   it("version bumped EN/AR", () => {
-    expect(i18n.match(/v0\.20\.9/g)).toHaveLength(2);
+    expect(i18n.match(/v0\.20\.10/g)).toHaveLength(2);
   });
 });
