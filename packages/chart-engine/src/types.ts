@@ -58,6 +58,22 @@ export type DrawingKind =
   | "ellipse" | "triangle" | "arrow" | "channel";
 
 export type LineStyle = "solid" | "dashed" | "dotted";
+/** System font stacks only ($0, no webfont); Arabic falls back in each. */
+export type TextFont = "sans" | "serif" | "mono";
+export type LabelPos = "left" | "center" | "right";
+export const TEXT_SIZE_MIN = 11;
+export const TEXT_SIZE_MAX = 36;
+export const clampTextSize = (v: number): number =>
+  Number.isFinite(v) ? Math.max(TEXT_SIZE_MIN, Math.min(TEXT_SIZE_MAX, Math.round(v))) : 14;
+export function textFontString(size: number | undefined, font: TextFont | undefined, bold: boolean | undefined): string {
+  const px = clampTextSize(size ?? 14);
+  const family = font === "serif"
+    ? "Georgia, 'Times New Roman', 'Noto Naskh Arabic', serif"
+    : font === "mono"
+      ? "ui-monospace, Menlo, Consolas, monospace"
+      : "system-ui, -apple-system, 'Segoe UI', 'Noto Sans Arabic', sans-serif";
+  return `${bold ? "700 " : ""}${px}px ${family}`;
+}
 
 /** Cursor plus every drawing kind the user can arm. */
 export type Tool = "cursor" | DrawingKind;
@@ -110,6 +126,11 @@ export interface DrawingStyle {
   fillOpacity?: number;
   /** Fibonacci level settings; absent = defaults. */
   fib?: FibSettings;
+  /** Text/label size px 11..36; absent = 14. */
+  textSize?: number;
+  textFont?: TextFont;
+  textBold?: boolean;
+  labelPos?: LabelPos;
 }
 
 export const DEFAULT_DRAWING_STYLE: DrawingStyle = {
@@ -131,6 +152,11 @@ export interface Drawing {
   fillColor?: string;
   fillOpacity?: number;
   fib?: FibSettings;
+  /** Label text style (text kind + label on any tool). Additive. */
+  textSize?: number;
+  textFont?: TextFont;
+  textBold?: boolean;
+  labelPos?: LabelPos;
   /** Channel only: point on the parallel line (offset handle). */
   c?: Anchor;
   /**
@@ -157,5 +183,9 @@ export function drawingStyle(d: Drawing): DrawingStyle {
     ...(d.fillColor ? { fillColor: d.fillColor } : {}),
     ...(d.fillOpacity !== undefined ? { fillOpacity: d.fillOpacity } : {}),
     ...(d.fib ? { fib: cloneFibSettings(d.fib) } : {}),
+    ...(d.textSize !== undefined ? { textSize: clampTextSize(d.textSize) } : {}),
+    ...(d.textFont ? { textFont: d.textFont } : {}),
+    ...(d.textBold !== undefined ? { textBold: d.textBold } : {}),
+    ...(d.labelPos ? { labelPos: d.labelPos } : {}),
   };
 }

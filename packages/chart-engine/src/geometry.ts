@@ -1,4 +1,4 @@
-import { DEFAULT_FIB_SETTINGS, INTERVAL_MS, type Anchor, type Candle, type Drawing, type DrawingKind, type FibSettings, type Interval } from "./types.js";
+import { DEFAULT_FIB_SETTINGS, INTERVAL_MS, type Anchor, type Candle, type Drawing, type DrawingKind, type FibSettings, type Interval, type LabelPos } from "./types.js";
 
 /**
  * Fractional candle index for a timestamp. Anchoring drawings to time
@@ -358,4 +358,68 @@ export function floatingBarPlacement(opts: {
   if (top < 52) top = opts.anchorBottom + 10;
   top = Math.max(52, Math.min(top, Math.max(52, opts.wrapH - opts.barH - 30)));
   return { left, top, width };
+}
+
+/**
+ * True tap vs drag/pan: pointer moved <6px (and, when timed, was not a
+ * long press). CLATS explanation opens only on a true tap — a drag
+ * starting on a mark is chart movement and must never pop the card.
+ */
+export function isTapGesture(dx: number, dy: number, ms?: number): boolean {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+  if (Math.hypot(dx, dy) >= 6) return false;
+  if (ms !== undefined && (!Number.isFinite(ms) || ms < 0 || ms > 600)) return false;
+  return true;
+}
+
+export interface LabelAnchor { x: number; y: number; align: CanvasTextAlign }
+
+/**
+ * Pixel anchor for a user label on any drawing kind. A/B are the
+ * drawing's pixel endpoints, plotW the plot width (price axis starts
+ * there). hline: left/center/right above the line, clear of the rail
+ * (58px) and axis; vline: top, side by position; trendline/arrow/
+ * channel: along the segment by position, lifted above it; shapes:
+ * centre-top inside; fib: above the start; text: its own anchor.
+ * Returned x is the textAlign reference point.
+ */
+export function labelAnchor(
+  kind: DrawingKind, pos: LabelPos | undefined,
+  A: Point, B: Point, plotW: number,
+): LabelAnchor {
+  const p = pos ?? "center";
+  const minX = 58;
+  const maxX = Math.max(minX, plotW - 56);
+  const clampX = (x: number) => Math.max(minX, Math.min(x, maxX));
+  if (kind === "text") return { x: A.x, y: A.y, align: "left" };
+  if (kind === "hline") {
+    if (p === "left") return { x: minX, y: A.y - 6, align: "left" };
+    if (p === "right") return { x: maxX, y: A.y - 6, align: "right" };
+    return { x: clampX(plotW / 2), y: A.y - 6, align: "center" };
+  }
+  if (kind === "vline") {
+    if (p === "left") return { x: clampX(A.x - 6), y: 16, align: "right" };
+    if (p === "right") return { x: clampX(A.x + 6), y: 16, align: "left" };
+    return { x: clampX(A.x), y: 16, align: "center" };
+  }
+  if (kind === "fib") {
+    const x1 = Math.min(A.x, B.x);
+    if (p === "right") return { x: clampX(Math.max(A.x, B.x)), y: Math.min(A.y, B.y) - 6, align: "right" };
+    if (p === "center") return { x: clampX((A.x + B.x) / 2), y: Math.min(A.y, B.y) - 6, align: "center" };
+    return { x: clampX(x1 + 4), y: Math.min(A.y, B.y) - 6, align: "left" };
+  }
+  if (kind === "rectangle" || kind === "ellipse" || kind === "triangle") {
+    const cx = (A.x + B.x) / 2;
+    const top = Math.min(A.y, B.y);
+    if (p === "left") return { x: clampX(Math.min(A.x, B.x) + 6), y: top + 16, align: "left" };
+    if (p === "right") return { x: clampX(Math.max(A.x, B.x) - 6), y: top + 16, align: "right" };
+    return { x: clampX(cx), y: top + 16, align: "center" };
+  }
+  // trendline / arrow / channel: along segment
+  const t = p === "left" ? 0.08 : p === "right" ? 0.92 : 0.5;
+  return {
+    x: clampX(A.x + (B.x - A.x) * t),
+    y: A.y + (B.y - A.y) * t - 8,
+    align: p === "left" ? "left" : p === "right" ? "right" : "center",
+  };
 }

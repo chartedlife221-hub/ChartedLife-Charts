@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.19.0 — drawing UX + audit polish (2026-12-19, local, not yet deployed)
+
+Core fixes from Founder live feedback:
+- CLATS explanation opens only on a deliberate tap (<6px movement);
+  drags/pans starting on a mark never pop it, dismissed marks stay
+  silent for the session (tap again to reopen), card hides while
+  dragging a drawing.
+- Text/labels: real text size slider 11–36px (live), Sans/Serif/Mono
+  system fonts, bold; labels on every tool (e.g. "4H support" on a
+  horizontal line) with Left/Centre/Right position. Additive fields;
+  old drawings and sync unchanged.
+- Fill transparency is a draggable slider with live preview under
+  the finger (0–60%), replacing percentage chips.
+- Style box is now a bottom-docked sheet (collapsed row + expand),
+  dimmed and touch-transparent while dragging — it never sits beside
+  the drawing fighting the finger.
+
+Audit polish:
+- Tools panel: icons on every tool, no truncated labels, 36px+
+  favourite stars, even grid.
+- LIVE/price pill clamped inside the axis; more time-axis labels.
+- Profile panel scrolls (language/legal reachable), feedback pill
+  on-palette gold; header ChartedLife brand mark, sign-in label
+  stays visible; pulse chips pill-shaped; Arabic control bar and
+  pulse/FX rows no longer clip or leave dead space; toast clear of
+  the legend; OHLC clear of the Draw-style pill; replay date styled.
+
 ## v0.18.2 — first-run hint placement (2026-12-19)
 - Hint is now a floating card above the footer: fully visible and
   dismissible at phone width EN/AR, never under the chart toolbar.

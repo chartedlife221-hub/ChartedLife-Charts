@@ -4,7 +4,7 @@ import {
   defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  clampLabelX, decayVelocity, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
+  clampLabelX, decayVelocity, isTapGesture, labelAnchor, textFontString, clampTextSize, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartType, type ChartView, type Drawing, type DrawingKind, type Tool,
   type DrawingStyle, type IndicatorInstance, type Interval,
@@ -67,7 +67,9 @@ interface Draft { kind: DrawingKind; a: Anchor; b: Anchor; startX: number; start
 type Drag =
   | { type: "pan"; x: number; y: number; view: ChartView; moved: boolean;
       range: { min: number; max: number }; priceH: number;
-      lastX: number; lastY: number; lastT: number; vx: number; vy: number }
+      lastX: number; lastY: number; lastT: number; vx: number; vy: number;
+      /** Deferred selection applied only on a true tap (CLATS/empty). */
+      startT: number; pendingSelect?: string | null | undefined }
   | { type: "price-axis"; y: number; range: { min: number; max: number } }
   | { type: "time-axis"; x: number; view: ChartView }
   | { type: "endpoint"; id: string; which: "a" | "b" | "c" }
@@ -547,6 +549,7 @@ export function ChartCanvas(p: Props) {
     interface QueuedLabel {
       id: string; text: string; x: number; y: number;
       color: string; font: string; priority: number; alpha: number;
+      align?: CanvasTextAlign;
       dedupe?: string; dedupeBase?: string; dedupeCount?: number;
       clusterKey?: string; clusterCount?: number; value?: number;
     }
@@ -570,11 +573,14 @@ export function ChartCanvas(p: Props) {
         ...(l.dedupe ? { dedupeBase: l.text, dedupeCount: 1 } : {}),
       });
     };
-    const labelBg = (text: string, x: number, y: number) => {
+    const labelBg = (text: string, x: number, y: number, align: CanvasTextAlign = "left") => {
       const w = ctx.measureText(text).width;
+      const px = Number(/([0-9.]+)px/.exec(ctx.font)?.[1] ?? 11.5);
+      const h = Math.max(14, px + 5);
+      const left = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
       ctx.save(); ctx.setLineDash([]);
       ctx.fillStyle = "rgba(8,12,18,.78)";
-      ctx.beginPath(); ctx.roundRect(x - 3, y - 10, w + 6, 14, 3); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(left - 4, y - px - 2, w + 8, h, 4); ctx.fill();
       ctx.restore();
     };
     // Drawings (+ in-progress draft preview)
@@ -646,8 +652,15 @@ export function ChartCanvas(p: Props) {
             } : {}),
           });
         } else {
+          const userText = !isDraft && "text" in d ? d.text : undefined;
+          const pos = !isDraft && "labelPos" in d ? d.labelPos : undefined;
+          let priceX = 58;
+          if (userText && (pos ?? "center") === "left") {
+            ctx.font = textFontString(st.textSize, st.textFont, st.textBold);
+            priceX = 58 + ctx.measureText(userText).width + 14;
+          }
           queueLabel({
-            text: fmt(d.a.price), x: 58, y: A.y - 4, color: st.color,
+            text: fmt(d.a.price), x: priceX, y: A.y - 4, color: st.color,
             font: "11.5px system-ui, sans-serif", priority: selected || isDraft ? 4 : 3,
           });
         }
@@ -710,10 +723,20 @@ export function ChartCanvas(p: Props) {
         ctx.strokeStyle = st.color;
       } else if (d.kind === "text") {
         ctx.save(); ctx.setLineDash([]);
-        ctx.font = "13px system-ui, sans-serif";
+        ctx.font = textFontString(st.textSize, st.textFont, st.textBold);
+        ctx.fillStyle = st.color;
         ctx.fillText(("text" in d ? d.text : "") ?? "", A.x, A.y);
         ctx.font = "11.5px system-ui, sans-serif";
         ctx.restore();
+      }
+      // User label on any non-text tool (e.g. "4H support" on hline).
+      if (!isDraft && d.kind !== "text" && !clatsLabel && "text" in d && d.text) {
+        const anchor = labelAnchor(d.kind, st.labelPos, A, B, g.plotW);
+        queueLabel({
+          text: d.text, x: anchor.x, y: anchor.y, color: st.color,
+          font: textFontString(st.textSize, st.textFont, st.textBold),
+          priority: selected ? 5 : 4, align: anchor.align,
+        });
       }
       if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline" || d.kind === "channel")) {
         ctx.save(); ctx.setLineDash([]);
@@ -756,10 +779,12 @@ export function ChartCanvas(p: Props) {
         l.x = Math.max(58, g.plotW - ctx.measureText(l.text).width - 52);
       }
     }
-    const capacity = labelCapacity(54, g.priceH - 6, 19);
+    const labelGap = Math.max(19, ...clustered.map((l) =>
+      (Number(/([0-9.]+)px/.exec(l.font)?.[1] ?? 11.5) + 5)));
+    const capacity = labelCapacity(54, g.priceH - 6, labelGap);
     const reserveBottom = clustered.length > capacity ? 18 : 0;
     const layout = layoutChartLabels(clustered, {
-      minGap: 19, top: 54, bottom: g.priceH - 6 - reserveBottom,
+      minGap: labelGap, top: 54, bottom: g.priceH - 6 - reserveBottom,
       focusY: lastY, visibleTop: 0, visibleBottom: g.priceH,
     });
     const byId = new Map(clustered.map((l) => [l.id, l]));
@@ -781,9 +806,11 @@ export function ChartCanvas(p: Props) {
         ctx.stroke();
         ctx.globalAlpha = l.alpha;
       }
-      labelBg(l.text, l.x, placed.y);
+      ctx.textAlign = l.align ?? "left";
+      labelBg(l.text, l.x, placed.y, l.align ?? "left");
       ctx.fillStyle = l.color;
       ctx.fillText(l.text, l.x, placed.y);
+      ctx.textAlign = "left";
       ctx.restore();
     }
     const totalHidden = layout.hiddenIds.length;
@@ -834,7 +861,7 @@ export function ChartCanvas(p: Props) {
     });
     // Time axis labels: spaced by available width, never under the
     // drawing rail (left) or clipped at the price axis (right).
-    const maxLabels = Math.max(3, Math.floor(g.plotW / 92));
+    const maxLabels = Math.max(4, Math.floor(g.plotW / 72));
     const labelEvery = Math.max(1, Math.ceil(view.visible / maxLabels));
     let lastLabelX = -Infinity;
     let lastLabelDay = -1;
@@ -850,7 +877,7 @@ export function ChartCanvas(p: Props) {
           d.toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" });
       const w = ctx.measureText(label).width;
       const x = Math.max(54, Math.min(g.xForIndex(i) - w / 2, g.plotW - w - 4));
-      if (x - lastLabelX < Math.max(76, w + 14)) continue;
+      if (x - lastLabelX < Math.max(62, w + 10)) continue;
       lastLabelX = x;
       lastLabelDay = day;
       ctx.fillStyle = TEXT;
@@ -867,7 +894,9 @@ export function ChartCanvas(p: Props) {
     ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 12px system-ui, sans-serif";
-    ctx.fillText(fmt(last.close), g.plotW + 7, chipY + 13);
+    if (ctx.measureText(fmt(last.close)).width > g.axisW - 10)
+      ctx.font = "bold 10.5px system-ui, sans-serif";
+    ctx.fillText(fmt(last.close), g.plotW + 5, chipY + 13);
     ctx.font = "11.5px system-ui, sans-serif";
     ctx.fillText(p.replayMode
       ? new Date(last.time).toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" })
@@ -882,8 +911,10 @@ export function ChartCanvas(p: Props) {
     ctx.font = "bold 10.5px system-ui, sans-serif";
     // Feed pill sits in the price axis above the price chip (below it
     // only when the chip is at the very top), never under zoom buttons.
-    const fw = Math.max(g.axisW - 4, ctx.measureText(feedLabel).width + 14);
-    const feedX = g.plotW + g.axisW - 2 - fw;
+    if (ctx.measureText(feedLabel).width > g.axisW - 12)
+      ctx.font = "bold 8.5px system-ui, sans-serif";
+    const fw = g.axisW - 4;
+    const feedX = g.plotW + 2;
     const feedY = chipY >= 20 ? chipY - 18 : Math.min(g.plotH - TIME_AXIS_H - 16, chipY + chipH + 2);
     ctx.fillStyle = p.replayMode || p.feedStatus === "replay-picking" ? "rgba(201,162,75,.95)"
       : p.feedStatus === "live" ? "rgba(38,166,154,.95)" : "rgba(90,100,115,.95)";
@@ -978,8 +1009,9 @@ export function ChartCanvas(p: Props) {
         d.kind === "hline" ? Math.abs(y - A.y)
         : d.kind === "vline" ? Math.abs(x - A.x)
         : d.kind === "text"
-          ? (x >= A.x - 8 && x <= A.x + Math.max(44, (d.text?.length ?? 4) * 7.5) &&
-             y >= A.y - 20 && y <= A.y + 8 ? 0 : Infinity)
+          ? (() => { const sz = clampTextSize(d.textSize ?? 14);
+              return x >= A.x - 8 && x <= A.x + Math.max(44, (d.text?.length ?? 4) * sz * 0.58) &&
+             y >= A.y - sz - 8 && y <= A.y + 8 ? 0 : Infinity; })()
         : d.kind === "fib"
           ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
               ...fibLevelLines(d.a, d.b, d.fib).map(({ price }) => {
@@ -1056,6 +1088,10 @@ export function ChartCanvas(p: Props) {
       color: p.style.color, width: p.style.width, lineStyle: p.style.lineStyle,
       ...(p.style.fillColor ? { fillColor: p.style.fillColor } : {}),
       ...(p.style.fillOpacity !== undefined ? { fillOpacity: p.style.fillOpacity } : {}),
+      ...(p.style.textSize !== undefined ? { textSize: p.style.textSize } : {}),
+      ...(p.style.textFont ? { textFont: p.style.textFont } : {}),
+      ...(p.style.textBold !== undefined ? { textBold: p.style.textBold } : {}),
+      ...(p.style.labelPos ? { labelPos: p.style.labelPos } : {}),
       ...(dft.kind === "fib" && p.style.fib ? { fib: p.style.fib } : {}),
       ...(dft.kind === "channel"
         ? { c: { time: dft.a.time, price: dft.a.price - (g.scale.max - g.scale.min) * 0.15 } }
@@ -1067,11 +1103,12 @@ export function ChartCanvas(p: Props) {
     p.onToolChange("cursor");
   };
 
-  const startPan = (x: number, y: number): Drag => {
+  const startPan = (x: number, y: number, pendingSelect?: string | null | undefined): Drag => {
     const g = geom();
     return { type: "pan", x, y, view, moved: false,
       range: { min: g.scale.min, max: g.scale.max }, priceH: Math.max(1, g.priceH),
-      lastX: x, lastY: y, lastT: performance.now(), vx: 0, vy: 0 };
+      lastX: x, lastY: y, lastT: performance.now(), vx: 0, vy: 0,
+      startT: performance.now(), pendingSelect };
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -1147,12 +1184,20 @@ export function ChartCanvas(p: Props) {
       return;
     }
     const picked = pickDrawing(x, y);
-    p.onSelect(picked?.id ?? null);
-    if (picked && !picked.locked && picked.source !== "clats") {
-      dragRef.current = { type: "body", id: picked.id, start: anchorAt(x, y), orig: picked };
-      p.onDraggingChange?.(true);
+    if (picked && picked.source !== "clats") {
+      // Own drawing: select immediately so body drag works.
+      p.onSelect(picked.id);
+      if (!picked.locked) {
+        dragRef.current = { type: "body", id: picked.id, start: anchorAt(x, y), orig: picked };
+        p.onDraggingChange?.(true);
+      } else {
+        dragRef.current = startPan(x, y);
+      }
     } else {
-      dragRef.current = startPan(x, y);
+      // CLATS mark or empty chart: defer selection to pointer-up.
+      // A drag/pan starting on a mark must never pop its explanation;
+      // only a true tap selects (empty tap closes).
+      dragRef.current = startPan(x, y, picked?.id ?? null);
     }
   };
 
@@ -1267,6 +1312,10 @@ export function ChartCanvas(p: Props) {
     const drag = dragRef.current;
     dragRef.current = null;
     p.onDraggingChange?.(false);
+    if (drag?.type === "pan" && drag.pendingSelect !== undefined &&
+        isTapGesture(x - drag.x, y - drag.y, performance.now() - drag.startT)) {
+      p.onSelect(drag.pendingSelect);
+    }
     // Inertia: a flick keeps gliding and settles, TradingView-style.
     if (drag?.type === "pan" && drag.moved &&
         Math.hypot(drag.vx, drag.vy) > 0.08 &&
@@ -1388,7 +1437,10 @@ export function ChartCanvas(p: Props) {
             e.preventDefault();
             const text = textDraft.trim().slice(0, 500);
             if (text) {
-              const d: Drawing = { id: crypto.randomUUID(), kind: "text", a: textEdit.anchor, b: textEdit.anchor, color: p.style.color, width: p.style.width, lineStyle: p.style.lineStyle, text };
+              const d: Drawing = { id: crypto.randomUUID(), kind: "text", a: textEdit.anchor, b: textEdit.anchor, color: p.style.color, width: p.style.width, lineStyle: p.style.lineStyle, text,
+                ...(p.style.textSize !== undefined ? { textSize: p.style.textSize } : {}),
+                ...(p.style.textFont ? { textFont: p.style.textFont } : {}),
+                ...(p.style.textBold !== undefined ? { textBold: p.style.textBold } : {}) };
               p.onDrawingsChange([...p.drawings, d]);
               p.onSelect(d.id);
             }

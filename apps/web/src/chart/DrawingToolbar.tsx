@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { DEFAULT_FIB_SETTINGS, cloneFibSettings, drawingStyle, floatingBarPlacement, type Drawing, type DrawingStyle, type LineStyle } from "@chartedlife/chart-engine";
+import {
+  DEFAULT_FIB_SETTINGS, clampTextSize, cloneFibSettings, drawingStyle, hexToRgba,
+  type Drawing, type DrawingStyle, type LabelPos, type LineStyle, type TextFont,
+} from "@chartedlife/chart-engine";
 import { Icon } from "../ui/icons.js";
 import { makeT, type Language, type StringKey } from "../i18n.js";
 
@@ -11,8 +14,11 @@ export interface SelectedBounds {
 interface Props {
   lang: Language;
   drawing: Drawing;
-  bounds: SelectedBounds;
+  /** Kept for caller compatibility; the sheet is docked, not anchored. */
+  bounds?: SelectedBounds;
   colors: string[];
+  /** While dragging the drawing/handle the sheet dims and ignores touches. */
+  dragging?: boolean;
   onPatch: (patch: Partial<Drawing>) => void;
   onClone: () => void;
   onDelete: () => void;
@@ -26,9 +32,92 @@ const LINE_STYLES: { id: LineStyle; label: StringKey; short: StringKey; glyph: s
 ];
 const EXTENDABLE = new Set(["trendline", "rectangle", "channel", "fib"]);
 const FILLABLE = new Set(["rectangle", "ellipse", "triangle", "channel"]);
-const FILL_OPACITIES = [0, 0.1, 0.18, 0.3, 0.45];
+const LABEL_POSITIONS: { id: LabelPos; label: StringKey }[] = [
+  { id: "left", label: "posLeft" },
+  { id: "center", label: "posCenter" },
+  { id: "right", label: "posRight" },
+];
+const TEXT_FONTS: { id: TextFont; label: StringKey }[] = [
+  { id: "sans", label: "fontSans" },
+  { id: "serif", label: "fontSerif" },
+  { id: "mono", label: "fontMono" },
+];
 
-/** Fill + Fibonacci custom settings, shared by toolbar and style panel. */
+/**
+ * Text/label style controls: size slider (live), font, bold, position.
+ * Shared by the docked sheet (with label input) and the defaults panel
+ * (style only, applies to the next drawing).
+ */
+export function TextSettings(props: {
+  lang: Language;
+  style: DrawingStyle;
+  /** Label text value; omit in defaults panel. */
+  text?: string;
+  onText?: (text: string) => void;
+  onPatch: (patch: Partial<DrawingStyle>) => void;
+}) {
+  const t = makeT(props.lang);
+  const st = props.style;
+  const size = clampTextSize(st.textSize ?? 14);
+  const [draft, setDraft] = useState(props.text ?? "");
+  useEffect(() => { setDraft(props.text ?? ""); }, [props.text]);
+  return (
+    <div className="text-settings">
+      {props.onText && (
+        <form
+          className="dt-expand dt-text"
+          onSubmit={(e) => { e.preventDefault(); props.onText?.(draft.trim().slice(0, 500)); }}
+        >
+          <input
+            value={draft} maxLength={500} placeholder={t("addLabel")}
+            aria-label={t("labelText")}
+            onChange={(e) => { setDraft(e.target.value); props.onText?.(e.target.value.slice(0, 500)); }}
+          />
+          <button className="dt-chip on" type="submit">{t("save")}</button>
+        </form>
+      )}
+      <div className="panel-group-label">{t("labelPosition")}</div>
+      <div className="dt-expand" role="group" aria-label={t("labelPosition")}>
+        {LABEL_POSITIONS.map((pos) => (
+          <button key={pos.id}
+            className={(st.labelPos ?? "center") === pos.id ? "dt-chip on" : "dt-chip"}
+            aria-pressed={(st.labelPos ?? "center") === pos.id}
+            onClick={() => props.onPatch({ labelPos: pos.id })}>
+            {t(pos.label)}
+          </button>
+        ))}
+      </div>
+      <div className="slider-row">
+        <label htmlFor="text-size-slider">{t("textSize")}</label>
+        <input
+          id="text-size-slider" type="range" min={11} max={36} step={1} value={size}
+          aria-label={t("textSize")}
+          onChange={(e) => props.onPatch({ textSize: clampTextSize(Number(e.target.value)) })}
+        />
+        <output aria-live="polite">{size}px</output>
+      </div>
+      <div className="panel-group-label">{t("fontStyle")}</div>
+      <div className="dt-expand" role="group" aria-label={t("fontStyle")}>
+        {TEXT_FONTS.map((f) => (
+          <button key={f.id}
+            className={(st.textFont ?? "sans") === f.id ? "dt-chip on" : "dt-chip"}
+            aria-pressed={(st.textFont ?? "sans") === f.id}
+            onClick={() => props.onPatch({ textFont: f.id })}>
+            {t(f.label)}
+          </button>
+        ))}
+        <button
+          className={st.textBold ? "dt-chip on" : "dt-chip"}
+          aria-pressed={!!st.textBold}
+          onClick={() => props.onPatch({ textBold: !st.textBold })}>
+          <strong>{t("bold")}</strong>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Fill + Fibonacci + text custom settings, shared by sheet and style panel. */
 export function DrawingSettings(props: {
   lang: Language;
   kind: string; style: DrawingStyle; colors: string[];
@@ -38,26 +127,32 @@ export function DrawingSettings(props: {
   const st = props.style;
   const fib = st.fib ?? DEFAULT_FIB_SETTINGS;
   const patchFib = (next: typeof fib) => props.onPatch({ fib: cloneFibSettings(next) });
+  const fillPct = Math.round((st.fillOpacity ?? 0.14) * 100);
+  const fillColor = st.fillColor ?? st.color;
   return (
     <div className="draw-settings">
       {FILLABLE.has(props.kind) && (<>
         <div className="panel-group-label">{t("bgFill")}</div>
         <div className="dt-expand dt-swatches">
           {props.colors.map((c) => (
-            <button key={c} className={`dt-swatch${(st.fillColor ?? st.color) === c ? " active" : ""}`}
+            <button key={c} className={`dt-swatch${fillColor === c ? " active" : ""}`}
               style={{ background: c }} aria-label={t("fillColor", { color: c })}
-              aria-pressed={(st.fillColor ?? st.color) === c}
+              aria-pressed={fillColor === c}
               onClick={() => props.onPatch({ fillColor: c, ...(st.fillOpacity === 0 ? { fillOpacity: 0.18 } : {}) })} />
           ))}
         </div>
-        <div className="dt-expand" role="group" aria-label={t("fillOpacity")}>
-          {FILL_OPACITIES.map((o) => (
-            <button key={o} className={(st.fillOpacity ?? 0.14) === o ? "dt-chip on" : "dt-chip"}
-              aria-pressed={(st.fillOpacity ?? 0.14) === o}
-              onClick={() => props.onPatch({ fillOpacity: o })}>
-              {o === 0 ? t("noFill") : `${Math.round(o * 100)}%`}
-            </button>
-          ))}
+        <div className="slider-row fill-slider-row">
+          <label htmlFor="fill-opacity-slider">{t("fillOpacity")}</label>
+          <input
+            id="fill-opacity-slider" type="range" min={0} max={60} step={1} value={fillPct}
+            aria-label={t("fillOpacity")}
+            className="fill-slider"
+            style={{
+              background: `linear-gradient(${props.lang === "ar" ? "to left" : "to right"}, ${hexToRgba(fillColor, 0)}, ${hexToRgba(fillColor, 0.6)})`,
+            }}
+            onChange={(e) => props.onPatch({ fillOpacity: Number(e.target.value) / 100 })}
+          />
+          <output aria-live="polite">{fillPct === 0 ? t("noFill") : `${fillPct}%`}</output>
         </div>
       </>)}
       {props.kind === "fib" && (<>
@@ -88,40 +183,30 @@ export function DrawingSettings(props: {
           <button className="dt-chip" onClick={() => patchFib(cloneFibSettings(DEFAULT_FIB_SETTINGS))}>{t("resetLevels")}</button>
         </div>
       </>)}
+      <TextSettings lang={props.lang} style={st} onPatch={props.onPatch} />
     </div>
   );
 }
 
 /**
- * Floating toolbar anchored near the selected user drawing.
- * Style edits apply to this drawing only, never next-drawing defaults.
- * CLATS marks never render this — they keep their reason card.
+ * Bottom-docked style sheet for the selected user drawing. It lives in
+ * footer space — never beside the drawing — so adjusting the tool
+ * never means fighting the sheet with the same finger. While dragging
+ * it dims and ignores touches. CLATS marks never render this.
  */
 export function DrawingToolbar(p: Props) {
   const t = makeT(p.lang);
   const [open, setOpen] = useState<"color" | "width" | "line" | "text" | "settings" | null>(null);
-  const [textDraft, setTextDraft] = useState(p.drawing.text ?? "");
-  useEffect(() => { setOpen(null); setTextDraft(p.drawing.text ?? ""); }, [p.drawing.id, p.drawing.text]);
+  useEffect(() => { setOpen(null); }, [p.drawing.id]);
   const st = drawingStyle(p.drawing);
-  const expanded = open !== null;
-  // Buttons wrap (no hidden scroll row): estimate rows from width.
-  const barH = 118 + (open === "settings" ? 240 : expanded ? 60 : 0);
-  // Never covers the tool rail (Fib/H-Line/Text shortcuts), the price
-  // axis LIVE pill, or the pill row — see floatingBarPlacement.
-  const { left, top, width: barW } = floatingBarPlacement({
-    wrapW: p.bounds.wrapW, wrapH: p.bounds.wrapH,
-    centerX: p.bounds.x + p.bounds.w / 2,
-    anchorTop: p.bounds.y, anchorBottom: p.bounds.y + p.bounds.h, barH,
-  });
   const toggle = (v: typeof open) => setOpen((o) => (o === v ? null : v));
 
   return (
     <div
-      className="drawing-toolbar"
+      className={`drawing-toolbar docked${p.dragging ? " dragging" : ""}${open ? " expanded" : ""}`}
       role="toolbar"
       aria-label={t("selectedOptions", { kind: p.drawing.kind })}
       data-panel-root
-      style={{ left, top, width: barW }}
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="dt-row">
@@ -134,15 +219,15 @@ export function DrawingToolbar(p: Props) {
         <button className="dt-btn" aria-label={t("lineStyle")} title={t("lineStyle")} aria-expanded={open === "line"} onClick={() => toggle("line")}>
           <span>{LINE_STYLES.find((l) => l.id === st.lineStyle)?.glyph}</span><small>{t("drawStyle")}</small>
         </button>
-        <button className="dt-btn" aria-label={t("cloneDrawing")} title={t("clone")} onClick={p.onClone}><Icon name="clone" size={18} /><small>{t("clone")}</small></button>
-        <button
-          className={p.drawing.locked ? "dt-btn on" : "dt-btn"}
-          aria-label={p.drawing.locked ? t("unlockDrawing") : t("lockDrawing")}
-          aria-pressed={!!p.drawing.locked}
-          title={p.drawing.locked ? t("lockedTapUnlock") : t("lock")}
-          onClick={() => p.onPatch({ locked: !p.drawing.locked })}
-        ><Icon name={p.drawing.locked ? "lock" : "unlock"} size={18} /><small>{p.drawing.locked ? t("unlock") : t("lock")}</small></button>
-        <button className="dt-btn" aria-label={t("hideDrawing")} title={t("hideTitle")} onClick={() => p.onPatch({ hidden: true })}><Icon name="eye" size={18} /><small>{t("hide")}</small></button>
+        <button className="dt-btn" aria-label={t("labelText")} title={t("labelText")} aria-expanded={open === "text"} onClick={() => toggle("text")}>
+          <Icon name="text" size={18} /><small>{t("labelText")}</small>
+        </button>
+        {(FILLABLE.has(p.drawing.kind) || p.drawing.kind === "fib") && (
+          <button className="dt-btn" aria-label={p.drawing.kind === "fib" ? t("fibSettings") : t("fillSettings")}
+            title={t("settings")} aria-expanded={open === "settings"} onClick={() => toggle("settings")}>
+            <Icon name="settings" size={18} /><small>{p.drawing.kind === "fib" ? t("levels") : t("fill")}</small>
+          </button>
+        )}
         {EXTENDABLE.has(p.drawing.kind) && (
           <button
             className={(p.drawing.kind === "fib" ? st.fib?.extend : p.drawing.extendRight) ? "dt-btn on" : "dt-btn"}
@@ -154,16 +239,22 @@ export function DrawingToolbar(p: Props) {
               : p.onPatch({ extendRight: !p.drawing.extendRight })}
           ><Icon name="extend" size={18} /><small>{t("extend")}</small></button>
         )}
-        {p.drawing.kind === "text" && (
-          <button className="dt-btn" aria-label={t("editText")} title={t("editText")} aria-expanded={open === "text"} onClick={() => toggle("text")}><Icon name="text" size={18} /><small>{t("edit")}</small></button>
-        )}
-        {(FILLABLE.has(p.drawing.kind) || p.drawing.kind === "fib") && (
-          <button className="dt-btn" aria-label={p.drawing.kind === "fib" ? t("fibSettings") : t("fillSettings")}
-            title={t("settings")} aria-expanded={open === "settings"} onClick={() => toggle("settings")}>
-            <Icon name="settings" size={18} /><small>{p.drawing.kind === "fib" ? t("levels") : t("fill")}</small>
-          </button>
-        )}
+        <button className="dt-btn" aria-label={t("cloneDrawing")} title={t("clone")} onClick={p.onClone}><Icon name="clone" size={18} /><small>{t("clone")}</small></button>
+        <button
+          className={p.drawing.locked ? "dt-btn on" : "dt-btn"}
+          aria-label={p.drawing.locked ? t("unlockDrawing") : t("lockDrawing")}
+          aria-pressed={!!p.drawing.locked}
+          title={p.drawing.locked ? t("lockedTapUnlock") : t("lock")}
+          onClick={() => p.onPatch({ locked: !p.drawing.locked })}
+        ><Icon name={p.drawing.locked ? "lock" : "unlock"} size={18} /><small>{p.drawing.locked ? t("unlock") : t("lock")}</small></button>
+        <button className="dt-btn" aria-label={t("hideDrawing")} title={t("hideTitle")} onClick={() => p.onPatch({ hidden: true })}><Icon name="eye" size={18} /><small>{t("hide")}</small></button>
         <button className="dt-btn dt-delete" aria-label={p.drawing.locked ? t("deleteLocked") : t("deleteDrawing")} title={p.drawing.locked ? t("lockedUnlockFirst") : t("delete")} onClick={p.onDelete}><Icon name="trash" size={18} /><small>{t("delete")}</small></button>
+        <button
+          className="dt-btn dt-expand-btn"
+          aria-label={open ? t("collapseStyle") : t("expandStyle")}
+          aria-expanded={open !== null}
+          onClick={() => setOpen((o) => (o ? null : "settings"))}
+        ><span className={open ? "chev open" : "chev"}><Icon name="chevron" size={18} /></span></button>
       </div>
       {open === "color" && (
         <div className="dt-expand dt-swatches">
@@ -202,17 +293,11 @@ export function DrawingToolbar(p: Props) {
           onPatch={(patch) => p.onPatch(patch)} />
       )}
       {open === "text" && (
-        <form
-          className="dt-expand dt-text"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const t = textDraft.trim().slice(0, 500);
-            if (t) { p.onPatch({ text: t }); setOpen(null); }
-          }}
-        >
-          <input value={textDraft} maxLength={500} aria-label={t("drawingText")} onChange={(e) => setTextDraft(e.target.value)} />
-          <button className="dt-chip on" type="submit">{t("save")}</button>
-        </form>
+        <TextSettings
+          lang={p.lang} style={st} text={p.drawing.text ?? ""}
+          onText={(text) => p.onPatch({ text })}
+          onPatch={(patch) => p.onPatch(patch)}
+        />
       )}
     </div>
   );

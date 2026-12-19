@@ -3,8 +3,8 @@ import {
   type Anchor,
   type Drawing,
   type DrawingKind,
-  type DrawingStyle, type FibSettings,
-  type LineStyle,
+  type DrawingStyle, type FibSettings, type LabelPos,
+  type LineStyle, type TextFont, clampTextSize,
 } from "./types.js";
 
 /**
@@ -76,6 +76,21 @@ export function validateFibSettings(input: unknown): FibSettings | undefined {
   void known;
   return { levels, showLabels: input.showLabels !== false, extend: input.extend === true };
 }
+const TEXT_FONTS: ReadonlySet<string> = new Set<TextFont>(["sans", "serif", "mono"]);
+const LABEL_POS: ReadonlySet<string> = new Set<LabelPos>(["left", "center", "right"]);
+/** Additive text/label style fields; invalid values drop, never throw. */
+function validTextStyle(input: Record<string, unknown>):
+  { textSize?: number; textFont?: TextFont; textBold?: boolean; labelPos?: LabelPos } {
+  const out: ReturnType<typeof validTextStyle> = {};
+  if (typeof input.textSize === "number" && Number.isFinite(input.textSize))
+    out.textSize = clampTextSize(input.textSize);
+  if (typeof input.textFont === "string" && TEXT_FONTS.has(input.textFont))
+    out.textFont = input.textFont as TextFont;
+  if (typeof input.textBold === "boolean") out.textBold = input.textBold;
+  if (typeof input.labelPos === "string" && LABEL_POS.has(input.labelPos))
+    out.labelPos = input.labelPos as LabelPos;
+  return out;
+}
 function validFill(input: Record<string, unknown>): { fillColor?: string; fillOpacity?: number } {
   const out: { fillColor?: string; fillOpacity?: number } = {};
   if (typeof input.fillColor === "string" && COLOR_RE.test(input.fillColor)) out.fillColor = input.fillColor;
@@ -103,7 +118,11 @@ export function validateDrawingStyle(
       ? (input.lineStyle as LineStyle)
       : fallback.lineStyle;
   const fib = validateFibSettings(input.fib) ?? (fallback.fib ? cloneFibSettings(fallback.fib) : undefined);
-  return { color, width, lineStyle, ...validFill(input),
+  return { color, width, lineStyle, ...validFill(input), ...validTextStyle(input),
+    ...(input.textSize === undefined && fallback.textSize !== undefined ? { textSize: fallback.textSize } : {}),
+    ...(input.textFont === undefined && fallback.textFont ? { textFont: fallback.textFont } : {}),
+    ...(input.textBold === undefined && fallback.textBold !== undefined ? { textBold: fallback.textBold } : {}),
+    ...(input.labelPos === undefined && fallback.labelPos ? { labelPos: fallback.labelPos } : {}),
     ...(input.fillColor === undefined && fallback.fillColor ? { fillColor: fallback.fillColor } : {}),
     ...(input.fillOpacity === undefined && fallback.fillOpacity !== undefined ? { fillOpacity: fallback.fillOpacity } : {}),
     ...(fib ? { fib } : {}) };
@@ -135,7 +154,7 @@ function validateDrawing(input: unknown): Drawing | null {
   if (input.extendRight === true) drawing.extendRight = true;
   if (input.locked === true) drawing.locked = true;
   if (input.hidden === true) drawing.hidden = true;
-  Object.assign(drawing, validFill(input));
+  Object.assign(drawing, validFill(input), validTextStyle(input));
   const fib = validateFibSettings(input.fib);
   if (fib) drawing.fib = fib;
   // Drop invisible zero-size two-point drawings left by the old

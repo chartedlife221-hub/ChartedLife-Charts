@@ -62,7 +62,7 @@ const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }
 ];
 
 const TOOL_ICONS: Record<Tool, IconName> = {
-  cursor: "trendline", trendline: "trendline", hline: "hline", vline: "vline",
+  cursor: "cursor", trendline: "trendline", hline: "hline", vline: "vline",
   arrow: "arrow", channel: "channel", rectangle: "rectangle", ellipse: "ellipse",
   triangle: "triangle", fib: "fib", text: "text",
 };
@@ -241,8 +241,11 @@ export function App() {
   const askSeq = useRef(0);
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedBounds, setSelectedBounds] = useState<SelectedBounds | null>(null);
+  const [, setSelectedBounds] = useState<SelectedBounds | null>(null);
   const [draggingDrawing, setDraggingDrawing] = useState(false);
+  // CLATS marks whose explanation was dismissed this session: tapping
+  // them selects silently; tapping the same mark again reopens.
+  const [dismissedMarks, setDismissedMarks] = useState<ReadonlySet<string>>(new Set());
   const [undo, setUndo] = useState<{ drawings: Drawing[]; selectedId: string | null; label: string } | null>(null);
   const undoTimer = useRef<number | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
@@ -957,6 +960,18 @@ export function App() {
   const selectedMark = selectedId?.startsWith(CLATS_ID_PREFIX)
     ? [...(clats?.marks ?? []), ...askMarks].find((m) => CLATS_ID_PREFIX + m.id === selectedId)
     : undefined;
+  const handleSelect = useCallback((id: string | null) => {
+    if (id && id.startsWith(CLATS_ID_PREFIX) && dismissedMarks.has(id)) {
+      // Second deliberate tap on a dismissed mark reopens its card.
+      setDismissedMarks((prev) => { const next = new Set(prev); next.delete(id); return next; });
+    }
+    setSelectedId(id);
+  }, [selectedId, dismissedMarks]);
+  const dismissMark = useCallback(() => {
+    if (selectedId?.startsWith(CLATS_ID_PREFIX))
+      setDismissedMarks((prev) => new Set(prev).add(selectedId));
+    setSelectedId(null);
+  }, [selectedId]);
 
   // Marks drawn by Ask CLATS belong to one symbol: drop them when it changes.
   useEffect(() => {
@@ -1291,6 +1306,7 @@ export function App() {
           onClick={() => { setSearchExpanded(true); setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 60); }}
           title={t("searchSymbol")}
         >
+          <span className="brand-mark" aria-hidden="true">✦ ChartedLife</span>
           <strong>{info.label}</strong>
           <span dir="ltr">{interval}{last ? ` · ${last.close.toLocaleString(locale)}` : ""}</span>
         </button>
@@ -1433,7 +1449,7 @@ export function App() {
       </section>
       )}
       </div>
-      {firstRunHint && !replay && (
+      {firstRunHint && !replay && !selected && (
         <div className="first-run-hint" role="note" aria-label={t("firstRunHint")}>
           <button className="hint-chip" onClick={() => { dismissFirstRunHint(); setOpenPanel("tools"); }}>
             {t("hintDraw")}
@@ -1596,7 +1612,7 @@ export function App() {
                     aria-label={t(favourites.intervals.includes(i) ? "removeFavourite" : "addFavourite", { name: i })}
                     onClick={() => updateFavourites((f) => ({ ...f, intervals: toggleFavourite(f.intervals, i) }))}
                   >
-                    <Icon name={favourites.intervals.includes(i) ? "starFilled" : "star"} size={14} />
+                    <Icon name={favourites.intervals.includes(i) ? "starFilled" : "star"} size={18} />
                   </button>
                 </span>
               ))}
@@ -1840,7 +1856,7 @@ export function App() {
               drawings={drawings}
               onDrawingsChange={updateDrawings}
               selectedId={selectedId}
-              onSelect={setSelectedId}
+              onSelect={handleSelect}
               indicators={indicators}
               style={style}
               overlay={overlay}
@@ -1871,15 +1887,15 @@ export function App() {
             return (
               <div className="clats-legend" aria-label={t("clatsLegend")}>
                 <span>{text}</span>
-                <button aria-label={t("dismissLegend")} onClick={() => setLegendDismissed(legendKey)}><Icon name="close" size={14} /></button>
+                <button aria-label={t("dismissLegend")} onClick={() => setLegendDismissed(legendKey)}><Icon name="close" size={18} /></button>
               </div>
             );
           })()}
-          {selected && selectedBounds && !draggingDrawing && tool === "cursor" && !askOpen && !openPanel && (
+          {selected && tool === "cursor" && !askOpen && !openPanel && (
             <DrawingToolbar
               lang={lang}
               drawing={selected}
-              bounds={selectedBounds}
+              dragging={draggingDrawing}
               colors={COLORS}
               onPatch={patchSelected}
               onClone={cloneSelected}
@@ -1948,7 +1964,7 @@ export function App() {
               onClose={() => { setAskOpen(false); setAskMinimized(false); }}
             />
           )}
-          {selectedMark && (
+          {selectedMark && !draggingDrawing && !dismissedMarks.has(selectedId ?? "") && (
             <div className="clats-card" role="dialog" aria-label={t("whyClats")}>
               <div className="clats-card-head">
                 <strong>{selectedMark.label}</strong>
@@ -1958,7 +1974,7 @@ export function App() {
               <p className="clats-disclaimer">{t("clatsDisclaimer")}</p>
               <div className="clats-card-actions">
                 <button className="option" onClick={copyMark}>{t("copyDrawings")}</button>
-                <button className="option" onClick={() => setSelectedId(null)}>{t("close")}</button>
+                <button className="option" onClick={dismissMark}>{t("close")}</button>
               </div>
             </div>
           )}
@@ -2049,7 +2065,7 @@ export function App() {
                         return (
                           <button key={toolId} className={toolId === tool ? "option selected" : "option"}
                             aria-pressed={toolId === tool} onClick={() => chooseTool(toolId)}>
-                            ★ {t(def.label)}
+<Icon name={TOOL_ICONS[toolId]} size={17} /> {t(def.label)}
                           </button>
                         );
                       })}
@@ -2067,7 +2083,7 @@ export function App() {
                             aria-pressed={toolDef.id === tool}
                             onClick={() => chooseTool(toolDef.id)}
                           >
-                            {t(toolDef.label)}
+<Icon name={TOOL_ICONS[toolDef.id]} size={17} /><span className="tool-label">{t(toolDef.label)}</span>
                           </button>
                           <button
                             className="fav-star"
@@ -2075,7 +2091,7 @@ export function App() {
                             aria-label={t(favourites.tools.includes(toolDef.id) ? "removeFavourite" : "addFavourite", { name: t(toolDef.label) })}
                             onClick={() => updateFavourites((f) => ({ ...f, tools: toggleFavourite(f.tools, toolDef.id) }))}
                           >
-                            <Icon name={favourites.tools.includes(toolDef.id) ? "starFilled" : "star"} size={14} />
+                            <Icon name={favourites.tools.includes(toolDef.id) ? "starFilled" : "star"} size={18} />
                           </button>
                         </span>
                       ))}
