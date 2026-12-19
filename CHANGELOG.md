@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.19.6 — CLATS in profile, Draw style pill removed (2026-12-19)
+- Founder-directed: tapping a drawing tool no longer makes a
+  "Draw style" pill appear beside CLATS. Pill and its style panel
+  removed; styling lives in the docked sheet on the selected
+  drawing (pre-styling the next drawing is gone).
+- CLATS pill removed from the control bar. CLATS now opens from
+  the profile menu: gold ✦ row with Premium badge, beta-free
+  note and active dot when marks/Ask marks are showing; it opens
+  the same CLATS panel (on/off + Ask CLATS unchanged, share-link
+  clats=1 unchanged). First-run CLATS hint opens the profile menu.
+- Share panel no longer overlapped by CLATS/Draw style pills:
+  control bar keeps only timeframe + indicators; share panel
+  layered above the control bar and width-capped at phone size.
+
 ## v0.19.5 — header flex root-cause fix (2026-12-19)
 - Replaced fragile phone header grid (auto track + max-content
   profile + legacy min-widths) with explicit flex: symbol absorbs

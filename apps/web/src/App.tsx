@@ -9,12 +9,12 @@ import {
   basketLevel, frankfurterUrl, fxCacheIsFresh, mergeFxCache, parseFrankfurterRates, validateFxCache,
   addIndicatorInstance, indicatorInstanceLabel, instancesToLegacySettings, mergeDrawingBuckets, mergeHistory, mergeIndicatorInstances, migrateIndicatorSettings, needsBackfill, nextToolSelection, patchIndicatorInstance, removeIndicatorInstance, replayIndexForTime, searchIndicatorCatalog, toggleFavourite, validateAlerts, validateChartType, validateDrawings, validateDrawingStyle, validateFavourites, validateIndicatorInstances, validateIndicatorSettings, validateLanguage, validateWatchlist,
   languageDir, languageLocale, type Language,
-  type Candle, type ChartType, type Drawing, type DrawingStyle, type Favourites, type Interval, type LineStyle, type PriceAlert,
+  type Candle, type ChartType, type Drawing, type DrawingStyle, type Favourites, type Interval, type PriceAlert,
   type FxCache, type IndicatorInstance, type ReplayState,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
-import { DrawingSettings, DrawingToolbar, type SelectedBounds } from "./chart/DrawingToolbar.js";
+import { DrawingToolbar, type SelectedBounds } from "./chart/DrawingToolbar.js";
 import { CLATS_ID_PREFIX, copyAsUserDrawing, marksToDrawings } from "./chart/clatsLayer.js";
 import { AskPanel, type ChatMessage } from "./chat/AskPanel.js";
 import { askClats } from "./chat/askData.js";
@@ -70,12 +70,6 @@ const TOOL_ICONS: Record<Tool, IconName> = {
 const COLORS = [
   "#c9a24b", "#ffffff", "#e8c877", "#5aa7e8", "#b388d9",
   "#26a69a", "#ef5350", "#ff9800", "#42a5f5", "#ab47bc",
-];
-const WIDTHS: DrawingStyle["width"][] = [1, 2, 3];
-const LINE_STYLES: { id: LineStyle; label: StringKey }[] = [
-  { id: "solid", label: "solid" },
-  { id: "dashed", label: "dashed" },
-  { id: "dotted", label: "dotted" },
 ];
 const DEFAULT_WATCHLIST = ["BTCUSDT", "ETHUSDT", "XAUUSDT", "DXY"];
 
@@ -394,7 +388,7 @@ export function App() {
   const [searchResults, setSearchResults] = useState<SymbolInfo[]>(SYMBOLS);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
-  const [openPanel, setOpenPanel] = useState<"timeframe" | "indicators" | "clats" | "tools" | "style" | "plan" | null>(null);
+  const [openPanel, setOpenPanel] = useState<"timeframe" | "indicators" | "clats" | "tools" | "plan" | null>(null);
   // Tap active tool again -> Cursor (deselect); tap Cursor -> cancel;
   // tap another tool -> switch directly. ChartCanvas cancels any
   // armed/draft drawing whenever the tool value changes.
@@ -891,21 +885,6 @@ export function App() {
   }, [cloudUser, showNotice, t]);
 
   const selected = drawings.find((d) => d.id === selectedId);
-  const activeStyle = selected ? drawingStyle(selected) : style;
-
-  // Selected drawing: style edits that drawing only. Nothing selected:
-  // edits the default for the next drawing. Never silently both.
-  const applyStyle = useCallback((patch: Partial<DrawingStyle>) => {
-    if (selected) {
-      updateDrawings(drawings.map((d) => (d.id === selected.id ? { ...d, ...patch } : d)));
-    } else {
-      setStyle((prev) => {
-        const next = { ...prev, ...patch };
-        saveJson("chartedlife.drawingStyle", next);
-        return next;
-      });
-    }
-  }, [drawings, selected, updateDrawings]);
 
   const patchSelected = useCallback((patch: Partial<Drawing>) => {
     if (!selected) return;
@@ -1454,7 +1433,7 @@ export function App() {
           <button className="hint-chip" onClick={() => { dismissFirstRunHint(); setOpenPanel("tools"); }}>
             {t("hintDraw")}
           </button>
-          <button className="hint-chip" onClick={() => { dismissFirstRunHint(); setOpenPanel("clats"); }}>
+          <button className="hint-chip" onClick={() => { dismissFirstRunHint(); setProfileOpen(true); }}>
             {t("hintClats")}
           </button>
           <button className="hint-chip" onClick={() => { dismissFirstRunHint(); setProfileOpen(true); }}>
@@ -1467,6 +1446,18 @@ export function App() {
       )}
       {profileOpen && (
         <div className="profile-panel" role="dialog" aria-label={t("profile")}>
+          <button
+            className={showClats || askMarks.length > 0 ? "option profile-clats on" : "option profile-clats"}
+            data-panel-root
+            aria-haspopup="true"
+            aria-expanded={openPanel === "clats"}
+            onClick={() => { setProfileOpen(false); setOpenPanel("clats"); }}
+          >
+            <span className="profile-clats-name">CLATS <span aria-hidden="true">✦</span></span>
+            <span className="premium-badge">{t("clatsPremium")}</span>
+            <span className="profile-clats-beta">{t("betaFree")}</span>
+            {(showClats || askMarks.length > 0) && <span className="active-dot" aria-hidden="true" />}
+          </button>
           <button className="option" data-panel-root onClick={() => { setProfileOpen(false); setOpenPanel("plan"); }}>
             {t("decisionDeskSoon")}
           </button>
@@ -1559,27 +1550,6 @@ export function App() {
         >
           {t("indicators")}{indicators.some((i) => i.visible) && <span className="active-dot" />}
         </button>
-        <button
-          className={showClats || askMarks.length > 0 || openPanel === "clats" ? "pill pill-clats on" : "pill pill-clats"}
-          onClick={() => togglePanel("clats")}
-          aria-expanded={openPanel === "clats"}
-          aria-haspopup="true"
-        >
-          CLATS <span aria-hidden="true">✦</span>
-          <span className="premium-badge">{t("clatsPremium")}</span>
-          {(showClats || askMarks.length > 0) && <span className="active-dot" />}
-        </button>
-        {(tool !== "cursor" || selected) && (
-          <button
-            className="pill"
-            onClick={() => togglePanel("style")}
-            aria-expanded={openPanel === "style"}
-            aria-haspopup="true"
-          >
-            <span className="style-dot" style={{ background: activeStyle.color }} />
-            {t("drawStyle")}
-          </button>
-        )}
 
         {openPanel === "timeframe" && (
           <div className="panel panel-timeframe" role="menu" aria-label={t("timeframe")}>
@@ -1752,48 +1722,6 @@ export function App() {
           </div>
         )}
 
-        {openPanel === "style" && (
-          <div className="panel panel-style" role="menu" aria-label={t("drawStyle")}>
-            <div className="panel-head"><h3>{selected ? t("selectedStyle") : t("nextStyle")}</h3><button className="panel-close" aria-label={t("closeStylePanel")} onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
-            <div className="swatches">
-              {COLORS.map((c) => (
-                <button
-                  key={c}
-                  className={`swatch${activeStyle.color === c ? " active" : ""}`}
-                  style={{ background: c }}
-                  aria-label={t("color")}
-                  onClick={() => applyStyle({ color: c })}
-                />
-              ))}
-            </div>
-            <div className="panel-group-label">{t("width")}</div>
-            <div className="panel-grid">
-              {WIDTHS.map((w) => (
-                <button
-                  key={w}
-                  className={activeStyle.width === w ? "option selected" : "option"}
-                  onClick={() => applyStyle({ width: w })}
-                >
-                  {w}px
-                </button>
-              ))}
-            </div>
-            <div className="panel-group-label">{t("line")}</div>
-            <div className="panel-grid">
-              {LINE_STYLES.map((ls) => (
-                <button
-                  key={ls.id}
-                  className={activeStyle.lineStyle === ls.id ? "option selected" : "option"}
-                  onClick={() => applyStyle({ lineStyle: ls.id })}
-                >
-                  {t(ls.label)}
-                </button>
-              ))}
-            </div>
-            <DrawingSettings lang={lang} kind={selected?.kind ?? tool} style={activeStyle} colors={COLORS}
-              onPatch={(patch) => applyStyle(patch)} />
-          </div>
-        )}
         {openPanel === "plan" && (
           <div className="panel panel-plan" role="menu" aria-label={t("decisionDesk")}>
             <div className="panel-head"><h3>{t("decisionDesk")}</h3><button className="panel-close" aria-label={t("closePanelNamed", { name: t("decisionDesk") })} onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
