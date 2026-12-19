@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.19.3 — phone header clip fix (2026-12-19)
+- Header grid fixed at phone width: Sign in fully inside screen
+  EN/AR, symbol ellipsises, search/watchlist fixed 44px.
+
 ## v0.19.2 — footer button clip fix (2026-12-19)
 - Footer language button fully inside the viewport EN/AR (was
   bottom-clipped); footer min-height/padding corrected.

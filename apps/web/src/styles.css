@@ -1535,3 +1535,13 @@ footer{box-sizing:border-box;max-width:100dvw;padding-inline:8px;gap:2px;flex-wr
 /* v0.19.2: footer language button fully inside viewport */
 footer{min-height:48px;align-items:center;padding-block:4px calc(4px + env(safe-area-inset-bottom));overflow:visible}
 footer .lang-toggle{min-height:36px;max-height:40px;display:inline-flex;align-items:center;border-radius:999px}
+
+/* v0.19.3: phone header never clips Sign in EN/AR */
+@media(max-width:640px){
+  header{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px auto;width:100%;max-width:100dvw;overflow:hidden}
+  header .search-box.collapsed{width:44px;min-width:44px;overflow:hidden}
+  header .watchlist-btn{width:44px;min-width:44px;padding:0;justify-content:center}
+  header .profile-btn{flex:none;min-width:0;padding-inline:10px;white-space:nowrap}
+  header .symbol-btn{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  header .status{display:none}
+}
