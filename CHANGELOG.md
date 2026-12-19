@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.20.7 — quiet chart: legend once, one merged pill (2026-12-19)
+- Founder: R/S legend bar + off-screen fit + hidden-labels chip are
+  screen distractions. Team unanimous: teach once, indicate silently.
+- CLATS legend shows only on first activation; dismissal (or 8s
+  auto-hide) persisted in localStorage across symbols/sessions;
+  x is hit-testable above canvas (was pointer-events:none, taps fell
+  through to marks). Explanation moved into the CLATS panel EN/AR.
+- Off-screen marks + hidden labels merged into ONE pill: expanded
+  after pan/zoom, collapses to a small count dot after ~4s idle,
+  tap dot expands, tap expanded fits (when off-screen marks exist).
+  Separate top off-screen button and bottom canvas chip removed;
+  pill sits top-left, never under zoom controls.
+
 ## v0.20.6 — hline label anchored to time; body drag pans (2026-12-19)
 - Founder video v0.20.5: full hline label Centre stayed
   screen-centred while time panned (not attached to chart), and

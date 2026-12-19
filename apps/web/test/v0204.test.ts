@@ -10,12 +10,11 @@ describe("v0.20.4 user label always visible guards", () => {
     expect(canvas).toContain("text: fmt(d.a.price)");
     expect(canvas).not.toContain("priority: 4, align: anchor.align");
   });
-  it("user labels paint last, after the hidden-count chip", () => {
-    const chip = canvas.indexOf("const chip = `+${totalHidden}");
+  it("user labels paint last (v0.20.7: no canvas chip between)", () => {
     const pinnedPaint = canvas.indexOf("if (byId.get(placed.id)!.alwaysShow) paintLabel(placed);");
     const systemPaint = canvas.indexOf("if (!byId.get(placed.id)!.alwaysShow) paintLabel(placed);");
     expect(systemPaint).toBeGreaterThan(-1);
-    expect(chip).toBeGreaterThan(systemPaint);
-    expect(pinnedPaint).toBeGreaterThan(chip);
+    expect(pinnedPaint).toBeGreaterThan(systemPaint);
+    expect(canvas).not.toContain("const chip = `+${totalHidden}");
   });
 });

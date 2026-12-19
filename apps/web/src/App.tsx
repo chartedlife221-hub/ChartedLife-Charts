@@ -535,7 +535,13 @@ export function App() {
 
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [syncAt, setSyncAt] = useState<number | null>(null);
-  const [legendDismissed, setLegendDismissed] = useState<string | null>(null);
+  // v0.20.7 quiet chart: CLATS legend teaches once (first activation),
+// dismissal/auto-hide persisted across symbols and sessions.
+  const [legendSeen, setLegendSeen] = useState<boolean>(() => loadStored("chartedlife.clatsLegendSeen") === true);
+  const dismissLegend = useCallback(() => {
+    setLegendSeen(true);
+    saveJson("chartedlife.clatsLegendSeen", true);
+  }, []);
   const [watchUndo, setWatchUndo] = useState<{ sym: string; index: number } | null>(null);
   const [alertUndo, setAlertUndo] = useState<PriceAlert | null>(null);
   const syncReadyRef = useRef<string | null>(null);
@@ -970,6 +976,11 @@ export function App() {
     () => marksToDrawings(mergeNearLevels([...(clats?.marks ?? []), ...dedupedAskMarks])),
     [clats, dedupedAskMarks],
   );
+  useEffect(() => {
+    if (legendSeen || overlay.length === 0) return;
+    const id = window.setTimeout(dismissLegend, 8000);
+    return () => window.clearTimeout(id);
+  }, [legendSeen, overlay.length, dismissLegend]);
   const selectedMark = selectedId?.startsWith(CLATS_ID_PREFIX)
     ? [...(clats?.marks ?? []), ...askMarks].find((m) => CLATS_ID_PREFIX + m.id === selectedId)
     : undefined;
@@ -1846,6 +1857,7 @@ export function App() {
           <div className="panel panel-clats" role="menu" aria-label="CLATS">
             <div className="panel-head"><h3>CLATS <span aria-hidden="true">✦</span></h3><button className="panel-close" aria-label={t("closePanelNamed", { name: "CLATS" })} onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
             <p className="plan-note"><span className="premium-badge">{t("clatsPremium")}</span> {t("betaFree")} — {t("clatsPanelSub")}</p>
+            <p className="plan-note">{t("clatsLegendExplain")}</p>
             <div className="toggle-row" onClick={toggleClats}>
               <span>
                 {t("clatsMarks")}{!showClats && askMarks.length > 0 ? ` ${t("askMarksShowing")}` : ""}
@@ -1955,12 +1967,11 @@ export function App() {
             const hasRS = labels.some((t) => /^[RS] /.test(t) || t.includes("zone"));
             const hasTrend = overlay.some((d) => d.kind === "trendline" || d.kind === "channel");
             const text = hasRS ? t("legendRS") : hasTrend ? t("legendTrend") : t("legendMarks");
-            const legendKey = `${symbol}:${text}`;
-            if (legendDismissed === legendKey) return null;
+            if (legendSeen) return null;
             return (
               <div className="clats-legend" aria-label={t("clatsLegend")}>
                 <span>{text}</span>
-                <button aria-label={t("dismissLegend")} onClick={() => setLegendDismissed(legendKey)}><Icon name="close" size={18} /></button>
+                <button aria-label={t("dismissLegend")} onClick={dismissLegend}><Icon name="close" size={18} /></button>
               </div>
             );
           })()}

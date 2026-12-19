@@ -20,6 +20,6 @@ describe("v0.20.3 literal label anchoring guards", () => {
   });
   it("hidden labels counted, not moved", () => {
     expect(canvas).toContain("selection.hiddenIds.length");
-    expect(canvas).toContain("labels hidden — zoom in");
+    expect(canvas).toContain('t("hiddenLabels"'); // v0.20.7 merged pill, no canvas chip
   });
 });

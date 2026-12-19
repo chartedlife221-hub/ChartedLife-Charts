@@ -129,6 +129,11 @@ export function ChartCanvas(p: Props) {
     setDraftState(d);
   }, []);
   const [manualRange, setManualRange] = useState<{ min: number; max: number } | null>(null);
+  // v0.20.7 quiet chart: hidden-label count feeds ONE merged pill
+  // (off-screen marks + hidden labels), never a canvas chip.
+  const [hiddenLabels, setHiddenLabels] = useState(0);
+  const hiddenLabelsRef = useRef(0);
+  const [pillExpanded, setPillExpanded] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [flash, setFlash] = useState<{ dir: 1 | -1; until: number } | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -825,21 +830,9 @@ export function ChartCanvas(p: Props) {
     // 3 > CLATS level/fib 2 > CLATS zone 1, input order ties);
     // overlapping lower-priority labels are hidden, never moved.
     // alwaysShow user labels are never hidden (v0.20.4).
-    let selection = selectAnchoredLabels(labelQueue, {
+    const selection = selectAnchoredLabels(labelQueue, {
       visibleTop: 0, visibleBottom: g.priceH,
     });
-    if (selection.hiddenIds.length > 0) {
-      // The hidden-count chip is screen-fixed bottom-left; treat it
-      // as an obstacle so it never covers a shown label — a label
-      // under it is hidden (and counted), not displaced.
-      ctx.font = "11px system-ui, sans-serif";
-      const chipW = ctx.measureText(
-        `+${selection.hiddenIds.length} labels hidden — zoom in`).width;
-      selection = selectAnchoredLabels(labelQueue, {
-        visibleTop: 0, visibleBottom: g.priceH,
-        obstacles: [{ left: 54, top: g.priceH - 24, right: 58 + chipW + 8, bottom: g.priceH }],
-      });
-    }
     const byId = new Map(labelQueue.map((l) => [l.id, l]));
     const paintLabel = (placed: (typeof selection.placed)[number]) => {
       const l = byId.get(placed.id)!;
@@ -862,16 +855,9 @@ export function ChartCanvas(p: Props) {
     for (const placed of selection.placed) {
       if (!byId.get(placed.id)!.alwaysShow) paintLabel(placed);
     }
-    const totalHidden = selection.hiddenIds.length;
-    if (totalHidden > 0) {
-      ctx.save();
-      ctx.setLineDash([]);
-      ctx.font = "11px system-ui, sans-serif";
-      const chip = `+${totalHidden} label${totalHidden === 1 ? "" : "s"} hidden — zoom in`;
-      labelBg(chip, 58, g.priceH - 8);
-      ctx.fillStyle = TEXT;
-      ctx.fillText(chip, 58, g.priceH - 8);
-      ctx.restore();
+    if (hiddenLabelsRef.current !== selection.hiddenIds.length) {
+      hiddenLabelsRef.current = selection.hiddenIds.length;
+      setHiddenLabels(selection.hiddenIds.length);
     }
     for (const placed of selection.placed) {
       if (byId.get(placed.id)!.alwaysShow) paintLabel(placed);
@@ -1499,6 +1485,16 @@ export function ChartCanvas(p: Props) {
         (d.a.price > geom().scale.max || d.a.price < geom().scale.min)).length
     : 0;
   const fitMarks = () => { if (fitRange) setManualRange(fitRange); };
+  const quietTotal = offscreenMarks + hiddenLabels;
+  // Appear expanded after pan/zoom (view/manualRange change), then
+  // collapse to a count dot after ~4s idle. Tap dot expands again.
+  useEffect(() => {
+    if (quietTotal === 0) { setPillExpanded(false); return; }
+    setPillExpanded(true);
+    const id = window.setTimeout(() => setPillExpanded(false), 4000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, manualRange, quietTotal > 0]);
 
   const hoverCandle = hover ? p.candles[hover.index] : undefined;
   const atr = atrSeries(p.candles, 14).at(-1);
@@ -1577,9 +1573,21 @@ export function ChartCanvas(p: Props) {
                 : t("hintPressDrag")}
         </div>
       )}
-      {offscreenMarks > 0 && (
-        <button className="offscreen-marks" onClick={fitMarks}>
-          {t("offscreenFit", { n: offscreenMarks })}
+      {quietTotal > 0 && (
+        <button
+          className={pillExpanded ? "quiet-pill" : "quiet-pill dot"}
+          aria-label={t("quietStatus")}
+          onClick={() => {
+            if (!pillExpanded) { setPillExpanded(true); return; }
+            if (offscreenMarks > 0) fitMarks();
+            setPillExpanded(false);
+          }}
+        >
+          {pillExpanded
+            ? [offscreenMarks > 0 ? t("offscreenFit", { n: offscreenMarks }) : null,
+               hiddenLabels > 0 ? t("hiddenLabels", { n: hiddenLabels }) : null]
+                .filter(Boolean).join(" · ")
+            : quietTotal}
         </button>
       )}
       <div className="chart-controls">
