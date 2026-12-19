@@ -4,7 +4,7 @@ Own live charting system, built so CLATS (Charted Life Advanced Trading
 System) can run on charts we own — no TradingView subscription gate.
 **Charting and research only: no order placement, no profitability claims.**
 
-## What works today (v0.21.0 beta)
+## What works today (v0.21.1 beta)
 
 - Live candlestick charts: **BTC/USDT, ETH/USDT** (Binance public feed),
   **GOLD via Binance XAUUSDT perpetual** (clearly labeled — tracks gold,

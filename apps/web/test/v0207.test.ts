@@ -22,6 +22,6 @@ describe("v0.20.7 quiet chart guards", () => {
   it("separate chips removed; pill superseded by v0.20.8 chevrons", () => {
     expect(canvas).not.toContain("offscreen-marks");
     expect(canvas).not.toContain("quiet-pill");
-    expect(canvas).toContain("fitMarks");
+    expect(canvas).not.toContain("fitMarks"); // v0.21.1 chevrons removed
   });
 });

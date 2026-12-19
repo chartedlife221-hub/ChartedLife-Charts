@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   adxSeries, arrowHeadPoints, atrSeries, axisWidthPx, bollingerSeries, candleTimeRemaining, channelParallel,
-  defaultVisibleBars, fitMarksRange,
+  defaultVisibleBars,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels,
   axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, hlineExtentOf, hlineSpanPx, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
@@ -131,17 +131,10 @@ export function ChartCanvas(p: Props) {
     setDraftState(d);
   }, []);
   const [manualRange, setManualRange] = useState<{ min: number; max: number } | null>(null);
-  // v0.20.8: no pill. Hidden-label count goes to the CLATS panel
-  // only; off-screen marks get faint edge chevrons (tap = Fit).
+  // v0.21.1: no pill, no chevrons. Counts go to the CLATS panel only;
+  // nothing on-chart can be hit accidentally during analysis.
   const [hiddenLabels, setHiddenLabels] = useState(0);
   const hiddenLabelsRef = useRef(0);
-  const [gesturing, setGesturing] = useState(false);
-  const gestureTimerRef = useRef<number | null>(null);
-  const markGesture = useCallback(() => {
-    setGesturing(true);
-    if (gestureTimerRef.current != null) window.clearTimeout(gestureTimerRef.current);
-    gestureTimerRef.current = window.setTimeout(() => setGesturing(false), 900);
-  }, []);
   const [now, setNow] = useState(() => Date.now());
   const [flash, setFlash] = useState<{ dir: 1 | -1; until: number } | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -610,7 +603,7 @@ export function ChartCanvas(p: Props) {
     const labelQueue: QueuedLabel[] = [];
     const queueLabel = (l: Omit<QueuedLabel, "id" | "alpha" | "width" | "height"> & { alpha?: number }) => {
       // Off-plot anchors are off-screen, not hidden: never queue or
-      // count them (off-screen CLATS marks get edge chevrons).
+      // count them (off-screen CLATS marks counted in panel only).
       if (l.y < 0 || l.y > g.priceH) return;
       const prevFont = ctx.font;
       ctx.font = l.font;
@@ -1166,10 +1159,9 @@ export function ChartCanvas(p: Props) {
   }, [size.w, stopInertia]);
 
   const zoomBy = useCallback((factor: number, frac = 0.85) => {
-    markGesture();
     viewTouchedRef.current = true;
     setView((v) => zoomView(v, factor, frac, p.candles.length));
-  }, [p.candles.length, markGesture]);
+  }, [p.candles.length]);
 
   const placeDraft = (dft: Draft) => {
     const g = geom();
@@ -1485,33 +1477,11 @@ export function ChartCanvas(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDrawing, view, size, manualRange]);
 
-  // CLATS marks outside the visible price range: offer tap-to-fit.
-  const fitRange = (() => {
-    if (!p.overlay?.length || p.candles.length === 0) return null;
-    const g = geom();
-    const prices = p.overlay.flatMap((d) => [d.a.price, d.b.price]);
-    const offscreen = prices.some((price) => price > g.scale.max || price < g.scale.min);
-    if (!offscreen) return null;
-    // Clamped to the visible candle range: stale/far marks ignored.
-    return fitMarksRange(g.candleMin, g.candleMax, prices);
-  })();
+  // CLATS marks outside visible range: count for panel only (v0.21.1).
   const scaleNow = geom().scale;
-  const offscreenList = fitRange && p.overlay
-    ? p.overlay.filter((d) => d.a.price >= fitRange.min && d.a.price <= fitRange.max &&
-        (d.a.price > scaleNow.max || d.a.price < scaleNow.min))
-    : [];
-  const offAbove = offscreenList.filter((d) => d.a.price > scaleNow.max).length;
-  const offBelow = offscreenList.filter((d) => d.a.price < scaleNow.min).length;
-  const offscreenMarks = offAbove + offBelow;
-  const fitMarks = () => { if (fitRange) setManualRange(fitRange); };
-  // v0.20.10 tap-fit audit FAIL: click-only chevron could be swallowed
-  // (canvas gesture / overlay stacking). Fit on pointerdown itself,
-  // stop propagation so canvas never starts a pan/deselect, click as
-  // fallback (idempotent — same range).
-  const chevronTap = (e: React.PointerEvent | React.MouseEvent) => {
-    e.stopPropagation();
-    fitMarks();
-  };
+  const offscreenMarks = p.overlay
+    ? p.overlay.filter((d) => d.a.price > scaleNow.max || d.a.price < scaleNow.min).length
+    : 0;
   // Counts live in the CLATS panel only — no on-chart text chrome.
   const onClatsStatus = p.onClatsStatus;
   useEffect(() => {
@@ -1532,14 +1502,13 @@ export function ChartCanvas(p: Props) {
       <canvas
         ref={canvasRef}
         style={{ width: size.w, height: size.h, touchAction: "none", cursor: p.tool === "cursor" ? "grab" : "crosshair" }}
-        onPointerDown={(e) => { markGesture(); onPointerDown(e); }}
-        onPointerMove={(e) => { if (e.buttons) markGesture(); onPointerMove(e); }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
         onPointerUp={endPointer}
         onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); pinchRef.current = null; dragRef.current = null; if (!draftRef.current?.awaiting) setDraft(null); p.onDraggingChange?.(false); }}
         onPointerLeave={() => setHover(null)}
         onWheel={(e) => {
-          markGesture();
-          const { x } = localPos(e as unknown as React.PointerEvent);
+                const { x } = localPos(e as unknown as React.PointerEvent);
           const g = geom();
           if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
             viewTouchedRef.current = true;
@@ -1595,19 +1564,6 @@ export function ChartCanvas(p: Props) {
                 ? t("hintFib")
                 : t("hintPressDrag")}
         </div>
-      )}
-      {offAbove > 0 && (
-        <button type="button" className={gesturing ? "edge-chevron top gesturing" : "edge-chevron top"}
-          aria-label={t("offscreenAbove", { n: offAbove })} onPointerDown={chevronTap} onClick={chevronTap}>
-          <span aria-hidden="true">▲{offAbove}</span>
-        </button>
-      )}
-      {offBelow > 0 && (
-        <button type="button" className={gesturing ? "edge-chevron bottom gesturing" : "edge-chevron bottom"}
-          style={{ top: Math.max(112, geom().priceH - 104) }}
-          aria-label={t("offscreenBelow", { n: offBelow })} onPointerDown={chevronTap} onClick={chevronTap}>
-          <span aria-hidden="true">▼{offBelow}</span>
-        </button>
       )}
       <div className="chart-controls">
         <button aria-label={t("zoomIn")} onClick={() => zoomBy(0.7)}><Icon name="plus" /></button>

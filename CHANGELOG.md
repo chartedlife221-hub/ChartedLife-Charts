@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.21.1 — chevrons removed (2026-12-20)
+- Edge chevrons and tap-to-fit deleted entirely: finger during zoom/analysis could hit them and reset chart position. Off-screen/hidden counts remain in CLATS panel only. No replacement chrome.
+
 ## v0.21.0 — batched quiet pack (2026-12-20)
 - Pulse collapsed to one row (price/change/LIVE/toggle, distance
   only when near); tap expands mood/session/strongest/weakest/FX.
