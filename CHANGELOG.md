@@ -1,6 +1,10 @@
 # Changelog
 
-## v0.18.1 — phone-audit fixes (2026-12-19)
+## v0.18.2 — first-run hint placement (2026-12-19)
+- Hint is now a floating card above the footer: fully visible and
+  dismissible at phone width EN/AR, never under the chart toolbar.
+
+## v0.18.1 — phone-audit fixes (2026-12-19, deployed Pages run #74; hint still overlapped)
 - First-run hint row no longer overlapped by the chart toolbar at
   phone width (EN/AR); tools-panel favourite stars no longer clip
   at the panel edge.
