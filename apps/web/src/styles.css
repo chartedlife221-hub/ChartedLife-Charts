@@ -1531,3 +1531,7 @@ footer{box-sizing:border-box;max-width:100dvw;padding-inline:8px;gap:2px;flex-wr
   .footer-link{padding-inline:4px;font-size:11px}
   .control-bar .pill{padding-inline:9px;font-size:13px}
 }
+
+/* v0.19.2: footer language button fully inside viewport */
+footer{min-height:48px;align-items:center;padding-block:4px calc(4px + env(safe-area-inset-bottom));overflow:visible}
+footer .lang-toggle{min-height:36px;max-height:40px;display:inline-flex;align-items:center;border-radius:999px}

@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.19.2 — footer button clip fix (2026-12-19)
+- Footer language button fully inside the viewport EN/AR (was
+  bottom-clipped); footer min-height/padding corrected.
+
 ## v0.19.1 — live-audit fixes (2026-12-19, local, not yet deployed)
 - H-line label positions exact: Left clear of rail+selection handle,
   Centre = true visible-plot centre, Right near the axis; baseline
