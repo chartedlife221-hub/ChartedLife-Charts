@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.19.4 — collapsed search width (2026-12-19)
+- Root cause of Sign-in clipping: collapsed search box kept
+  min-width 180px at phone width. Now fixed 44px, input hidden.
+
 ## v0.19.3 — phone header clip fix (2026-12-19)
 - Header grid fixed at phone width: Sign in fully inside screen
   EN/AR, symbol ellipsises, search/watchlist fixed 44px.

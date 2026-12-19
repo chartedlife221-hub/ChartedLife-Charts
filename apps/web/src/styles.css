@@ -1545,3 +1545,9 @@ footer .lang-toggle{min-height:36px;max-height:40px;display:inline-flex;align-it
   header .symbol-btn{min-width:0;overflow:hidden;text-overflow:ellipsis}
   header .status{display:none}
 }
+
+/* v0.19.4: collapsed search min-width was pushing Sign in off-screen */
+@media(max-width:640px){
+  header .search-box.collapsed{min-width:44px;max-width:44px;flex:none}
+  header .search-box.collapsed input{display:none}
+}
