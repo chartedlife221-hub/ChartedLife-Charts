@@ -191,3 +191,25 @@ describe("clusterNearLabels", () => {
     for (let k = 1; k < ys.length; k++) expect(ys[k]! - ys[k - 1]!).toBeGreaterThanOrEqual(16);
   });
 });
+
+describe("label stability (v0.20.2)", () => {
+  it("pan translation preserves relative order and offsets exactly", () => {
+    const reqs = [req("a", 200), req("b", 208), req("c", 300), req("d", 306), req("e", 420)];
+    const base = layoutChartLabels(reqs, { minGap: 19, top: 96, bottom: 700 });
+    const panned = layoutChartLabels(
+      reqs.map((r) => ({ ...r, y: r.y + 57 })),
+      { minGap: 19, top: 96, bottom: 700 },
+    );
+    expect(panned.placed.map((l) => l.id)).toEqual(base.placed.map((l) => l.id));
+    for (let i = 0; i < base.placed.length; i++)
+      expect(panned.placed[i]!.y - base.placed[i]!.y).toBe(57);
+    expect(panned.hiddenIds).toEqual(base.hiddenIds);
+  });
+  it("identical stacked labels keep input order deterministically", () => {
+    const reqs = [req("x1", 300), req("x2", 300), req("x3", 300)];
+    const a = layoutChartLabels(reqs, { minGap: 19, top: 96, bottom: 700 });
+    const b = layoutChartLabels(reqs, { minGap: 19, top: 96, bottom: 700 });
+    expect(a.placed.map((l) => l.id)).toEqual(["x1", "x2", "x3"]);
+    expect(a.placed.map((l) => l.y)).toEqual(b.placed.map((l) => l.y));
+  });
+});

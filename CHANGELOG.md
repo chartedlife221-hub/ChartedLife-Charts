@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.20.2 — label stability: user labels anchored, CLATS never reshuffles (2026-12-19)
+- Root cause: one shared label queue — a large user text size inflated
+  the global label gap and spread every CLATS label; live-price focus
+  reshuffled which labels survived on each tick/pan; selection changed
+  priorities. Now user labels (level text + price) anchor exactly to
+  their drawing, drawn on top, never deconflicted against CLATS;
+  CLATS/Fib labels deconflict only among themselves at a fixed 19px
+  gap with deterministic order. Pan/zoom moves labels only with price.
+- Horizontal-line label defaults to the right, with its tool.
+- Text drawing top clamp relaxed (104px -> 20px) so it stops sticking
+  while panning. Live phone audit still owed.
+- Adjustment UX (live audit): label-text sheet compact while editing
+  (action row hidden, max 42dvh, live preview visible), Save closes
+  the sheet, text-size −/+ 1px step buttons beside the slider,
+  tapping label glyphs selects/drags the drawing (label hit box),
+  text handle hit-test matches the drawn handle with a 34px radius
+  (misses previously panned the chart).
+
 ## v0.20.1 — live-audit fixes: EMA/Volume, Arabic Pulse, distance (2026-12-19)
 - EMA50 into Volume: overlay indicators are now clipped to the
   price pane in data space (`polylineBandPaths` cuts segments at

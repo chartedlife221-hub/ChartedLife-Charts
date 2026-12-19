@@ -1717,3 +1717,12 @@ footer .lang-toggle{min-height:44px;max-height:none}
 .pulse-distance{flex:0 1 auto;min-width:0;max-width:min(76vw,360px);gap:4px}
 .pulse-mood,.pulse-strip .chg-up,.pulse-strip .chg-down{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [dir="rtl"] .tool-rail{left:0;right:auto}
+
+/* v0.20.2 amend: label-text editing stays compact so the drawing and
+   live size/position preview remain visible above the sheet; the
+   action row hides while editing, Save collapses back to it. */
+.drawing-toolbar.docked.editing-text{max-height:min(42dvh,340px);overflow-y:auto}
+.drawing-toolbar.docked.editing-text .dt-row{display:none}
+.drawing-toolbar.docked.editing-text .dt-alert-note{display:none}
+.dt-step{flex:0 0 44px;width:44px;height:44px;min-height:44px;border-radius:12px;font-size:20px;font-weight:700}
+.dt-step:disabled{opacity:.35}

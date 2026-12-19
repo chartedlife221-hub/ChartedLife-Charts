@@ -80,7 +80,7 @@ describe("v0.19 labelAnchor per kind/position", () => {
     expect(labelAnchor("hline", "center", A, B, 464).x).toBe(259);
     expect(labelAnchor("hline", "right", A, B, 464).x).toBe(456);
     expect(labelAnchor("hline", "left", A, B, 296).x).toBe(66);
-    expect(labelAnchor("hline", undefined, A, B, W).align).toBe("center");
+    expect(labelAnchor("hline", undefined, A, B, W).align).toBe("right"); // v0.20.2 default with tool
   });
   it("vline top with side by position", () => {
     expect(labelAnchor("vline", "left", A, B, W)).toMatchObject({ y: 16, align: "right" });

@@ -440,7 +440,9 @@ export function labelAnchor(
   kind: DrawingKind, pos: LabelPos | undefined,
   A: Point, B: Point, plotW: number,
 ): LabelAnchor {
-  const p = pos ?? "center";
+  // Founder 2026-12-19: a level label sits with its tool on the
+  // right by default; other kinds keep centre.
+  const p = pos ?? (kind === "hline" ? "right" : "center");
   const minX = 58;
   const maxX = Math.max(minX, plotW - 56);
   const clampX = (x: number) => Math.max(minX, Math.min(x, maxX));
@@ -501,4 +503,15 @@ export function filterSpacedLabels<T extends { x: number; w: number }>(
     lastRight = item.x + item.w;
   }
   return kept;
+}
+
+/** Hit box for a drawn label: anchor is textAlign reference, y baseline.
+ * Generous padding so tapping the glyphs selects/drags the drawing. */
+export function labelHitBox(anchor: LabelAnchor, textWidthPx: number, fontPx: number, pad = 12): { x: number; y: number; w: number; h: number } {
+  const w = Math.max(44, textWidthPx);
+  const left = anchor.align === "right" ? anchor.x - w : anchor.align === "center" ? anchor.x - w / 2 : anchor.x;
+  return { x: left - pad, y: anchor.y - fontPx - pad, w: w + pad * 2, h: fontPx + pad * 2 + 6 };
+}
+export function pointInBox(x: number, y: number, b: { x: number; y: number; w: number; h: number }): boolean {
+  return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 }

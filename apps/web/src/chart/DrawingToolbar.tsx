@@ -56,10 +56,14 @@ const TEXT_FONTS: { id: TextFont; label: StringKey }[] = [
  */
 export function TextSettings(props: {
   lang: Language;
+  /** Drawing kind: hline labels default right (with the tool). */
+  kind?: string;
   style: DrawingStyle;
   /** Label text value; omit in defaults panel. */
   text?: string;
   onText?: (text: string) => void;
+  /** Save tapped: parent collapses the sheet so the chart is visible. */
+  onSave?: () => void;
   onPatch: (patch: Partial<DrawingStyle>) => void;
 }) {
   const t = makeT(props.lang);
@@ -72,7 +76,7 @@ export function TextSettings(props: {
       {props.onText && (
         <form
           className="dt-expand dt-text"
-          onSubmit={(e) => { e.preventDefault(); props.onText?.(draft.trim().slice(0, 500)); }}
+          onSubmit={(e) => { e.preventDefault(); props.onText?.(draft.trim().slice(0, 500)); props.onSave?.(); }}
         >
           <input
             value={draft} maxLength={500} placeholder={t("addLabel")}
@@ -86,8 +90,8 @@ export function TextSettings(props: {
       <div className="dt-expand" role="group" aria-label={t("labelPosition")}>
         {LABEL_POSITIONS.map((pos) => (
           <button key={pos.id}
-            className={(st.labelPos ?? "center") === pos.id ? "dt-chip on" : "dt-chip"}
-            aria-pressed={(st.labelPos ?? "center") === pos.id}
+            className={(st.labelPos ?? (props.kind === "hline" ? "right" : "center")) === pos.id ? "dt-chip on" : "dt-chip"}
+            aria-pressed={(st.labelPos ?? (props.kind === "hline" ? "right" : "center")) === pos.id}
             onClick={() => props.onPatch({ labelPos: pos.id })}>
             {t(pos.label)}
           </button>
@@ -95,11 +99,15 @@ export function TextSettings(props: {
       </div>
       <div className="slider-row">
         <label htmlFor="text-size-slider">{t("textSize")}</label>
+        <button type="button" className="dt-step" aria-label={`${t("textSize")} −1px`}
+          disabled={size <= 11} onClick={() => props.onPatch({ textSize: clampTextSize(size - 1) })}>−</button>
         <input
           id="text-size-slider" type="range" min={11} max={36} step={1} value={size}
           aria-label={t("textSize")}
           onChange={(e) => props.onPatch({ textSize: clampTextSize(Number(e.target.value)) })}
         />
+        <button type="button" className="dt-step" aria-label={`${t("textSize")} +1px`}
+          disabled={size >= 36} onClick={() => props.onPatch({ textSize: clampTextSize(size + 1) })}>+</button>
         <output aria-live="polite">{size}px</output>
       </div>
       <div className="panel-group-label">{t("fontStyle")}</div>
@@ -189,7 +197,7 @@ export function DrawingSettings(props: {
           <button className="dt-chip" onClick={() => patchFib(cloneFibSettings(DEFAULT_FIB_SETTINGS))}>{t("resetLevels")}</button>
         </div>
       </>)}
-      <TextSettings lang={props.lang} style={st} onPatch={props.onPatch} />
+      <TextSettings lang={props.lang} kind={props.kind} style={st} onPatch={props.onPatch} />
     </div>
   );
 }
@@ -209,7 +217,7 @@ export function DrawingToolbar(p: Props) {
 
   return (
     <div
-      className={`drawing-toolbar docked${p.dragging ? " dragging" : ""}${open ? " expanded" : ""}`}
+      className={`drawing-toolbar docked${p.dragging ? " dragging" : ""}${open ? " expanded" : ""}${open === "text" ? " editing-text" : ""}`}
       role="toolbar"
       aria-label={t("selectedOptions", { kind: p.drawing.kind })}
       data-panel-root
@@ -308,8 +316,9 @@ export function DrawingToolbar(p: Props) {
       )}
       {open === "text" && (
         <TextSettings
-          lang={p.lang} style={st} text={p.drawing.text ?? ""}
+          lang={p.lang} kind={p.drawing.kind} style={st} text={p.drawing.text ?? ""}
           onText={(text) => p.onPatch({ text })}
+          onSave={() => setOpen(null)}
           onPatch={(patch) => p.onPatch(patch)}
         />
       )}
