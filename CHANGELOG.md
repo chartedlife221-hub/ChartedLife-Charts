@@ -1,5 +1,46 @@
 # Changelog
 
+## v0.18.0 — Tier A + B improvement pack (2026-12-19, local, not yet deployed)
+
+Trust & first impression:
+- Visible sync status outside profile (syncing/synced/paused) with
+  tap-to-retry on failure, EN/AR.
+- Alerts panel says checking is paused while the ticker stream is
+  reconnecting; nothing fires on stale prices.
+- One-time dismissible first-run hint (Draw · CLATS marks · Sign in
+  to sync), EN/AR, never shown again after dismiss.
+- Privacy policy now covers the beta feedback form (data, Google
+  processing, quote consent, deletion) and softens the row-level
+  security claim to accurate wording.
+- Version moved from footer to profile panel; footer keeps
+  charting-only / GOLD-perp. Drawings copy corrected everywhere:
+  no 30-drawing cap, up to 500 per symbol (never "unlimited").
+
+Feature depth:
+- Timeframes: 3m, 30m, 2h, 6h, 12h, 1w added end-to-end (feed,
+  validation, share links, Ask CLATS, API allowlist) — 12 total.
+- History: 1000 bars initially, paginated backfill on pan-left up
+  to 5000 bars, view position preserved across prepend/append;
+  replay can use all loaded history.
+- Indicators: ATR exposed; SMA, Bollinger Bands, Stochastic, ADX
+  added — pure series with golden-value tests, search-add catalog
+  (9 kinds), settings, sync, 3-pane cap enforced.
+- Chart types: candles, line, area, bars, Heikin-Ashi via collapsed
+  selector; drawings/CLATS anchors unchanged; replay works per type.
+- Drawing object list: every drawing on the symbol with select,
+  hide/show, lock, clone, delete; phone-scrollable.
+- Favourites: star tools/timeframes/indicators, persisted and
+  synced additively, surfaced inside their panels.
+- Alert operators: crosses either way, % move from creation price,
+  repeat every cross, optional expiry (1h/1d/1w); baseline
+  no-instant-fire semantics preserved; old stored alerts validate.
+- Replay speeds 0.25x–10x plus jump-to-date within loaded history;
+  no future leak at any speed.
+
+Deferred: trendline-touch and RSI-cross alerts (geometry/indicator
+alert evaluation needs its own design pass; horizontal-line touch
+alerts already exist). All v0.17.1 sync-safety behaviour preserved.
+
 ## v0.17.1 — Beta honesty + sync safety fixes (2026-12-19)
 
 - Copy honesty: alerts and guest use are now described as free

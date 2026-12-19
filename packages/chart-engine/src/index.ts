@@ -9,3 +9,4 @@ export * from "./replay.js";
 export * from "./share.js";
 export * from "./fx.js";
 export * from "./i18n.js";
+export * from "./prefs.js";

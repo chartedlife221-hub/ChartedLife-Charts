@@ -56,8 +56,29 @@ describe("beta copy honesty", () => {
     }
   });
 
-  it("footer reports v0.17.1 in both languages", () => {
-    expect(makeT("en")("footerCopy")).toContain("v0.17.1");
-    expect(makeT("ar")("footerCopy")).toContain("v0.17.1");
+  it("version lives in profile, footer keeps charting-only/GOLD-perp (v0.18.0)", () => {
+    for (const lang of ["en", "ar"] as const) {
+      const t = makeT(lang);
+      expect(t("appVersion")).toContain("v0.18.0");
+      expect(t("footerCopy")).not.toMatch(/v0\./);
+      expect(t("footerCopy")).toContain("GOLD perp");
+    }
+  });
+
+  it("drawings copy is accurate: no-30-cap up to 500, never unlimited", () => {
+    expect(makeT("en")("drawingsCapNote")).toContain("500");
+    expect(makeT("en")("drawingsCapNote")).not.toMatch(/unlimited/i);
+    expect(makeT("ar")("drawingsCapNote")).toContain("500");
+  });
+
+  it("sync + stream-down copy exists EN/AR", () => {
+    for (const lang of ["en", "ar"] as const) {
+      const t = makeT(lang);
+      for (const k of ["syncSyncing", "syncSynced", "syncErrorRetry", "alertsStreamDown",
+        "hintDraw", "hintClats", "hintSignIn", "jumpToDate", "crossesEither"] as const) {
+        expect(t(k).length).toBeGreaterThan(0);
+        expect(t(k)).not.toBe(k);
+      }
+    }
   });
 });

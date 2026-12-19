@@ -1415,3 +1415,22 @@ footer{padding-inline:10px;box-sizing:border-box}
 .ind-hidden{opacity:.38}
 .beta-feedback-link{display:block;text-decoration:none;text-align:center}
 @media(max-width:640px){.pill-clats .premium-badge{display:none}}
+
+/* v0.18.0: sync indicator, first-run hint, favourites, object list */
+.sync-indicator { font-size: 11px; color: var(--muted, #a7b4c4); white-space: nowrap; }
+.sync-indicator.sync-error { color: #ffb74d; background: none; border: 1px solid rgba(255,183,77,.5); border-radius: 999px; padding: 2px 8px; cursor: pointer; }
+.sync-indicator.sync-synced { color: #26a69a; }
+.first-run-hint { display: flex; gap: 8px; align-items: center; padding: 6px 12px; flex-wrap: wrap; }
+.hint-chip { border: 1px solid rgba(201,162,75,.55); color: #e8c877; background: rgba(201,162,75,.08); border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+.app-version { color: var(--muted, #a7b4c4); font-size: 12px; }
+.fav-cell { position: relative; display: inline-flex; }
+.fav-cell .option { flex: 1; }
+.fav-star { background: none; border: none; color: #c9a24b; cursor: pointer; padding: 4px; align-self: center; }
+.ind-catalog-main { flex: 1; display: flex; justify-content: space-between; align-items: center; background: none; border: none; color: inherit; cursor: pointer; text-align: start; padding: 0; font: inherit; }
+.object-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.object-row { display: flex; align-items: center; gap: 2px; border-radius: 8px; padding: 2px 4px; }
+.object-row.selected { background: rgba(201,162,75,.14); }
+.object-main { flex: 1; display: flex; align-items: center; gap: 8px; background: none; border: none; color: inherit; cursor: pointer; text-align: start; font: inherit; font-size: 13px; padding: 6px 4px; min-width: 0; }
+.replay-date { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted, #a7b4c4); }
+.replay-date input { background: rgba(255,255,255,.06); color: inherit; border: 1px solid rgba(148,163,184,.3); border-radius: 8px; padding: 4px 8px; color-scheme: dark; }
+.alerts-expiry select { background: rgba(255,255,255,.06); color: inherit; border: 1px solid rgba(148,163,184,.3); border-radius: 8px; padding: 6px; color-scheme: dark; }

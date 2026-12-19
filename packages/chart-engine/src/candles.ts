@@ -48,3 +48,54 @@ export function mergeCandles(
   const candles = [...byTime.values()].sort((a, b) => a.time - b.time);
   return { candles, gaps: findGaps(candles, intervalMs) };
 }
+
+/** Hard bound on loaded history (memory/jank guard, not a product cap). */
+export const MAX_HISTORY_BARS = 5000;
+/** Initial history request size (Binance klines max is 1000). */
+export const INITIAL_HISTORY_BARS = 1000;
+
+/**
+ * Merge an older page (backfill) or any incoming page into the series,
+ * dedupe by open time (closed beats partial, as mergeCandles), and
+ * bound to the newest `max` bars. Pure; replay uses loaded history.
+ */
+export function mergeHistory(
+  prev: readonly Candle[],
+  incoming: readonly Candle[],
+  intervalMs: number,
+  max: number = MAX_HISTORY_BARS,
+): MergeResult {
+  const merged = mergeCandles(prev, incoming, intervalMs);
+  const candles = merged.candles.length > max
+    ? merged.candles.slice(-max) : merged.candles;
+  return { candles, gaps: findGaps(candles, intervalMs) };
+}
+
+/** Should the UI fetch an older page? True when the visible window
+ *  starts near the oldest loaded bar and the bound is not reached. */
+export function needsBackfill(
+  loadedBars: number, visibleStartIndex: number, max: number = MAX_HISTORY_BARS,
+): boolean {
+  return loadedBars > 0 && loadedBars < max && visibleStartIndex < 60;
+}
+
+/**
+ * Heikin-Ashi transform (display only — drawings/CLATS/alerts always
+ * use real candles). Slice-only: bar i depends on bars[0..i].
+ */
+export function heikinAshi(candles: readonly Candle[]): Candle[] {
+  const out: Candle[] = [];
+  for (let i = 0; i < candles.length; i++) {
+    const c = candles[i]!;
+    const close = (c.open + c.high + c.low + c.close) / 4;
+    const open = i === 0 ? (c.open + c.close) / 2
+      : (out[i - 1]!.open + out[i - 1]!.close) / 2;
+    out.push({
+      time: c.time, open, close,
+      high: Math.max(c.high, open, close),
+      low: Math.min(c.low, open, close),
+      volume: c.volume, ...(c.closed !== undefined ? { closed: c.closed } : {}),
+    });
+  }
+  return out;
+}

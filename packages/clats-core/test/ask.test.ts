@@ -105,9 +105,11 @@ describe("parseAsk", () => {
   it("handles clear, help and unsupported timeframes", () => {
     expect(parseAsk("clear the marks").kind).toBe("clear");
     expect(parseAsk("help").kind).toBe("help");
-    const w = parseAsk("weekly support");
+    const w = parseAsk("monthly support");
     expect(w.kind).toBe("unsupported-timeframe");
-    expect(parseAsk("1w levels").unsupported).toBe("1w");
+    expect(parseAsk("2w levels").unsupported).toBe("2w");
+    expect(parseAsk("weekly support").timeframes).toEqual(["1w"]); // v0.18
+    expect(parseAsk("30m support").timeframes).toEqual(["30m"]);
   });
 });
 
@@ -157,8 +159,8 @@ describe("answerAsk", () => {
     const u = parseAsk("SOL support");
     expect(u.kind).toBe("unsupported-symbol");
     expect(quickReply(u)![0]).toMatch(/SOL/);
-    const a = answerAsk(parseAsk("1w and 4h support"), { "4h": result }, "4h");
-    expect(a.lines[0]).toMatch(/1w isn't available/);
+    const a = answerAsk(parseAsk("2w and 4h support"), { "4h": result }, "4h");
+    expect(a.lines[0]).toMatch(/2w isn't available/);
   });
   it("adds a no-advice line when advice was asked for", () => {
     const a = answerAsk(parseAsk("should I buy? show support"), { "1h": result }, "1h");

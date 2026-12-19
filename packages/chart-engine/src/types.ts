@@ -15,15 +15,36 @@ export interface Candle {
   closed?: boolean;
 }
 
-export type Interval = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+export type Interval =
+  | "1m" | "3m" | "5m" | "15m" | "30m" | "1h" | "2h" | "4h" | "6h" | "12h" | "1d" | "1w";
+
+/** Every timeframe the feed can serve (all Binance-native intervals). */
+export const INTERVALS: readonly Interval[] = [
+  "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w",
+];
+export const isInterval = (v: unknown): v is Interval =>
+  typeof v === "string" && (INTERVALS as readonly string[]).includes(v);
+
+/** How price is drawn. Anchors/CLATS always use real candles. */
+export type ChartType = "candles" | "line" | "area" | "bars" | "heikin";
+export const CHART_TYPES: readonly ChartType[] = ["candles", "line", "area", "bars", "heikin"];
+export const validateChartType = (v: unknown): ChartType =>
+  typeof v === "string" && (CHART_TYPES as readonly string[]).includes(v)
+    ? (v as ChartType) : "candles";
 
 export const INTERVAL_MS: Record<Interval, number> = {
   "1m": 60_000,
+  "3m": 180_000,
   "5m": 300_000,
   "15m": 900_000,
+  "30m": 1_800_000,
   "1h": 3_600_000,
+  "2h": 7_200_000,
   "4h": 14_400_000,
+  "6h": 21_600_000,
+  "12h": 43_200_000,
   "1d": 86_400_000,
+  "1w": 604_800_000,
 };
 
 /** A point anchored to market coordinates, never to pixels. */

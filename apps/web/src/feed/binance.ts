@@ -1,4 +1,4 @@
-import type { Candle, Interval } from "@chartedlife/chart-engine";
+import { INITIAL_HISTORY_BARS, INTERVALS as ENGINE_INTERVALS, type Candle, type Interval } from "@chartedlife/chart-engine";
 
 export interface SymbolInfo {
   symbol: string;
@@ -41,7 +41,7 @@ export function symbolInfo(symbol: string): SymbolInfo {
   return { symbol, label: `${base} / USDT`, pair: symbol, note: "Not verified — tap to check on Binance", verified: false };
 }
 
-export const INTERVALS: Interval[] = ["1m", "5m", "15m", "1h", "4h", "1d"];
+export const INTERVALS: Interval[] = [...ENGINE_INTERVALS];
 
 const REST = "https://data-api.binance.vision/api/v3/klines";
 const WS = "wss://data-stream.binance.vision/ws";
@@ -56,14 +56,20 @@ export function marketOf(pair: string): Market {
   return SYMBOLS.find((s) => s.pair === pair)?.market ?? "spot";
 }
 
+export interface KlineWindow { startTime?: number; endTime?: number; limit?: number }
+
 export async function fetchKlines(
   pair: string,
   interval: Interval,
-  startTime?: number,
+  window: number | KlineWindow = {},
 ): Promise<Candle[]> {
-  const start = startTime !== undefined ? `&startTime=${startTime}` : "";
+  // Legacy callers passed a bare startTime number.
+  const w: KlineWindow = typeof window === "number" ? { startTime: window } : window;
+  const limit = Math.min(1000, Math.max(1, w.limit ?? INITIAL_HISTORY_BARS));
+  const start = w.startTime !== undefined ? `&startTime=${w.startTime}` : "";
+  const end = w.endTime !== undefined ? `&endTime=${w.endTime}` : "";
   const base = marketOf(pair) === "futures" ? FUTURES_REST : REST;
-  const res = await fetch(`${base}?symbol=${pair}&interval=${interval}&limit=500${start}`);
+  const res = await fetch(`${base}?symbol=${pair}&interval=${interval}&limit=${limit}${start}${end}`);
   if (!res.ok) {
     throw new Error(
       res.status === 451
@@ -191,20 +197,24 @@ export async function validateSymbol(pair: string): Promise<void> {
 export function connectWatchlist(
   pairsIn: string[],
   onTick: (pair: string, t: Ticker) => void,
+  onStatus?: (connected: boolean) => void,
 ): () => void {
   const unique = [...new Set(pairsIn)];
-  const closers = [
-    openTickerStream(
-      unique.filter((p) => marketOf(p) === "spot"),
-      "wss://data-stream.binance.vision/stream",
-      onTick,
-    ),
-    openTickerStream(
-      unique.filter((p) => marketOf(p) === "futures"),
-      FUTURES_STREAM,
-      onTick,
-    ),
-  ];
+  // Connected only when every non-empty stream is open, so the alerts
+  // panel can honestly say checking is paused while reconnecting.
+  const groups = [
+    unique.filter((p) => marketOf(p) === "spot"),
+    unique.filter((p) => marketOf(p) === "futures"),
+  ].filter((g) => g.length > 0);
+  if (groups.length === 0) { onStatus?.(true); return () => {}; }
+  const openState = groups.map(() => false);
+  const report = () => onStatus?.(openState.every(Boolean));
+  const closers = groups.map((group, i) => openTickerStream(
+    group,
+    marketOf(group[0]!) === "futures" ? FUTURES_STREAM : "wss://data-stream.binance.vision/stream",
+    onTick,
+    (open) => { openState[i] = open; report(); },
+  ));
   return () => closers.forEach((close) => close());
 }
 
@@ -212,6 +222,7 @@ function openTickerStream(
   pairsIn: string[],
   baseUrl: string,
   onTick: (pair: string, t: Ticker) => void,
+  onStatus?: (open: boolean) => void,
 ): () => void {
   const pairs = pairsIn.map((p) => p.toLowerCase());
   if (pairs.length === 0) return () => {};
@@ -221,6 +232,7 @@ function openTickerStream(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const open = () => {
     ws = new WebSocket(`${baseUrl}?streams=${streams}`);
+    ws.onopen = () => onStatus?.(true);
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(String(ev.data)) as {
@@ -238,6 +250,7 @@ function openTickerStream(
       }
     };
     ws.onclose = () => {
+      onStatus?.(false);
       if (!closed) timer = setTimeout(open, 3000);
     };
     ws.onerror = () => ws?.close();

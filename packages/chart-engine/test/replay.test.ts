@@ -73,10 +73,12 @@ describe("bar replay", () => {
     expect(replayIntervalMs(1)).toBe(1000);
     expect(replayIntervalMs(2)).toBe(500);
     expect(replayIntervalMs(5)).toBe(200);
+    expect(replayIntervalMs(0.25)).toBe(4000);
+    expect(replayIntervalMs(10)).toBe(100);
     let s = createReplay(100, 0);
     const seen: number[] = [];
-    for (let i = 0; i < 4; i++) { s = replayCycleSpeed(s); seen.push(s.speed); }
-    expect(seen).toEqual([2, 5, 0.5, 1]);
+    for (let i = 0; i < 6; i++) { s = replayCycleSpeed(s); seen.push(s.speed); }
+    expect(seen).toEqual([2, 5, 10, 0.25, 0.5, 1]);
     expect(replaySetSpeed(s, 5).speed).toBe(5);
   });
 

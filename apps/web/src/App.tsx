@@ -3,13 +3,13 @@ import {
   DEFAULT_DRAWING_STYLE, INTERVAL_MS, alertsPausedForReplay, cloneDrawing, createReplay,
   decodeShareHash, encodeShareHash, replayChartReservePx, shareFooterLines,
   shareImageFileName, shareImageMode, type ShareImageMode,
-  drawingStyle, evaluateAlerts, findGaps, mergeCandles, normalizeSymbolInput, rearmAlert,
+  drawingStyle, evaluateAlerts, findGaps, normalizeSymbolInput, rearmAlert,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
   basketLevel, frankfurterUrl, fxCacheIsFresh, mergeFxCache, parseFrankfurterRates, validateFxCache,
-  addIndicatorInstance, indicatorInstanceLabel, instancesToLegacySettings, mergeDrawingBuckets, mergeIndicatorInstances, migrateIndicatorSettings, nextToolSelection, patchIndicatorInstance, removeIndicatorInstance, searchIndicatorCatalog, validateAlerts, validateDrawings, validateDrawingStyle, validateIndicatorInstances, validateIndicatorSettings, validateLanguage, validateWatchlist,
+  addIndicatorInstance, indicatorInstanceLabel, instancesToLegacySettings, mergeDrawingBuckets, mergeHistory, mergeIndicatorInstances, migrateIndicatorSettings, needsBackfill, nextToolSelection, patchIndicatorInstance, removeIndicatorInstance, replayIndexForTime, searchIndicatorCatalog, toggleFavourite, validateAlerts, validateChartType, validateDrawings, validateDrawingStyle, validateFavourites, validateIndicatorInstances, validateIndicatorSettings, validateLanguage, validateWatchlist,
   languageDir, languageLocale, type Language,
-  type Candle, type Drawing, type DrawingStyle, type Interval, type LineStyle, type PriceAlert,
+  type Candle, type ChartType, type Drawing, type DrawingStyle, type Favourites, type Interval, type LineStyle, type PriceAlert,
   type FxCache, type IndicatorInstance, type ReplayState,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
@@ -28,7 +28,7 @@ import {
   deleteCloudState, fetchCloudState, markCloudDeletedFor, pushCloudState,
 } from "./auth/sync.js";
 import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
-import { AlertsPanel, formatAlertPrice } from "./alerts/AlertsPanel.js";
+import { AlertsPanel, formatAlertPrice, type NewAlertInput } from "./alerts/AlertsPanel.js";
 import { Icon, type IconName } from "./ui/icons.js";
 import { makeT, type StringKey } from "./i18n.js";
 
@@ -141,8 +141,15 @@ const initialSymbol = INITIAL_SHARE &&
 function syncedStateSignature(parts: {
   watchlist: unknown; alerts: unknown; style: unknown;
   indicators: unknown; showClats: unknown; lang: unknown;
+  chartType?: unknown; favourites?: unknown;
 }): string {
   return JSON.stringify({ ...parts, drawings: collectDrawings() });
+}
+
+/** datetime-local value in the viewer's timezone (not UTC). */
+function localDateTimeValue(time: number): string {
+  const d = new Date(time - new Date(time).getTimezoneOffset() * 60000);
+  return d.toISOString().slice(0, 16);
 }
 
 export function App() {
@@ -176,6 +183,33 @@ export function App() {
     validateIndicatorInstances(loadStored("chartedlife.indicatorInstances")) ??
     migrateIndicatorSettings(validateIndicatorSettings(loadStored("chartedlife.indicators"))));
   const legacyIndicators = useMemo(() => instancesToLegacySettings(indicators), [indicators]);
+  // Chart type + favourites (v0.18.0): persisted, synced additively
+  // under settings.chartType / settings.favourites; old clients ignore.
+  const [chartType, setChartType] = useState<ChartType>(() =>
+    validateChartType(loadStored("chartedlife.chartType")));
+  const [favourites, setFavourites] = useState<Favourites>(() =>
+    validateFavourites(loadStored("chartedlife.favourites")));
+  const prefsDirtyRef = useRef(false);
+  const chooseChartType = useCallback((next: ChartType) => {
+    prefsDirtyRef.current = true;
+    setChartType(next);
+    saveJson("chartedlife.chartType", next);
+  }, []);
+  const updateFavourites = useCallback((fn: (prev: Favourites) => Favourites) => {
+    prefsDirtyRef.current = true;
+    setFavourites((prev) => { const next = fn(prev); saveJson("chartedlife.favourites", next); return next; });
+  }, []);
+  // Visible sync state (outside profile) + ticker-stream honesty.
+  const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced" | "error" | "paused">("idle");
+  const [syncRetryNonce, setSyncRetryNonce] = useState(0);
+  const [tickerLive, setTickerLive] = useState(true);
+  const [backfilling, setBackfilling] = useState(false);
+  const [firstRunHint, setFirstRunHint] = useState<boolean>(() =>
+    loadStored("chartedlife.firstRunHintSeen") !== true);
+  const dismissFirstRunHint = useCallback(() => {
+    setFirstRunHint(false);
+    saveJson("chartedlife.firstRunHintSeen", true);
+  }, []);
   const [indicatorQuery, setIndicatorQuery] = useState("");
   // Set when the user changes indicators/CLATS while the sign-in cloud
   // fetch is still in flight: their latest choice wins over the fetch.
@@ -502,8 +536,8 @@ export function App() {
   // Delete-tombstone hold: while set and the synced-state signature is
   // unchanged, debounced pushes are suppressed (see signature helper).
   const pushHoldRef = useRef<{ userId: string; signature: string } | null>(null);
-  const stateRef = useRef({ watchlist, style, indicators, showClats, alerts, lang });
-  stateRef.current = { watchlist, style, indicators, showClats, alerts, lang };
+  const stateRef = useRef({ watchlist, style, indicators, showClats, alerts, lang, chartType, favourites });
+  stateRef.current = { watchlist, style, indicators, showClats, alerts, lang, chartType, favourites };
   // L2: on sign-in, cloud wins if present; first time, import this
   // device — unless this account deleted its cloud data on this
   // device (tombstone), in which case import is suppressed.
@@ -512,10 +546,12 @@ export function App() {
       syncReadyRef.current = null;
       initialSyncForRef.current = null;
       pushHoldRef.current = null;
+      setSyncStatus("idle");
       return;
     }
     if (initialSyncForRef.current === cloudUser.id) return;
     initialSyncForRef.current = cloudUser.id;
+    setSyncStatus("syncing");
     let cancelled = false;
     let completed = false;
     void (async () => {
@@ -536,6 +572,16 @@ export function App() {
               saveIndicators(merged);
             }
             if (typeof st.showClats === "boolean") { setShowClats(st.showClats); saveJson("chartedlife.showClats", st.showClats); }
+            if (!prefsDirtyRef.current) {
+              if (st.chartType !== undefined) {
+                const ct = validateChartType(st.chartType);
+                setChartType(ct); saveJson("chartedlife.chartType", ct);
+              }
+              if (st.favourites !== undefined) {
+                const fav = validateFavourites(st.favourites);
+                setFavourites(fav); saveJson("chartedlife.favourites", fav);
+              }
+            }
             if (st.language !== undefined && !langDirtyRef.current) {
               const cloudLang = validateLanguage(st.language);
               setLang(cloudLang);
@@ -544,6 +590,7 @@ export function App() {
           }
           if (st?.style) setStyle(validateDrawingStyle(st.style, DEFAULT_DRAWING_STYLE));
           clearCloudDeletedFor(cloudUser.id);
+          setSyncStatus("synced");
           setSyncMsg(t("syncedAccount")); setSyncAt(Date.now());
         } else if (cloudDeletedFor() === cloudUser.id) {
           // Tombstone: cloud is empty because the user deleted it.
@@ -553,21 +600,24 @@ export function App() {
             userId: cloudUser.id,
             signature: syncedStateSignature(stateRef.current),
           };
+          setSyncStatus("paused");
           setSyncMsg(t("syncPausedAfterDelete"));
         } else {
           const cur = stateRef.current;
           await pushCloudState(cloudUser.id, {
             watchlist: cur.watchlist, drawings: collectDrawings(), alerts: cur.alerts,
-            settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang },
+            settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang, chartType: cur.chartType, favourites: cur.favourites },
           });
           clearCloudDeletedFor(cloudUser.id);
-          if (!cancelled) setSyncMsg(t("importedDevice")); setSyncAt(Date.now());
+          if (!cancelled) { setSyncStatus("synced"); setSyncMsg(t("importedDevice")); }
+          setSyncAt(Date.now());
         }
         syncReadyRef.current = cloudUser.id;
         completed = true;
       } catch (e) {
         if (!cancelled) {
           initialSyncForRef.current = null; // allow retry on next auth event
+          setSyncStatus("error");
           setSyncMsg(t("syncUnavailable", { error: e instanceof Error ? e.message : "error" }));
         }
       }
@@ -581,12 +631,12 @@ export function App() {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cloudUser]);
+  }, [cloudUser, syncRetryNonce]);
   // L2: debounced push on change.
   useEffect(() => {
     if (!cloudUser || syncReadyRef.current !== cloudUser.id) return;
     const signature = syncedStateSignature(
-      { watchlist, alerts, style, indicators, showClats, lang });
+      { watchlist, alerts, style, indicators, showClats, lang, chartType, favourites });
     const hold = pushHoldRef.current;
     if (hold?.userId === cloudUser.id && hold.signature === signature) return;
     const timer = setTimeout(() => {
@@ -596,19 +646,31 @@ export function App() {
       if (syncReadyRef.current !== cloudUser.id) return;
       const h = pushHoldRef.current;
       if (h?.userId === cloudUser.id && h.signature === signature) return;
+      setSyncStatus("syncing");
       void pushCloudState(cloudUser.id, {
         watchlist, drawings: collectDrawings(), alerts,
-        settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang },
+        settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites },
       }).then(() => {
         if (pushHoldRef.current?.userId === cloudUser.id) {
           pushHoldRef.current = null;
           clearCloudDeletedFor(cloudUser.id);
         }
+        setSyncStatus("synced");
         setSyncMsg(t("synced")); setSyncAt(Date.now());
-      }).catch(() => setSyncMsg(t("syncFailed")));
+      }).catch(() => { setSyncStatus("error"); setSyncMsg(t("syncFailed")); });
     }, 1200);
     return () => clearTimeout(timer);
-  }, [cloudUser, watchlist, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, t]);
+  }, [cloudUser, watchlist, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, syncRetryNonce, t]);
+
+  const retrySync = useCallback(() => {
+    // Initial sync failed: allow it to run again. Push failed: the
+    // nonce re-runs the debounced push with current state.
+    if (cloudUser && syncReadyRef.current !== cloudUser.id) {
+      initialSyncForRef.current = null;
+    }
+    setSyncStatus("syncing");
+    setSyncRetryNonce((n) => n + 1);
+  }, [cloudUser]);
 
   // Live mini-tickers cover the watchlist plus every symbol with an
   // active alert, so alerts evaluate even off-watchlist while open.
@@ -622,7 +684,7 @@ export function App() {
   const watchPairsKey = watchPairs.join(",");
   useEffect(
     () => connectWatchlist(watchPairsKey ? watchPairsKey.split(",") : [], (pair, t) =>
-      setTickers((prev) => ({ ...prev, [pair]: t }))),
+      setTickers((prev) => ({ ...prev, [pair]: t })), setTickerLive),
     [watchPairsKey],
   );
 
@@ -644,7 +706,7 @@ export function App() {
         closeWs = connectKlines(info.pair!, interval, (c) => {
           if (seqRef.current !== seq) return;
           setCandles((prev) =>
-            mergeCandles(prev, [c], INTERVAL_MS[interval]).candles.slice(-500));
+            mergeHistory(prev, [c], INTERVAL_MS[interval]).candles);
         }, (s) => {
           if (seqRef.current === seq) setStatus(s);
         }, () => {
@@ -655,7 +717,7 @@ export function App() {
             .then((rows) => {
               if (seqRef.current !== seq) return;
               setCandles((prev) =>
-                mergeCandles(prev, rows, INTERVAL_MS[interval]).candles.slice(-500));
+                mergeHistory(prev, rows, INTERVAL_MS[interval]).candles);
             })
             .catch(() => { /* gap indicator stays visible until backfill succeeds */ });
         });
@@ -667,6 +729,31 @@ export function App() {
       });
     return () => closeWs?.();
   }, [info, interval]);
+
+  // Older-history backfill: when the visible window nears the oldest
+  // loaded bar, fetch the previous page (endTime paging) and merge.
+  // Bounded by MAX_HISTORY_BARS in mergeHistory; one fetch in flight;
+  // never during replay (snapshot must not shift).
+  const backfillRef = useRef<string | null>(null);
+  const onVisibleStartChange = useCallback((startIndex: number) => {
+    if (replay || !info.pair) return;
+    const loaded = candlesRef.current;
+    if (!needsBackfill(loaded.length, startIndex)) return;
+    const oldest = loaded[0];
+    if (!oldest) return;
+    const key = `${symbol}:${interval}:${oldest.time}`;
+    if (backfillRef.current === key) return;
+    backfillRef.current = key;
+    const seq = seqRef.current;
+    setBackfilling(true);
+    fetchKlines(info.pair, interval, { endTime: oldest.time - 1, limit: 1000 })
+      .then((rows) => {
+        if (seqRef.current !== seq || rows.length === 0) return;
+        setCandles((prev) => mergeHistory(prev, rows, INTERVAL_MS[interval]).candles);
+      })
+      .catch(() => { /* keep loaded history; gap note stays honest */ })
+      .finally(() => { if (seqRef.current === seq) setBackfilling(false); });
+  }, [replay, info.pair, symbol, interval]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -775,13 +862,13 @@ export function App() {
       app: "ChartedLife Charts", exportedAt: new Date().toISOString(),
       account: cloudUser?.email ?? null, localProfile: profile || null,
       watchlist, drawings: collectDrawings(), alerts,
-      settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang },
+      settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites },
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url; a.download = "chartedlife-my-data.json"; a.click();
     URL.revokeObjectURL(url);
-  }, [cloudUser, profile, watchlist, style, indicators, legacyIndicators, showClats, alerts, lang]);
+  }, [cloudUser, profile, watchlist, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites]);
   const deleteMyCloudData = useCallback(async () => {
     if (!cloudUser) return;
     try {
@@ -957,13 +1044,15 @@ export function App() {
       const pair = symbolInfo(a.symbol).pair;
       if (pair && tickers[pair]) priceBySymbol[a.symbol] = tickers[pair].price;
     }
-    if (liveLast) priceBySymbol[symbol] = liveLast.close;
+    // Ticker stream only: when it drops, no prices arrive and nothing
+    // fires on stale data — exactly what the alerts panel copy says.
     const result = evaluateAlerts(alerts, priceBySymbol, alertPrevPrices.current, Date.now());
     alertPrevPrices.current = result.prevPrices;
+    // Apply state changes even without a trigger (expiry pauses).
+    if (result.alerts.some((a, i) => a !== alerts[i])) setAlerts(result.alerts);
     if (result.triggered.length === 0) return;
-    setAlerts(result.alerts);
     const lines = result.triggered.map((a) =>
-      `${symbolInfo(a.symbol).label} ${a.condition === "touch" ? t("touched") : t("crossed", { condition: t(a.condition === "above" ? "above" : "below") })} ${formatAlertPrice(a.price)}` +
+      `${symbolInfo(a.symbol).label} ${a.condition === "touch" || a.condition === "cross" ? t("touched") : a.condition === "pct" ? t("condPct", { pct: a.pct ?? 0 }) : t("crossed", { condition: t(a.condition === "above" ? "above" : "below") })} ${formatAlertPrice(a.price)}` +
       (a.triggerPrice !== undefined ? ` · ${t("nowPrice", { price: formatAlertPrice(a.triggerPrice) })}` : "") +
       (a.note ? ` · ${a.note}` : ""));
     window.clearTimeout(alertToastTimer.current);
@@ -976,13 +1065,23 @@ export function App() {
     }
   }, [alerts, tickers, liveLast, symbol, replay, t]);
 
-  const createAlert = useCallback((condition: "above" | "below", price: number, note: string) => {
+  const createAlert = useCallback((input: NewAlertInput) => {
     const alert: PriceAlert = {
-      id: crypto.randomUUID(), symbol, condition, price,
-      ...(note ? { note } : {}), state: "active", createdAt: Date.now(),
+      id: crypto.randomUUID(), symbol, condition: input.condition, price: input.price,
+      ...(input.note ? { note: input.note } : {}),
+      ...(input.pct !== undefined ? { pct: input.pct } : {}),
+      ...(input.repeat ? { repeat: true } : {}),
+      ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
+      state: "active", createdAt: Date.now(),
     };
     setAlerts((prev) => [alert, ...prev]);
-    showNotice(t("alertSetCross", { label: info.label, condition: t(condition === "above" ? "above" : "below"), price: formatAlertPrice(price) }));
+    showNotice(input.condition === "pct"
+      ? t("alertSetCross", { label: info.label, condition: t("condPct", { pct: input.pct ?? 0 }), price: formatAlertPrice(input.price) })
+      : t("alertSetCross", {
+          label: info.label,
+          condition: t(input.condition === "cross" ? "condCross" : input.condition === "above" ? "above" : "below"),
+          price: formatAlertPrice(input.price),
+        }));
   }, [symbol, info.label, showNotice, t]);
   const createLineAlert = useCallback((price: number) => {
     const alert: PriceAlert = {
@@ -1002,8 +1101,12 @@ export function App() {
   }, []);
   const togglePauseAlert = useCallback((id: string) => {
     alertPrevPrices.current.delete(id); // resume starts from a fresh baseline
-    setAlerts((prev) => prev.map((a) =>
-      a.id === id ? { ...a, state: a.state === "paused" ? "active" : "paused" } : a));
+    setAlerts((prev) => prev.map((a) => {
+      if (a.id !== id) return a;
+      if (a.state !== "paused") return { ...a, state: "paused" as const };
+      const { expiresAt: _x, expired: _e, ...rest } = a;
+      return { ...rest, state: "active" as const };
+    }));
   }, []);
   const rearm = useCallback((id: string) => {
     alertPrevPrices.current.delete(id);
@@ -1278,6 +1381,17 @@ export function App() {
         <div className={`status status-${replay ? "replay" : status}`}>
           <span className="dot" /> {replay ? "REPLAY" : t(status === "live" ? "statusLive" : status === "loading" ? "statusLoading" : status === "reconnecting" ? "statusReconnecting" : status === "error" ? "statusError" : "statusNotConnected")}
         </div>
+        {cloudUser && syncStatus !== "idle" && (
+          syncStatus === "error" ? (
+            <button className="sync-indicator sync-error" onClick={retrySync} role="status">
+              {t("syncErrorRetry")}
+            </button>
+          ) : (
+            <span className={`sync-indicator sync-${syncStatus}`} role="status">
+              {t(syncStatus === "syncing" ? "syncSyncing" : syncStatus === "paused" ? "syncPaused" : "syncSynced")}
+            </span>
+          )
+        )}
       </header>
       {(replay || replayPicking) && last ? (
         <section className="pulse-strip pulse-replay" aria-label={t("replayControls")}>
@@ -1319,6 +1433,22 @@ export function App() {
       </section>
       )}
       </div>
+      {firstRunHint && !replay && (
+        <div className="first-run-hint" role="note" aria-label={t("firstRunHint")}>
+          <button className="hint-chip" onClick={() => { dismissFirstRunHint(); setOpenPanel("tools"); }}>
+            {t("hintDraw")}
+          </button>
+          <button className="hint-chip" onClick={() => { dismissFirstRunHint(); setOpenPanel("clats"); }}>
+            {t("hintClats")}
+          </button>
+          <button className="hint-chip" onClick={() => { dismissFirstRunHint(); setProfileOpen(true); }}>
+            {t("hintSignIn")}
+          </button>
+          <button className="icon-btn" aria-label={t("hintDismiss")} onClick={dismissFirstRunHint}>
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
       {profileOpen && (
         <div className="profile-panel" role="dialog" aria-label={t("profile")}>
           <button className="option" data-panel-root onClick={() => { setProfileOpen(false); setOpenPanel("plan"); }}>
@@ -1379,6 +1509,7 @@ export function App() {
           <a className="option beta-feedback-link" href="https://docs.google.com/forms/d/e/1FAIpQLScgv9u2osU2Feco8KGE_eftrNQ2nWiD78P1Qs9sJ8r3DbP2Hg/viewform" target="_blank" rel="noreferrer">
             {t("betaFeedback")}
           </a>
+          <p className="app-version">{t("appVersion")}</p>
           <div className="lang-row" role="group" aria-label={t("language")}>
             <span>{t("language")}</span>
             <button className={lang === "en" ? "option selected" : "option"} aria-pressed={lang === "en"} onClick={() => chooseLanguage("en")}>English</button>
@@ -1437,14 +1568,49 @@ export function App() {
         {openPanel === "timeframe" && (
           <div className="panel panel-timeframe" role="menu" aria-label={t("timeframe")}>
             <div className="panel-head"><h3>{t("timeframe")}</h3><button className="panel-close" aria-label={t("closePanelNamed", { name: t("timeframe") })} onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
+            {favourites.intervals.length > 0 && (
+              <>
+                <div className="panel-group-label">{t("favourites")}</div>
+                <div className="panel-grid">
+                  {favourites.intervals.map((i) => (
+                    <button key={i} className={i === interval ? "option selected" : "option"}
+                      onClick={() => { exitReplay(); setCandles([]); setStatus("loading"); setInterval(i); setOpenPanel(null); }}>
+                      ★ {i}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             <div className="panel-grid">
               {INTERVALS.map((i) => (
-                <button
-                  key={i}
-                  className={i === interval ? "option selected" : "option"}
-                  onClick={() => { exitReplay(); setCandles([]); setStatus("loading"); setInterval(i); setOpenPanel(null); }}
-                >
-                  {i}
+                <span key={i} className="fav-cell">
+                  <button
+                    className={i === interval ? "option selected" : "option"}
+                    onClick={() => { exitReplay(); setCandles([]); setStatus("loading"); setInterval(i); setOpenPanel(null); }}
+                  >
+                    {i}
+                  </button>
+                  <button
+                    className="fav-star"
+                    aria-pressed={favourites.intervals.includes(i)}
+                    aria-label={t(favourites.intervals.includes(i) ? "removeFavourite" : "addFavourite", { name: i })}
+                    onClick={() => updateFavourites((f) => ({ ...f, intervals: toggleFavourite(f.intervals, i) }))}
+                  >
+                    <Icon name={favourites.intervals.includes(i) ? "starFilled" : "star"} size={14} />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="panel-group-label">{t("chartType")}</div>
+            <div className="panel-grid">
+              {([
+                ["candles", "typeCandles"], ["line", "typeLine"], ["area", "typeArea"],
+                ["bars", "typeBars"], ["heikin", "typeHeikin"],
+              ] as const).map(([id, label]) => (
+                <button key={id} className={chartType === id ? "option selected" : "option"}
+                  aria-pressed={chartType === id}
+                  onClick={() => { chooseChartType(id); setOpenPanel(null); }}>
+                  {t(label)}
                 </button>
               ))}
             </div>
@@ -1460,17 +1626,32 @@ export function App() {
               onChange={(e) => setIndicatorQuery(e.target.value)}
             />
             <div className="ind-catalog">
-              {searchIndicatorCatalog(indicatorQuery).map((entry) => (
-                <button key={entry.kind} type="button" className="ind-catalog-row"
-                  aria-label={t("addIndicator", { name: entry.name })}
-                  onClick={() => {
-                    const next = addIndicatorInstance(indicators, entry.kind, crypto.randomUUID());
-                    if (next.length === indicators.length) { showNotice(t("indicatorLimit")); return; }
-                    updateIndicators(() => next);
-                  }}>
-                  <span>{entry.name}<small className="toggle-sub">{t(entry.kind === "ema" ? "emaSub" : entry.kind === "vwap" ? "vwapSub" : entry.kind === "rsi" ? "rsiSub" : "macdSub")}</small></span>
-                  <Icon name="plus" size={18} />
-                </button>
+              {[...searchIndicatorCatalog(indicatorQuery)]
+                .sort((a, b) => Number(favourites.indicators.includes(b.kind)) - Number(favourites.indicators.includes(a.kind)))
+                .map((entry) => (
+                <div key={entry.kind} className="ind-catalog-row">
+                  <button type="button" className="ind-catalog-main"
+                    aria-label={t("addIndicator", { name: entry.name })}
+                    onClick={() => {
+                      const next = addIndicatorInstance(indicators, entry.kind, crypto.randomUUID());
+                      if (next.length === indicators.length) { showNotice(t("indicatorLimit")); return; }
+                      updateIndicators(() => next);
+                    }}>
+                    <span>{entry.name}<small className="toggle-sub">{t(
+                      entry.kind === "ema" ? "emaSub" : entry.kind === "sma" ? "smaSub"
+                      : entry.kind === "bollinger" ? "bollingerSub" : entry.kind === "vwap" ? "vwapSub"
+                      : entry.kind === "rsi" ? "rsiSub" : entry.kind === "atr" ? "atrSub"
+                      : entry.kind === "stochastic" ? "stochasticSub" : entry.kind === "adx" ? "adxSub"
+                      : "macdSub")}</small></span>
+                    <Icon name="plus" size={18} />
+                  </button>
+                  <button type="button" className="fav-star"
+                    aria-pressed={favourites.indicators.includes(entry.kind)}
+                    aria-label={t(favourites.indicators.includes(entry.kind) ? "removeFavourite" : "addFavourite", { name: entry.name })}
+                    onClick={() => updateFavourites((f) => ({ ...f, indicators: toggleFavourite(f.indicators, entry.kind) }))}>
+                    <Icon name={favourites.indicators.includes(entry.kind) ? "starFilled" : "star"} size={16} />
+                  </button>
+                </div>
               ))}
               {searchIndicatorCatalog(indicatorQuery).length === 0 && (
                 <p className="plan-note">{t("noIndicatorMatch")}</p>
@@ -1495,11 +1676,25 @@ export function App() {
                   onClick={() => updateIndicators((prev) => removeIndicatorInstance(prev, inst.id))}>
                   <Icon name="trash" size={18} />
                 </button>
-                {(inst.kind === "ema" || inst.kind === "rsi") && (
-                  <label>{t("period")}<input type="number" min={1} max={inst.kind === "ema" ? 500 : 100} inputMode="numeric" dir="ltr"
+                {(inst.kind === "ema" || inst.kind === "sma" || inst.kind === "bollinger" ||
+                  inst.kind === "rsi" || inst.kind === "atr" || inst.kind === "stochastic" ||
+                  inst.kind === "adx") && (
+                  <label>{t("period")}<input type="number" min={1} max={inst.kind === "ema" || inst.kind === "sma" ? 500 : 100} inputMode="numeric" dir="ltr"
                     aria-label={`${indicatorInstanceLabel(inst)} ${t("period")}`}
                     value={inst.params.period ?? 14}
                     onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { period: Number(e.target.value) } }))} /></label>
+                )}
+                {inst.kind === "bollinger" && (
+                  <label>{t("mult")}<input type="number" min={0.1} max={5} step={0.1} inputMode="decimal" dir="ltr"
+                    aria-label={`${indicatorInstanceLabel(inst)} ${t("mult")}`}
+                    value={inst.params.mult ?? 2}
+                    onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { mult: Number(e.target.value) } }))} /></label>
+                )}
+                {inst.kind === "stochastic" && (
+                  <label>{t("smooth")}<input type="number" min={1} max={20} inputMode="numeric" dir="ltr"
+                    aria-label={`${indicatorInstanceLabel(inst)} ${t("smooth")}`}
+                    value={inst.params.smooth ?? 3}
+                    onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { smooth: Number(e.target.value) } }))} /></label>
                 )}
                 {inst.kind === "macd" && (<>
                   <label>{t("fast")}<input type="number" min={1} max={100} inputMode="numeric" dir="ltr" aria-label="MACD fast period"
@@ -1596,6 +1791,7 @@ export function App() {
         <strong dir="ltr">{info.label}</strong> · <bdi dir="ltr">{interval}</bdi>
         {last && <> · {replay ? t("replayWord") : t("last")} <bdi dir="ltr">{last.close.toLocaleString(locale)}</bdi></>}
         <span className="note">{info.verified === false && validated.has(symbol) ? t("binanceChecked") : symbolNote(info)}</span>
+        {backfilling && <span className="note" role="status">{t("loadingOlder")}</span>}
         {gaps.length > 0 && (
           <span className="gap-note" role="status">
             ⚠ {t("dataGap", { n: gaps.length })}
@@ -1656,6 +1852,8 @@ export function App() {
               scaleResetSignal={scaleReset}
               onSelectedBounds={setSelectedBounds}
               onDraggingChange={setDraggingDrawing}
+              chartType={chartType}
+              onVisibleStartChange={onVisibleStartChange}
             />
           ) : (
             <div className="empty">
@@ -1841,43 +2039,101 @@ export function App() {
             {openPanel === "tools" && (
               <div className="panel tools-sheet" role="menu" aria-label={t("drawingTools")}>
                 <div className="panel-head"><h3>{t("drawingTools")}</h3><button className="panel-close" aria-label={t("closePanelNamed", { name: t("drawingTools") })} onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
+                {favourites.tools.length > 0 && (
+                  <>
+                    <div className="panel-group-label">{t("favourites")}</div>
+                    <div className="panel-grid">
+                      {favourites.tools.map((toolId) => {
+                        const def = TOOL_GROUPS.flatMap((g) => g.tools).find((x) => x.id === toolId);
+                        if (!def) return null;
+                        return (
+                          <button key={toolId} className={toolId === tool ? "option selected" : "option"}
+                            aria-pressed={toolId === tool} onClick={() => chooseTool(toolId)}>
+                            ★ {t(def.label)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
                 {TOOL_GROUPS.map((g) => (
                   <div key={g.label}>
                     <div className="panel-group-label">{t(g.label)}</div>
                     <div className="panel-grid">
                       {g.tools.map((toolDef) => (
-                        <button
-                          key={toolDef.id}
-                          className={toolDef.id === tool ? "option selected" : "option"}
-                          aria-pressed={toolDef.id === tool}
-                          onClick={() => chooseTool(toolDef.id)}
-                        >
-                          {t(toolDef.label)}
-                        </button>
+                        <span key={toolDef.id} className="fav-cell">
+                          <button
+                            className={toolDef.id === tool ? "option selected" : "option"}
+                            aria-pressed={toolDef.id === tool}
+                            onClick={() => chooseTool(toolDef.id)}
+                          >
+                            {t(toolDef.label)}
+                          </button>
+                          <button
+                            className="fav-star"
+                            aria-pressed={favourites.tools.includes(toolDef.id)}
+                            aria-label={t(favourites.tools.includes(toolDef.id) ? "removeFavourite" : "addFavourite", { name: t(toolDef.label) })}
+                            onClick={() => updateFavourites((f) => ({ ...f, tools: toggleFavourite(f.tools, toolDef.id) }))}
+                          >
+                            <Icon name={favourites.tools.includes(toolDef.id) ? "starFilled" : "star"} size={14} />
+                          </button>
+                        </span>
                       ))}
                     </div>
                   </div>
                 ))}
-                {drawings.some((d) => d.hidden) && (
-                  <>
-                    <div className="panel-group-label">{t("hiddenDrawings", { n: drawings.filter((d) => d.hidden).length })}</div>
-                    <div className="hidden-list">
-                    {drawings.filter((d) => d.hidden).map((d) => (
-                      <div key={d.id} className="hidden-row">
-                        <span className="hidden-label">
+                <div className="panel-group-label">{t("drawingsList", { n: drawings.length })}</div>
+                <p className="plan-note">{t("drawingsCapNote")}</p>
+                {drawings.length === 0 && <p className="plan-note">{t("drawingsListEmpty")}</p>}
+                <div className="object-list">
+                  {drawings.map((d) => {
+                    const label = t(TOOL_GROUPS.flatMap((g) => g.tools).find((x) => x.id === d.kind)?.label ?? "toolCursor");
+                    return (
+                      <div key={d.id} className={`object-row${d.id === selectedId ? " selected" : ""}`}>
+                        <button
+                          className="object-main"
+                          aria-pressed={d.id === selectedId}
+                          onClick={() => {
+                            if (d.hidden) updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: false } : x)));
+                            setSelectedId(d.id);
+                            setOpenPanel(null);
+                          }}
+                        >
                           <span className="hidden-dot" style={{ background: drawingStyle(d).color }} />
-                          {d.kind} · <bdi dir="ltr">{d.a.price.toLocaleString(locale)}</bdi>{d.locked ? ` · ${t("locked")}` : ""}{d.text ? ` · ${d.text}` : ""}
-                        </span>
-                        <button className="mini-btn" onClick={() => {
-                          updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: false } : x)));
-                          setSelectedId(d.id);
-                          setOpenPanel(null);
-                        }}>{t("show")}</button>
+                          <span>{label} · <bdi dir="ltr">{d.a.price.toLocaleString(locale)}</bdi>
+                            {d.text ? ` · ${d.text}` : ""}{d.locked ? ` · ${t("locked")}` : ""}</span>
+                        </button>
+                        <button className="icon-btn" aria-label={`${d.hidden ? t("show") : t("hide")} ${label}`}
+                          aria-pressed={!d.hidden}
+                          onClick={() => updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: !x.hidden } : x)))}>
+                          <Icon name="eye" size={16} />
+                        </button>
+                        <button className="icon-btn" aria-label={`${d.locked ? t("unlock") : t("lock")} ${label}`}
+                          aria-pressed={!!d.locked}
+                          onClick={() => updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, locked: !x.locked } : x)))}>
+                          <Icon name="lock" size={16} />
+                        </button>
+                        <button className="icon-btn" aria-label={`${t("clone")} ${label}`}
+                          onClick={() => {
+                            const copy = cloneDrawing(d, crypto.randomUUID(), interval);
+                            updateDrawings([...drawings, copy]);
+                            setSelectedId(copy.id);
+                          }}>
+                          <Icon name="clone" size={16} />
+                        </button>
+                        <button className="icon-btn" aria-label={`${t("deleteSelected")} ${label}`}
+                          onClick={() => {
+                            if (d.locked) { showNotice(t("lockedUnlockDelete")); return; }
+                            offerUndo(t("drawingDeleted"));
+                            updateDrawings(drawings.filter((x) => x.id !== d.id));
+                            if (selectedId === d.id) setSelectedId(null);
+                          }}>
+                          <Icon name="trash" size={16} />
+                        </button>
                       </div>
-                    ))}
-                    </div>
-                  </>
-                )}
+                    );
+                  })}
+                </div>
                 <div className="sheet-actions">
                   <button
                     className="option"
@@ -1959,6 +2215,22 @@ export function App() {
                 </button>
                 <button className="replay-exit" onClick={exitReplay}>{t("exit")}</button>
               </div>
+              <label className="replay-date">
+                {t("jumpToDate")}
+                <input
+                  type="datetime-local"
+                  aria-label={t("jumpToDate")}
+                  min={localDateTimeValue(replay.snapshot[0]!.time)}
+                  max={localDateTimeValue(replay.snapshot[replay.snapshot.length - 1]!.time)}
+                  onChange={(e) => {
+                    const when = Date.parse(e.target.value);
+                    if (!Number.isFinite(when)) return;
+                    setReplay((r) => (r
+                      ? { ...r, state: replaySeek(r.state, replayIndexForTime(r.snapshot, when)) }
+                      : r));
+                  }}
+                />
+              </label>
 <small className="replay-note">{t("replayNote")}</small>
             </div>
           )}
@@ -2030,6 +2302,7 @@ export function App() {
             symbolLabel={info.label}
             currentPrice={!replay && info.pair && liveLast ? liveLast.close : null}
             replayPaused={replay !== null}
+            streamDown={!tickerLive}
             hlines={drawings
               .filter((d) => d.kind === "hline" && !d.hidden)
               .map((d) => ({ id: d.id, price: d.a.price, text: d.text }))}

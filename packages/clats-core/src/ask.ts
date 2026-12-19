@@ -9,7 +9,7 @@
 import { fmtPrice, type ClatsAnalysis, type ClatsMark } from "./marks.js";
 import type { LinesAnalysis } from "./lines.js";
 
-export type AskTimeframe = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+export type AskTimeframe = "1m" | "3m" | "5m" | "15m" | "30m" | "1h" | "2h" | "4h" | "6h" | "12h" | "1d" | "1w";
 export type AskTopic = "levels" | "trendlines" | "channel" | "zones" | "gaps" | "liquidity" | "structure";
 
 export interface AskRequest {
@@ -28,9 +28,10 @@ export interface AskRequest {
   unsupported?: string;
 }
 
-const TF_ORDER: AskTimeframe[] = ["1d", "4h", "1h", "15m", "5m", "1m"];
+const TF_ORDER: AskTimeframe[] = ["1w", "1d", "12h", "6h", "4h", "2h", "1h", "30m", "15m", "5m", "3m", "1m"];
 export const TF_LABEL: Record<AskTimeframe, string> = {
-  "1m": "1m", "5m": "5m", "15m": "15m", "1h": "1H", "4h": "4H", "1d": "1D",
+  "1m": "1m", "3m": "3m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1H",
+  "2h": "2H", "4h": "4H", "6h": "6H", "12h": "12H", "1d": "1D", "1w": "1W",
 };
 export const FULL_ANALYSIS_TIMEFRAMES: AskTimeframe[] = ["1d", "4h", "1h", "15m"];
 
@@ -59,7 +60,7 @@ const SYMBOLS: [RegExp, string][] = [
 
 function toTimeframe(n: number, unit: "m" | "h" | "d" | "w"): AskTimeframe | null {
   const key = `${n}${unit}`;
-  return (["1m", "5m", "15m", "1h", "4h", "1d"] as string[]).includes(key) ? (key as AskTimeframe) : null;
+  return (["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"] as string[]).includes(key) ? (key as AskTimeframe) : null;
 }
 
 const UNIT: Record<string, "m" | "h" | "d" | "w"> = {
@@ -90,7 +91,8 @@ export function parseAsk(input: string): AskRequest {
   }
   if (/\bhourly\b/.test(text)) tfs.add("1h");
   if (/\bdaily\b/.test(text)) tfs.add("1d");
-  if (/\b(weekly|monthly)\b/.test(text)) req.unsupported ??= /\bweekly\b/.test(text) ? "weekly" : "monthly";
+  if (/\bweekly\b/.test(text)) tfs.add("1w");
+  if (/\bmonthly\b/.test(text)) req.unsupported ??= "monthly";
   req.timeframes = TF_ORDER.filter((t) => tfs.has(t));
 
   req.topics = TOPIC_PATTERNS.filter(([, re]) => re.test(text)).map(([t]) => t);

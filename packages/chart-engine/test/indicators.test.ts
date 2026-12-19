@@ -104,9 +104,9 @@ describe("indicator instances (v0.17.0 library)", () => {
     expect(migrateIndicatorSettings({ ...DEFAULT_INDICATOR_SETTINGS, showEma: false })).toEqual([]);
   });
   it("search filters catalog by name and keyword", () => {
-    expect(searchIndicatorCatalog("").length).toBe(4);
+    expect(searchIndicatorCatalog("").length).toBe(9); // v0.18 catalog
     expect(searchIndicatorCatalog("ema").map((e) => e.kind)).toEqual(["ema"]);
-    expect(searchIndicatorCatalog("momentum").map((e) => e.kind)).toEqual(["rsi"]);
+    expect(searchIndicatorCatalog("momentum").map((e) => e.kind)).toEqual(["rsi", "stochastic"]);
     expect(searchIndicatorCatalog("zzz")).toEqual([]);
   });
   it("add allows duplicates, remove/patch work, caps hold", () => {

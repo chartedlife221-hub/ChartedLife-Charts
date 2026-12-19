@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { PriceAlert } from "@chartedlife/chart-engine";
+import { alertLevel, type AlertCondition, type PriceAlert } from "@chartedlife/chart-engine";
 import { symbolInfo } from "../feed/binance.js";
 import { Icon } from "../ui/icons.js";
 import { makeT, type Language } from "../i18n.js";
@@ -10,7 +10,19 @@ export function formatAlertPrice(price: number): string {
   });
 }
 
-const CONDITION_KEY = { above: "condAbove", below: "condBelow", touch: "condTouch" } as const;
+const CONDITION_KEY = {
+  above: "condAbove", below: "condBelow", touch: "condTouch",
+  cross: "condCross", pct: "condPct",
+} as const;
+
+export interface NewAlertInput {
+  condition: Exclude<AlertCondition, "touch">;
+  price: number;
+  note: string;
+  pct?: number;
+  repeat?: boolean;
+  expiresAt?: number;
+}
 
 export interface HLineOption {
   id: string;
@@ -29,7 +41,9 @@ interface Props {
   replayPaused?: boolean;
   hlines: HLineOption[];
   notifPermission: NotificationPermission | "unsupported";
-  onCreate: (condition: "above" | "below", price: number, note: string) => void;
+  onCreate: (input: NewAlertInput) => void;
+  /** Ticker stream down: checking paused, say so plainly. */
+  streamDown?: boolean;
   onCreateFromLine: (price: number) => void;
   onDelete: (id: string) => void;
   onTogglePause: (id: string) => void;
@@ -41,11 +55,14 @@ interface Props {
 export function AlertsPanel(props: Props) {
   const t = makeT(props.lang);
   const {
-    alerts, symbol, symbolLabel, currentPrice, replayPaused, hlines, notifPermission,
+    alerts, symbol, symbolLabel, currentPrice, replayPaused, streamDown, hlines, notifPermission,
     onCreate, onCreateFromLine, onDelete, onTogglePause, onRearm,
     onRequestNotifications, onClose,
   } = props;
-  const [condition, setCondition] = useState<"above" | "below">("above");
+  const [condition, setCondition] = useState<NewAlertInput["condition"]>("above");
+  const [pctText, setPctText] = useState("");
+  const [repeat, setRepeat] = useState(false);
+  const [expiry, setExpiry] = useState("never");
   const [priceText, setPriceText] = useState("");
   const [note, setNote] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -59,18 +76,33 @@ export function AlertsPanel(props: Props) {
 
   const parsed = Number(priceText.replace(/,/g, ""));
   const priceValid = Number.isFinite(parsed) && parsed > 0;
+  const pct = Number(pctText.replace(/,/g, ""));
+  const pctValid = Number.isFinite(pct) && pct !== 0 && pct > -100 && pct <= 1000;
   const alreadyPast =
     priceValid && currentPrice !== null &&
     ((condition === "above" && currentPrice >= parsed) ||
       (condition === "below" && currentPrice <= parsed));
 
   const submit = () => {
-    if (!priceValid) {
+    if (condition === "pct") {
+      if (!pctValid || currentPrice === null) { setFormError(t("pctInvalid")); return; }
+    } else if (!priceValid) {
       setFormError(t("enterPrice"));
       return;
     }
-    onCreate(condition, parsed, note.trim());
+    const expiryMs = expiry === "1h" ? 3_600_000 : expiry === "1d" ? 86_400_000
+      : expiry === "1w" ? 604_800_000 : undefined;
+    onCreate({
+      condition,
+      // pct: price holds the creation reference the % is measured from.
+      price: condition === "pct" ? currentPrice! : parsed,
+      note: note.trim(),
+      ...(condition === "pct" ? { pct } : {}),
+      ...(repeat ? { repeat: true } : {}),
+      ...(expiryMs ? { expiresAt: Date.now() + expiryMs } : {}),
+    });
     setPriceText(""); // clear so a second tap cannot duplicate the alert
+    setPctText("");
     setNote("");
     setFormError(null);
   };
@@ -89,6 +121,9 @@ export function AlertsPanel(props: Props) {
           <button className="icon-btn drawer-close" aria-label={t("closeAlerts")} onClick={onClose}><Icon name="close" /></button>
         </div>
 <p className="alerts-note">{t("alertsIntro")}</p>
+        {streamDown && !replayPaused && (
+          <p className="alerts-note" role="status">{t("alertsStreamDown")}</p>
+        )}
 
         <div className="panel-group-label">{t("newAlert", { label: symbolLabel })}</div>
         {currentPrice === null ? (
@@ -97,30 +132,42 @@ export function AlertsPanel(props: Props) {
           <>
             <p className="alerts-note">{t("lastPrice", { price: formatAlertPrice(currentPrice) })}</p>
             <div className="alerts-cond" role="group" aria-label={t("alertCondition")}>
-              <button
-                className={condition === "above" ? "option selected" : "option"}
-                aria-pressed={condition === "above"}
-                onClick={() => setCondition("above")}
-              >
-                {t("crossesAbove")}
-              </button>
-              <button
-                className={condition === "below" ? "option selected" : "option"}
-                aria-pressed={condition === "below"}
-                onClick={() => setCondition("below")}
-              >
-                {t("crossesBelow")}
-              </button>
+              {([
+                ["above", "crossesAbove"], ["below", "crossesBelow"],
+                ["cross", "crossesEither"], ["pct", "pctMove"],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  className={condition === id ? "option selected" : "option"}
+                  aria-pressed={condition === id}
+                  onClick={() => setCondition(id)}
+                >
+                  {t(label)}
+                </button>
+              ))}
             </div>
-            <label className="alerts-field">
-              {t("price")}
-              <input
-                value={priceText}
-                inputMode="decimal"
-                aria-label={t("alertPrice")}
-                onChange={(e) => { setPriceText(e.target.value); setFormError(null); }}
-              />
-            </label>
+            {condition === "pct" ? (
+              <label className="alerts-field">
+                {t("pctLabel")}
+                <input
+                  value={pctText}
+                  inputMode="decimal"
+                  dir="ltr"
+                  aria-label={t("pctLabel")}
+                  onChange={(e) => { setPctText(e.target.value); setFormError(null); }}
+                />
+              </label>
+            ) : (
+              <label className="alerts-field">
+                {t("price")}
+                <input
+                  value={priceText}
+                  inputMode="decimal"
+                  aria-label={t("alertPrice")}
+                  onChange={(e) => { setPriceText(e.target.value); setFormError(null); }}
+                />
+              </label>
+            )}
             <label className="alerts-field">
               {t("noteOptional")}
               <input
@@ -137,6 +184,25 @@ export function AlertsPanel(props: Props) {
               </p>
             )}
             {formError && <p className="alerts-error" role="alert">{formError}</p>}
+            <div className="alerts-cond">
+              <button
+                className={repeat ? "option selected" : "option"}
+                aria-pressed={repeat}
+                onClick={() => setRepeat((r) => !r)}
+              >
+                {t("repeatAlert")}
+              </button>
+              <label className="alerts-field alerts-expiry">
+                {t("expiryLabel")}
+                <select value={expiry} aria-label={t("expiryLabel")}
+                  onChange={(e) => setExpiry(e.target.value)}>
+                  <option value="never">{t("expiryNever")}</option>
+                  <option value="1h">{t("expiry1h")}</option>
+                  <option value="1d">{t("expiry1d")}</option>
+                  <option value="1w">{t("expiry1w")}</option>
+                </select>
+              </label>
+            </div>
             <button className="option selected alerts-create" onClick={submit}>
               {t("createAlert")}
             </button>
@@ -174,12 +240,18 @@ export function AlertsPanel(props: Props) {
             <span className="alert-main">
               <b>{symbolInfo(a.symbol).label}</b>
               <small>
-                {t(CONDITION_KEY[a.condition])} <bdi dir="ltr">{formatAlertPrice(a.price)}</bdi>
+                {a.condition === "pct"
+                  ? <>{t("condPct", { pct: a.pct ?? 0 })} <bdi dir="ltr">{formatAlertPrice(a.price)}</bdi>
+                      {" → "}<bdi dir="ltr">{formatAlertPrice(alertLevel(a))}</bdi></>
+                  : <>{t(CONDITION_KEY[a.condition])} <bdi dir="ltr">{formatAlertPrice(a.price)}</bdi></>}
+                {a.repeat ? ` · ${t("repeatBadge")}` : ""}
+                {a.expired ? ` · ${t("expiredBadge")}` : ""}
+                {a.expiresAt && !a.expired ? ` · ${t("expiresAt", { when: new Date(a.expiresAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) })}` : ""}
                 {a.fromDrawing ? ` · ${t("fromLine")}` : ""}
                 {a.note ? ` · ${a.note}` : ""}
               </small>
               <small className="alert-state">
-                {a.state === "active" && t("activeChecking")}
+                {a.state === "active" && t(streamDown ? "activePausedStream" : "activeChecking")}
                 {a.state === "paused" && t("paused")}
                 {a.state === "triggered" && (
                   <>

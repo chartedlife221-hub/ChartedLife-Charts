@@ -68,6 +68,112 @@ export function atrSeries(candles: readonly Candle[], period = 14): (number | nu
   return out;
 }
 
+
+/** Simple moving average of closes. Null until `period` closes exist. */
+export function smaSeries(candles: readonly Candle[], period: number): (number | null)[] {
+  if (period < 1) throw new Error("SMA period must be >= 1");
+  const out: (number | null)[] = new Array(candles.length).fill(null);
+  let sum = 0;
+  for (let i = 0; i < candles.length; i++) {
+    sum += candles[i]!.close;
+    if (i >= period) sum -= candles[i - period]!.close;
+    if (i >= period - 1) out[i] = sum / period;
+  }
+  return out;
+}
+
+export interface BollingerSeries {
+  upper: (number | null)[]; middle: (number | null)[]; lower: (number | null)[];
+}
+/** Bollinger Bands(period, mult): SMA +/- mult * population stdev. */
+export function bollingerSeries(candles: readonly Candle[], period = 20, mult = 2): BollingerSeries {
+  if (period < 1 || !(mult > 0)) throw new Error("Bollinger needs period >= 1, mult > 0");
+  const middle = smaSeries(candles, period);
+  const upper: (number | null)[] = new Array(candles.length).fill(null);
+  const lower: (number | null)[] = new Array(candles.length).fill(null);
+  for (let i = period - 1; i < candles.length; i++) {
+    const m = middle[i]!;
+    let sq = 0;
+    for (let j = i - period + 1; j <= i; j++) sq += (candles[j]!.close - m) ** 2;
+    const sd = Math.sqrt(sq / period);
+    upper[i] = m + mult * sd;
+    lower[i] = m - mult * sd;
+  }
+  return { upper, middle, lower };
+}
+
+export interface StochasticSeries { k: (number | null)[]; d: (number | null)[] }
+/** Stochastic %K(period) with %D = SMA(%K, smooth). Flat range -> 50. */
+export function stochasticSeries(candles: readonly Candle[], period = 14, smooth = 3): StochasticSeries {
+  if (period < 1 || smooth < 1) throw new Error("Stochastic needs period/smooth >= 1");
+  const k: (number | null)[] = new Array(candles.length).fill(null);
+  for (let i = period - 1; i < candles.length; i++) {
+    let hi = -Infinity; let lo = Infinity;
+    for (let j = i - period + 1; j <= i; j++) {
+      hi = Math.max(hi, candles[j]!.high);
+      lo = Math.min(lo, candles[j]!.low);
+    }
+    k[i] = hi === lo ? 50 : ((candles[i]!.close - lo) / (hi - lo)) * 100;
+  }
+  const d: (number | null)[] = new Array(candles.length).fill(null);
+  let sum = 0; let seen = 0;
+  for (let i = 0; i < k.length; i++) {
+    if (k[i] == null) continue;
+    sum += k[i]!; seen++;
+    if (seen > smooth) sum -= k[i - smooth]!;
+    if (seen >= smooth) d[i] = sum / smooth;
+  }
+  return { k, d };
+}
+
+export interface AdxSeries {
+  adx: (number | null)[]; plusDi: (number | null)[]; minusDi: (number | null)[];
+}
+/** Wilder ADX(period) with +DI/-DI. Null until enough bars to seed. */
+export function adxSeries(candles: readonly Candle[], period = 14): AdxSeries {
+  if (period < 1) throw new Error("ADX period must be >= 1");
+  const n = candles.length;
+  const adx: (number | null)[] = new Array(n).fill(null);
+  const plusDi: (number | null)[] = new Array(n).fill(null);
+  const minusDi: (number | null)[] = new Array(n).fill(null);
+  if (n <= period) return { adx, plusDi, minusDi };
+  let trSum = 0; let plusSum = 0; let minusSum = 0;
+  const dx: (number | null)[] = new Array(n).fill(null);
+  for (let i = 1; i < n; i++) {
+    const c = candles[i]!; const prev = candles[i - 1]!;
+    const up = c.high - prev.high;
+    const down = prev.low - c.low;
+    const plusDm = up > down && up > 0 ? up : 0;
+    const minusDm = down > up && down > 0 ? down : 0;
+    const tr = Math.max(c.high - c.low, Math.abs(c.high - prev.close), Math.abs(c.low - prev.close));
+    if (i <= period) { trSum += tr; plusSum += plusDm; minusSum += minusDm; }
+    else {
+      trSum = trSum - trSum / period + tr;
+      plusSum = plusSum - plusSum / period + plusDm;
+      minusSum = minusSum - minusSum / period + minusDm;
+    }
+    if (i >= period && trSum > 0) {
+      const pDi = (plusSum / trSum) * 100;
+      const mDi = (minusSum / trSum) * 100;
+      plusDi[i] = pDi; minusDi[i] = mDi;
+      const denom = pDi + mDi;
+      dx[i] = denom === 0 ? 0 : (Math.abs(pDi - mDi) / denom) * 100;
+    }
+  }
+  let seed = 0; let seen = 0; let value: number | null = null;
+  for (let i = 0; i < n; i++) {
+    if (dx[i] == null) continue;
+    if (value === null) {
+      seed += dx[i]!; seen++;
+      if (seen === period) { value = seed / period; adx[i] = value; }
+    } else {
+      value = (value * (period - 1) + dx[i]!) / period;
+      adx[i] = value;
+    }
+  }
+  return { adx, plusDi, minusDi };
+}
+
 export interface IndicatorSettings {
   showEma: boolean; emaFast: number; emaSlow: number;
   showRsi: boolean; rsiPeriod: number;
@@ -174,8 +280,8 @@ export function vwapSeries(candles: readonly Candle[]): (number | null)[] {
  * are allowed (EMA 20 + EMA 200), and each instance carries its own
  * params/visibility/color. Legacy IndicatorSettings migrate to
  * instances and are still derived back for old sync clients. */
-export type IndicatorKind = "ema" | "vwap" | "rsi" | "macd";
-export interface IndicatorParams { period?: number; fast?: number; slow?: number; signal?: number }
+export type IndicatorKind = "ema" | "sma" | "bollinger" | "vwap" | "rsi" | "macd" | "atr" | "stochastic" | "adx";
+export interface IndicatorParams { period?: number; fast?: number; slow?: number; signal?: number; mult?: number; smooth?: number }
 export interface IndicatorInstance {
   id: string; kind: IndicatorKind; visible: boolean;
   params: IndicatorParams; color: string;
@@ -190,6 +296,11 @@ export const INDICATOR_CATALOG: readonly IndicatorCatalogEntry[] = [
   { kind: "vwap", name: "VWAP", keywords: "volume weighted average price utc day", pane: false, defaults: {} },
   { kind: "rsi", name: "RSI", keywords: "relative strength index momentum", pane: true, defaults: { period: 14 } },
   { kind: "macd", name: "MACD", keywords: "moving average convergence divergence histogram", pane: true, defaults: { fast: 12, slow: 26, signal: 9 } },
+  { kind: "sma", name: "SMA", keywords: "simple moving average trend", pane: false, defaults: { period: 20 } },
+  { kind: "bollinger", name: "Bollinger Bands", keywords: "bollinger bands volatility bb", pane: false, defaults: { period: 20, mult: 2 } },
+  { kind: "atr", name: "ATR", keywords: "average true range volatility", pane: true, defaults: { period: 14 } },
+  { kind: "stochastic", name: "Stochastic", keywords: "stochastic oscillator momentum stoch", pane: true, defaults: { period: 14, smooth: 3 } },
+  { kind: "adx", name: "ADX", keywords: "average directional index trend strength di", pane: true, defaults: { period: 14 } },
 ];
 export const MAX_INDICATOR_INSTANCES = 12;
 /** Pane instances (RSI/MACD) stack, capped so the price pane survives. */
@@ -208,8 +319,17 @@ export function searchIndicatorCatalog(query: string): IndicatorCatalogEntry[] {
 function sanitizeParams(kind: IndicatorKind, raw: unknown): IndicatorParams {
   const p = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   const d = catalogEntry(kind).defaults;
-  if (kind === "ema") return { period: clampPeriod(p.period, d.period!, 500) };
-  if (kind === "rsi") return { period: clampPeriod(p.period, d.period!, 100) };
+  if (kind === "ema" || kind === "sma") return { period: clampPeriod(p.period, d.period!, 500) };
+  if (kind === "bollinger") return {
+    period: clampPeriod(p.period, d.period!, 200),
+    mult: typeof p.mult === "number" && Number.isFinite(p.mult)
+      ? Math.min(5, Math.max(0.1, Math.round(p.mult * 10) / 10)) : d.mult!,
+  };
+  if (kind === "stochastic") return {
+    period: clampPeriod(p.period, d.period!, 100),
+    smooth: clampPeriod(p.smooth, d.smooth!, 20),
+  };
+  if (kind === "rsi" || kind === "atr" || kind === "adx") return { period: clampPeriod(p.period, d.period!, 100) };
   if (kind === "macd") {
     let fast = clampPeriod(p.fast, d.fast!, 100);
     let slow = clampPeriod(p.slow, d.slow!, 200);
@@ -288,8 +408,13 @@ export function patchIndicatorInstance(
 export function indicatorInstanceLabel(inst: IndicatorInstance): string {
   const p = inst.params;
   if (inst.kind === "ema") return `EMA ${p.period}`;
+  if (inst.kind === "sma") return `SMA ${p.period}`;
+  if (inst.kind === "bollinger") return `BB ${p.period},${p.mult}`;
   if (inst.kind === "vwap") return "VWAP (UTC day)";
   if (inst.kind === "rsi") return `RSI ${p.period}`;
+  if (inst.kind === "atr") return `ATR ${p.period}`;
+  if (inst.kind === "stochastic") return `Stoch ${p.period},${p.smooth}`;
+  if (inst.kind === "adx") return `ADX ${p.period}`;
   return `MACD ${p.fast},${p.slow},${p.signal}`;
 }
 

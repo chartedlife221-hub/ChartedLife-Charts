@@ -6,7 +6,10 @@
  * and the UI copy says so plainly.
  */
 
-export type AlertCondition = "above" | "below" | "touch";
+/** above/below: cross level that way. touch/cross: either direction
+ *  (touch = from a drawing line). pct: move pct% from creation price
+ *  (price holds the reference, pct the signed threshold). */
+export type AlertCondition = "above" | "below" | "touch" | "cross" | "pct";
 export type AlertState = "active" | "paused" | "triggered";
 
 export interface PriceAlert {
@@ -21,6 +24,19 @@ export interface PriceAlert {
   triggerPrice?: number;
   /** Set when created from a horizontal-line drawing (price snapshot). */
   fromDrawing?: boolean;
+  /** pct only: signed percent move from `price` that fires the alert. */
+  pct?: number;
+  /** Repeat: stays active after firing, needs a fresh cross to re-fire. */
+  repeat?: boolean;
+  /** Optional expiry (ms epoch): pauses itself, never fires after. */
+  expiresAt?: number;
+  /** True when paused by expiry (vs user pause). */
+  expired?: boolean;
+}
+
+/** Level an alert fires at (pct resolves against its reference price). */
+export function alertLevel(a: Pick<PriceAlert, "condition" | "price" | "pct">): number {
+  return a.condition === "pct" && a.pct ? a.price * (1 + a.pct / 100) : a.price;
 }
 
 /** Sanity bound against corrupt/hostile storage, not a product cap. */
@@ -49,7 +65,11 @@ export function validateAlerts(input: unknown): PriceAlert[] {
     const { id, symbol, condition, price, note, state, createdAt } = item;
     if (typeof id !== "string" || id.length === 0 || id.length > 80 || seen.has(id)) continue;
     if (typeof symbol !== "string" || !SYMBOL_RE.test(symbol)) continue;
-    if (condition !== "above" && condition !== "below" && condition !== "touch") continue;
+    if (condition !== "above" && condition !== "below" && condition !== "touch" &&
+        condition !== "cross" && condition !== "pct") continue;
+    if (condition === "pct" &&
+        !(typeof item.pct === "number" && Number.isFinite(item.pct) &&
+          item.pct !== 0 && item.pct > -100 && item.pct <= 1000)) continue;
     if (!finitePositive(price)) continue;
     if (state !== "active" && state !== "paused" && state !== "triggered") continue;
     seen.add(id);
@@ -65,6 +85,10 @@ export function validateAlerts(input: unknown): PriceAlert[] {
     if (finitePositive(item.triggeredAt)) alert.triggeredAt = item.triggeredAt;
     if (finitePositive(item.triggerPrice)) alert.triggerPrice = item.triggerPrice;
     if (item.fromDrawing === true) alert.fromDrawing = true;
+    if (condition === "pct") alert.pct = item.pct as number;
+    if (item.repeat === true) alert.repeat = true;
+    if (finitePositive(item.expiresAt)) alert.expiresAt = item.expiresAt;
+    if (item.expired === true) alert.expired = true;
     out.push(alert);
     if (out.length >= MAX_ALERTS) break;
   }
@@ -87,6 +111,11 @@ export function crossed(condition: AlertCondition, level: number, prev: number, 
     case "below":
       return prev > level && now <= level;
     case "touch":
+    case "cross":
+      return (prev < level && now >= level) || (prev > level && now <= level);
+    case "pct":
+      // Direction comes from the sign of pct, handled by caller via
+      // alertLevel + crossedDirection; bare pct here means either way.
       return (prev < level && now >= level) || (prev > level && now <= level);
   }
 }
@@ -122,6 +151,10 @@ export function evaluateAlerts(
   let changed = false;
   const next = alerts.map((alert) => {
     if (alert.state !== "active") return alert;
+    if (alert.expiresAt !== undefined && now >= alert.expiresAt) {
+      changed = true;
+      return { ...alert, state: "paused" as const, expired: true };
+    }
     const price = priceBySymbol[alert.symbol];
     if (price === undefined || !Number.isFinite(price) || price <= 0) {
       const prev = prevPrices.get(alert.id);
@@ -131,11 +164,17 @@ export function evaluateAlerts(
     nextPrev.set(alert.id, price);
     const prev = prevPrices.get(alert.id);
     if (prev === undefined) return alert; // baseline tick, never fires
-    if (!crossed(alert.condition, alert.price, prev, price)) return alert;
+    const level = alertLevel(alert);
+    const hit = alert.condition === "pct"
+      ? crossed((alert.pct ?? 0) > 0 ? "above" : "below", level, prev, price)
+      : crossed(alert.condition, level, prev, price);
+    if (!hit) return alert;
     changed = true;
     const fired: PriceAlert = {
       ...alert,
-      state: "triggered",
+      // Repeat alerts stay active; baseline is already this tick's
+      // price, so they can only re-fire on a genuine fresh cross.
+      state: alert.repeat ? "active" : "triggered",
       triggeredAt: now,
       triggerPrice: price,
     };
@@ -147,6 +186,6 @@ export function evaluateAlerts(
 
 /** Re-arm a triggered (or paused) alert back to active, clearing trigger data. */
 export function rearmAlert(alert: PriceAlert): PriceAlert {
-  const { triggeredAt: _t, triggerPrice: _p, ...rest } = alert;
+  const { triggeredAt: _t, triggerPrice: _p, expired: _e, expiresAt: _x, ...rest } = alert;
   return { ...rest, state: "active" };
 }

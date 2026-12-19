@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  arrowHeadPoints, atrSeries, axisWidthPx, candleTimeRemaining, channelParallel,
+  adxSeries, arrowHeadPoints, atrSeries, axisWidthPx, bollingerSeries, candleTimeRemaining, channelParallel,
   defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  clampLabelX, decayVelocity, fibLevelLines, indicatorInstanceLabel, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
+  clampLabelX, decayVelocity, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
-  type Anchor, type Candle, type ChartView, type Drawing, type DrawingKind, type Tool,
+  type Anchor, type Candle, type ChartType, type ChartView, type Drawing, type DrawingKind, type Tool,
   type DrawingStyle, type IndicatorInstance, type Interval,
 } from "@chartedlife/chart-engine";
 import type { LayerDrawing } from "./clatsLayer.js";
@@ -46,6 +46,10 @@ interface Props {
   onPickCandle?: (index: number) => void;
   /** Bottom px reserved inside canvas geometry (replay controls). */
   bottomInsetPx?: number;
+  /** Price rendering style; anchors/CLATS always use real candles. */
+  chartType?: ChartType;
+  /** Visible window start index, for older-history backfill. */
+  onVisibleStartChange?: (startIndex: number) => void;
 }
 
 const UP = "#26a69a";
@@ -79,6 +83,35 @@ export function ChartCanvas(p: Props) {
   const [size, setSize] = useState({ w: 800, h: 500 });
   const [view, setView] = useState<ChartView>(() => defaultView(window.innerWidth));
   const viewTouchedRef = useRef(false);
+  // History growth must not move what the user is looking at: when
+  // older bars prepend (backfill) or new bars append while panned
+  // back, shift endOffset by the same count. Key remounts on
+  // symbol/interval, so refs never span series.
+  const prevSpanRef = useRef<{ first: number; last: number } | null>(null);
+  useEffect(() => {
+    const first = p.candles[0]?.time;
+    const lastT = p.candles.at(-1)?.time;
+    const prev = prevSpanRef.current;
+    if (first !== undefined && lastT !== undefined) {
+      if (prev) {
+        const stepMs = INTERVAL_MS[p.interval];
+        const prepended = Math.round((prev.first - first) / stepMs);
+        const appended = Math.round((lastT - prev.last) / stepMs);
+        if (prepended > 0 || appended > 0) {
+          setView((v) => ({
+            ...v,
+            endOffset: v.endOffset + Math.max(0, prepended) +
+              (v.endOffset > 0.5 ? Math.max(0, appended) : 0),
+          }));
+        }
+      }
+      prevSpanRef.current = { first, last: lastT };
+    }
+  }, [p.candles, p.interval]);
+  useEffect(() => {
+    p.onVisibleStartChange?.(Math.floor(p.candles.length - view.endOffset - view.visible));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view.endOffset, view.visible, p.candles.length]);
   const [textEdit, setTextEdit] = useState<{ anchor: Anchor; x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState("");
   const [hover, setHover] = useState<Hover | null>(null);
@@ -238,6 +271,8 @@ export function ChartCanvas(p: Props) {
     glow(size.w * 0.9, size.h * 1.02, size.w * 0.68, "rgba(90,140,235,0.08)");
     const g = geom();
     const last = p.candles.at(-1)!;
+    const chartType = p.chartType ?? "candles";
+    const display = chartType === "heikin" ? heikinAshi(p.candles) : p.candles;
     const lastY = priceToY(g.scale, last.close);
     const countdown = formatCountdown(candleTimeRemaining(last.time, p.interval, now));
 
@@ -264,39 +299,89 @@ export function ChartCanvas(p: Props) {
       ctx.fillStyle = c.close >= c.open ? "rgba(38,166,154,.45)" : "rgba(239,83,80,.45)";
       ctx.fillRect(g.xForIndex(i) - g.step * 0.32, volTop + g.volH - h, Math.max(1, g.step * 0.64), h);
     }
-    // Candles (live candle gets a brighter body + outline)
-    for (let i = g.start; i < g.end; i++) {
-      const c = p.candles[i]!;
-      const x = g.xForIndex(i);
-      const isLive = !p.replayMode && i === p.candles.length - 1;
-      const color = c.close >= c.open ? UP : DOWN;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = isLive ? 1.6 : 1;
+    // Price series by chart type. Drawings/CLATS anchors are in
+    // time+price space, so switching type never moves them; replay
+    // passes a slice, so every type is replay-safe.
+    if (chartType === "line" || chartType === "area") {
       ctx.beginPath();
-      ctx.moveTo(x, priceToY(g.scale, c.high));
-      ctx.lineTo(x, priceToY(g.scale, c.low));
-      ctx.stroke();
-      const y1 = priceToY(g.scale, Math.max(c.open, c.close));
-      const y2 = priceToY(g.scale, Math.min(c.open, c.close));
-      ctx.fillStyle = color;
-      ctx.fillRect(x - g.step * 0.32, y1, Math.max(1, g.step * 0.64), Math.max(1, y2 - y1));
-      if (isLive) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x - g.step * 0.32 - 1, y1 - 1, Math.max(1, g.step * 0.64) + 2, Math.max(1, y2 - y1) + 2);
+      for (let i = g.start; i < g.end; i++) {
+        const x = g.xForIndex(i);
+        const y = priceToY(g.scale, p.candles[i]!.close);
+        if (i === g.start) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
+      if (chartType === "area") {
+        const baseY = priceToY(g.scale, g.scale.min);
+        ctx.lineTo(g.xForIndex(g.end - 1), baseY);
+        ctx.lineTo(g.xForIndex(g.start), baseY);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(90,167,232,.18)";
+        ctx.fill();
+        ctx.beginPath();
+        for (let i = g.start; i < g.end; i++) {
+          const x = g.xForIndex(i);
+          const y = priceToY(g.scale, p.candles[i]!.close);
+          if (i === g.start) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+      }
+      ctx.strokeStyle = "#5aa7e8";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
       ctx.lineWidth = 1;
+    } else {
+      for (let i = g.start; i < g.end; i++) {
+        const c = display[i]!;
+        const x = g.xForIndex(i);
+        const isLive = !p.replayMode && i === p.candles.length - 1;
+        const color = c.close >= c.open ? UP : DOWN;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = isLive ? 1.6 : 1;
+        ctx.beginPath();
+        ctx.moveTo(x, priceToY(g.scale, c.high));
+        ctx.lineTo(x, priceToY(g.scale, c.low));
+        ctx.stroke();
+        if (chartType === "bars") {
+          const tick = Math.max(2, g.step * 0.32);
+          ctx.beginPath();
+          ctx.moveTo(x - tick, priceToY(g.scale, c.open));
+          ctx.lineTo(x, priceToY(g.scale, c.open));
+          ctx.moveTo(x, priceToY(g.scale, c.close));
+          ctx.lineTo(x + tick, priceToY(g.scale, c.close));
+          ctx.stroke();
+        } else {
+          const y1 = priceToY(g.scale, Math.max(c.open, c.close));
+          const y2 = priceToY(g.scale, Math.min(c.open, c.close));
+          ctx.fillStyle = color;
+          ctx.fillRect(x - g.step * 0.32, y1, Math.max(1, g.step * 0.64), Math.max(1, y2 - y1));
+          if (isLive) {
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x - g.step * 0.32 - 1, y1 - 1, Math.max(1, g.step * 0.64) + 2, Math.max(1, y2 - y1) + 2);
+          }
+        }
+        ctx.lineWidth = 1;
+      }
     }
     // Overlay instances (EMA/VWAP duplicates included), each with its
     // own color/params. Series read only the passed slice, so replay
     // shows exactly what was knowable at that bar.
     for (const inst of p.indicators) {
       if (!inst.visible || isPaneKind(inst.kind)) continue;
-      const series = inst.kind === "ema"
-        ? emaSeries(p.candles, inst.params.period ?? 20)
-        : vwapSeries(p.candles);
+      const seriesList: { series: (number | null)[]; width: number; alpha: number }[] =
+        inst.kind === "ema" ? [{ series: emaSeries(p.candles, inst.params.period ?? 20), width: 1.4, alpha: 1 }]
+        : inst.kind === "sma" ? [{ series: smaSeries(p.candles, inst.params.period ?? 20), width: 1.4, alpha: 1 }]
+        : inst.kind === "bollinger" ? (() => {
+            const b = bollingerSeries(p.candles, inst.params.period ?? 20, inst.params.mult ?? 2);
+            return [
+              { series: b.upper, width: 1.1, alpha: 0.75 },
+              { series: b.middle, width: 1.2, alpha: 0.9 },
+              { series: b.lower, width: 1.1, alpha: 0.75 },
+            ];
+          })()
+        : [{ series: vwapSeries(p.candles), width: 1.6, alpha: 1 }];
+      for (const { series, width, alpha } of seriesList) {
       ctx.strokeStyle = inst.color;
-      ctx.lineWidth = inst.kind === "vwap" ? 1.6 : 1.4;
+      ctx.lineWidth = width;
+      ctx.globalAlpha = alpha;
       ctx.beginPath();
       let started = false;
       for (let i = g.start; i < g.end; i++) {
@@ -308,6 +393,8 @@ export function ChartCanvas(p: Props) {
       }
       ctx.stroke();
       ctx.lineWidth = 1;
+      ctx.globalAlpha = 1;
+      }
     }
     // Pane instances stack below volume in list order (cap in geom).
     g.panes.forEach((inst, paneIdx) => {
@@ -378,6 +465,64 @@ export function ChartCanvas(p: Props) {
           indicatorInstanceLabel(inst) +
           (mLast != null ? ` · ${mLast.toFixed(2)}` : "") +
           (sLast != null ? ` / ${sLast.toFixed(2)}` : ""),
+          58, top + 14);
+      } else {
+        // ATR / Stochastic / ADX panes: line series, own scale.
+        const period = inst.params.period ?? 14;
+        const lines: { series: (number | null)[]; color: string }[] =
+          inst.kind === "atr" ? [{ series: atrSeries(p.candles, period), color: inst.color }]
+          : inst.kind === "stochastic" ? (() => {
+              const st = stochasticSeries(p.candles, period, inst.params.smooth ?? 3);
+              return [{ series: st.k, color: inst.color }, { series: st.d, color: "#ff9800" }];
+            })()
+          : (() => {
+              const a = adxSeries(p.candles, period);
+              return [
+                { series: a.adx, color: inst.color },
+                { series: a.plusDi, color: UP },
+                { series: a.minusDi, color: DOWN },
+              ];
+            })();
+        const fixed = inst.kind === "stochastic" ? { min: 0, max: 100 }
+          : inst.kind === "adx" ? { min: 0, max: 100 } : null;
+        let lo = fixed?.min ?? Infinity;
+        let hi = fixed?.max ?? -Infinity;
+        if (!fixed) {
+          for (const { series } of lines) {
+            for (let i = g.start; i < g.end; i++) {
+              const v = series[i];
+              if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+            }
+          }
+          if (!isFinite(lo)) { lo = 0; hi = 1; }
+          const padV = (hi - lo) * 0.1 || 1;
+          lo -= padV; hi += padV;
+        }
+        const yFor = (v: number) => top + g.paneH - ((v - lo) / (hi - lo)) * g.paneH;
+        if (inst.kind === "stochastic") {
+          ctx.strokeStyle = GRID;
+          for (const level of [20, 80]) {
+            ctx.beginPath(); ctx.moveTo(0, yFor(level)); ctx.lineTo(g.plotW, yFor(level)); ctx.stroke();
+          }
+        }
+        for (const { series, color } of lines) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          let started = false;
+          for (let i = g.start; i < g.end; i++) {
+            const v = series[i];
+            if (v == null) continue;
+            const x = g.xForIndex(i); const y = yFor(v);
+            if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.lineWidth = 1;
+        }
+        ctx.fillStyle = TEXT;
+        const lastV = [...lines[0]!.series].reverse().find((v) => v != null);
+        ctx.fillText(
+          indicatorInstanceLabel(inst) + (lastV != null ? ` · ${fmt(lastV)}` : ""),
           58, top + 14);
       }
     });
@@ -681,9 +826,9 @@ export function ChartCanvas(p: Props) {
       ctx.fillText(fmt(price), g.plotW + 6, ay);
     }
     g.panes.forEach((inst, i) => {
-      if (inst.kind !== "rsi") return;
+      if (inst.kind !== "rsi" && inst.kind !== "stochastic") return;
       const top = g.priceH + g.volH + i * g.paneH;
-      for (const level of [30, 70]) {
+      for (const level of inst.kind === "rsi" ? [30, 70] : [20, 80]) {
         ctx.fillText(String(level), g.plotW + 6, top + g.paneH - (level / 100) * g.paneH + 4);
       }
     });
@@ -782,7 +927,7 @@ export function ChartCanvas(p: Props) {
       handle(A.x, A.y, true);
       handle(B.x, B.y, true);
     }
-  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, size, view.visible, xyOf]);
+  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, size, view.visible, xyOf]);
 
   // ---- interaction -----------------------------------------------------
   const localPos = (e: React.PointerEvent) => {

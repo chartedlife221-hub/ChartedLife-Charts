@@ -11,7 +11,7 @@ import type { Candle } from "./types.js";
  */
 
 /** Playback speeds in bars per second. */
-export const REPLAY_SPEEDS = [0.5, 1, 2, 5] as const;
+export const REPLAY_SPEEDS = [0.25, 0.5, 1, 2, 5, 10] as const;
 export type ReplaySpeed = (typeof REPLAY_SPEEDS)[number];
 
 /** Default replay start: this many bars before the latest loaded bar. */
@@ -143,4 +143,15 @@ export function replayPlotHeightPx(canvasHeightPx: number, reservePx: number): n
 /** Date-axis label baseline y for a given plot height. */
 export function timeAxisBaselineY(plotHeightPx: number): number {
   return plotHeightPx - 6;
+}
+
+/** Index of the last bar at or before `time` (jump-to-date), clamped. */
+export function replayIndexForTime(candles: readonly Candle[], time: number): number {
+  if (candles.length === 0) return 0;
+  let lo = 0; let hi = candles.length - 1; let ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (candles[mid]!.time <= time) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return ans;
 }

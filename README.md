@@ -4,13 +4,13 @@ Own live charting system, built so CLATS (Charted Life Advanced Trading
 System) can run on charts we own — no TradingView subscription gate.
 **Charting and research only: no order placement, no profitability claims.**
 
-## What works today (v0.3.1)
+## What works today (v0.18.0 beta)
 
 - Live candlestick charts: **BTC/USDT, ETH/USDT** (Binance public feed),
   **GOLD via Binance XAUUSDT perpetual** (clearly labeled — tracks gold,
   *not* spot XAUUSD, trades 24/7), PAXG token still available,
   **DXY** in the watchlist with an honest "feed not connected" state.
-- Timeframes 1m / 5m / 15m / 1h / 4h / 1d, 500 candles + live updates,
+- Timeframes 1m-1w (12 intervals), 1,000 candles + pan-left backfill to 5,000 + live updates,
   reconnect with backoff, connection status, visible error states.
 - Own canvas chart engine: smooth pan, cursor-anchored wheel zoom,
   midpoint-anchored pinch zoom, +/- zoom buttons, double-tap reset,

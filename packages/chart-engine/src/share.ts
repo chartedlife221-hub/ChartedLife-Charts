@@ -16,7 +16,7 @@ export interface ShareView {
   clats: boolean;
 }
 
-const INTERVALS: readonly string[] = ["1m", "5m", "15m", "1h", "4h", "1d"];
+import { INTERVALS } from "./types.js";
 // Binance-style pair or a short builtin like DXY. Uppercase alphanumerics
 // only, so a share hash can never smuggle markup or extra params.
 const SYMBOL_RE = /^[A-Z0-9]{2,20}$/;
@@ -53,7 +53,7 @@ export function decodeShareHash(
   if (!symbol) return null;
 
   const rawTf = params.get("tf") ?? "";
-  const interval = (INTERVALS.includes(rawTf) ? rawTf : defaults?.interval) as
+  const interval = ((INTERVALS as readonly string[]).includes(rawTf) ? rawTf : defaults?.interval) as
     | Interval
     | undefined;
   if (!interval) return null;

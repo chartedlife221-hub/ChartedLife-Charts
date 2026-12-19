@@ -37,10 +37,12 @@ function Privacy({ t }: { t: TFunc }) {
       <h4>{t("legalGuest")}</h4>
       <p>You can use ChartedLife Charts without an account. As a guest, your watchlist, drawings, alerts and settings are stored only in your browser on this device (local storage). We do not receive them.</p>
       <h4>{t("legalAccount")}</h4>
-      <p>If you sign in with Google or an email magic link, authentication is handled by Supabase. We store your account email and one synced data record containing your watchlist, drawings, alerts and settings, so they follow you across devices. Row-level security means only your account can read or write your record.</p>
+      <p>If you sign in with Google or an email magic link, authentication is handled by Supabase. We store your account email and one synced data record containing your watchlist, drawings, alerts and settings, so they follow you across devices. Access is restricted by row-level security policies designed so that only your signed-in account can read or write your record; no system can promise absolute security, so export your data if you want your own copy.</p>
       <h4>{t("legalMarket")}</h4>
       <p>Charts use public Binance market data, requested directly from your browser. Binance may see your IP address as part of serving that data. GOLD is the Binance XAUUSDT perpetual contract — it tracks gold closely but is not spot XAUUSD.</p>
       <p>Pulse shows daily FX reference rates (USD/KWD and our USD Basket proxy, not DXY) from Frankfurter, requested directly from your browser; Frankfurter may see your IP address. No account or personal data is sent. These are daily reference rates, not live quotes.</p>
+      <h4>{t("legalFeedback")}</h4>
+      <p>The beta feedback form (Google Forms, linked from your profile) collects what you submit in it — for example your review, the email you choose to give for the beta record, and any quote you offer. Google processes form responses under its own privacy policy. We use responses to improve Charts and to record beta participation. We will only quote your words publicly if you give explicit quote consent in the form or to us directly; without that consent we do not publish your name, email, or review text. You can ask us to delete your form response by emailing us.</p>
       <h4>{t("legalNotDo")}</h4>
       <p>We do not sell your data, show ads, place trades, or connect to your broker or exchange account. CLATS analysis runs in your browser and describes the chart; it does not tell you to buy or sell.</p>
       <h4>{t("legalControl")}</h4>
@@ -62,6 +64,9 @@ function Terms({ t }: { t: TFunc }) {
       <p>CLATS marks zones and support/resistance and explains its reasoning. It never forces a buy or sell decision — the decision is always yours. Past marks do not predict future prices.</p>
       <h4>{t("legalYourAccount")}</h4>
       <p>You are responsible for your sign-in. You can export your data and delete your synced cloud data from your profile at any time. We may suspend accounts that abuse the service.</p>
+      <h4>Drawings and beta lifetime places</h4>
+      <p>Drawings are never the paywall. The free plan will always include at least 500 drawings per symbol — the same limit as beta — and drawings you have already made will always stay visible and exportable, whatever plan you are on.</p>
+      <p>For the beta lifetime places: full plan means the highest paid ChartedLife Charts plan as launched at paid launch, including every feature in that plan at launch, free for as long as Charts operates, tied to the beta Google account used for the qualifying review, one per person, for the first 100 qualifying honest reviews — positive or negative — in submission order. It excludes third-party data add-ons or pass-through costs, future separate products, and commercial/API use. If the plan is renamed or restructured, you move to the equivalent-or-better tier.</p>
       <h4>{t("legalWarranty")}</h4>
       <p>The service is provided as-is, free during beta, with no guarantee of availability or accuracy. To the extent permitted by law, we are not liable for trading losses or decisions made using this tool.</p>
       <h4>{t("legalContact")}</h4>

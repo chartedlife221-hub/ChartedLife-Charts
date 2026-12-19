@@ -9,7 +9,7 @@ import { CHALLENGE_IDS, CLATS_STAGES } from "@chartedlife/clats-core";
  */
 
 export const ALLOWED_SYMBOLS = ["BTCUSDT", "ETHUSDT", "PAXGUSDT"] as const;
-export const ALLOWED_INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
+export const ALLOWED_INTERVALS = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"] as const;
 
 const hits = new Map<string, { count: number; resetAt: number }>();
 
