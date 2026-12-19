@@ -23,7 +23,10 @@ import {
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
-import { applyDrawings, collectDrawings, deleteCloudState, fetchCloudState, pushCloudState } from "./auth/sync.js";
+import {
+  applyDrawings, clearCloudDeletedFor, cloudDeletedFor, collectDrawings,
+  deleteCloudState, fetchCloudState, markCloudDeletedFor, pushCloudState,
+} from "./auth/sync.js";
 import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
 import { AlertsPanel, formatAlertPrice } from "./alerts/AlertsPanel.js";
 import { Icon, type IconName } from "./ui/icons.js";
@@ -126,6 +129,21 @@ const INITIAL_SHARE = decodeShareHash(window.location.hash, {
 const initialSymbol = INITIAL_SHARE &&
   (SYMBOLS.some((x) => x.symbol === INITIAL_SHARE.symbol) || INITIAL_SHARE.symbol.endsWith("USDT"))
   ? INITIAL_SHARE.symbol : "BTCUSDT";
+
+/**
+ * Fingerprint of everything a cloud push would upload. Used by the
+ * delete-tombstone hold: after re-sign-in following a cloud delete,
+ * pushes stay held while this signature is unchanged, so signing in
+ * (or switching symbol, which does not change it) can never silently
+ * re-upload the pre-delete state. A real edit changes it and sync
+ * resumes — that edit is the user opting back in.
+ */
+function syncedStateSignature(parts: {
+  watchlist: unknown; alerts: unknown; style: unknown;
+  indicators: unknown; showClats: unknown; lang: unknown;
+}): string {
+  return JSON.stringify({ ...parts, drawings: collectDrawings() });
+}
 
 export function App() {
   const [symbol, setSymbol] = useState(initialSymbol);
@@ -476,12 +494,30 @@ export function App() {
   const [watchUndo, setWatchUndo] = useState<{ sym: string; index: number } | null>(null);
   const [alertUndo, setAlertUndo] = useState<PriceAlert | null>(null);
   const syncReadyRef = useRef<string | null>(null);
+  // User id whose initial sign-in sync already ran (or is running).
+  // Supabase emits a fresh user object on TOKEN_REFRESHED (~hourly);
+  // without this guard the effect re-fetched and cloud-wins overwrote
+  // any local edit whose debounced push had not landed yet.
+  const initialSyncForRef = useRef<string | null>(null);
+  // Delete-tombstone hold: while set and the synced-state signature is
+  // unchanged, debounced pushes are suppressed (see signature helper).
+  const pushHoldRef = useRef<{ userId: string; signature: string } | null>(null);
   const stateRef = useRef({ watchlist, style, indicators, showClats, alerts, lang });
   stateRef.current = { watchlist, style, indicators, showClats, alerts, lang };
-  // L2: on sign-in, cloud wins if present; first time, import this device.
+  // L2: on sign-in, cloud wins if present; first time, import this
+  // device — unless this account deleted its cloud data on this
+  // device (tombstone), in which case import is suppressed.
   useEffect(() => {
-    if (!cloudUser) { syncReadyRef.current = null; return; }
+    if (!cloudUser) {
+      syncReadyRef.current = null;
+      initialSyncForRef.current = null;
+      pushHoldRef.current = null;
+      return;
+    }
+    if (initialSyncForRef.current === cloudUser.id) return;
+    initialSyncForRef.current = cloudUser.id;
     let cancelled = false;
+    let completed = false;
     void (async () => {
       try {
         const cloud = await fetchCloudState(cloudUser.id);
@@ -507,31 +543,69 @@ export function App() {
             }
           }
           if (st?.style) setStyle(validateDrawingStyle(st.style, DEFAULT_DRAWING_STYLE));
+          clearCloudDeletedFor(cloudUser.id);
           setSyncMsg(t("syncedAccount")); setSyncAt(Date.now());
+        } else if (cloudDeletedFor() === cloudUser.id) {
+          // Tombstone: cloud is empty because the user deleted it.
+          // Do not import this device. Local data stays local-only
+          // until a real edit changes the signature and sync resumes.
+          pushHoldRef.current = {
+            userId: cloudUser.id,
+            signature: syncedStateSignature(stateRef.current),
+          };
+          setSyncMsg(t("syncPausedAfterDelete"));
         } else {
           const cur = stateRef.current;
           await pushCloudState(cloudUser.id, {
             watchlist: cur.watchlist, drawings: collectDrawings(), alerts: cur.alerts,
             settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang },
           });
+          clearCloudDeletedFor(cloudUser.id);
           if (!cancelled) setSyncMsg(t("importedDevice")); setSyncAt(Date.now());
         }
         syncReadyRef.current = cloudUser.id;
+        completed = true;
       } catch (e) {
-        if (!cancelled) setSyncMsg(t("syncUnavailable", { error: e instanceof Error ? e.message : "error" }));
+        if (!cancelled) {
+          initialSyncForRef.current = null; // allow retry on next auth event
+          setSyncMsg(t("syncUnavailable", { error: e instanceof Error ? e.message : "error" }));
+        }
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      // If this run was cut short (StrictMode remount, auth object
+      // replaced mid-fetch), let the next run redo initial sync.
+      if (!completed && initialSyncForRef.current === cloudUser.id) {
+        initialSyncForRef.current = null;
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloudUser]);
   // L2: debounced push on change.
   useEffect(() => {
     if (!cloudUser || syncReadyRef.current !== cloudUser.id) return;
+    const signature = syncedStateSignature(
+      { watchlist, alerts, style, indicators, showClats, lang });
+    const hold = pushHoldRef.current;
+    if (hold?.userId === cloudUser.id && hold.signature === signature) return;
     const timer = setTimeout(() => {
+      // Re-check inside the timer: sign-out/delete during the debounce
+      // window must not let a queued push recreate the cloud row, and
+      // the tombstone hold must still be honoured if state reverted.
+      if (syncReadyRef.current !== cloudUser.id) return;
+      const h = pushHoldRef.current;
+      if (h?.userId === cloudUser.id && h.signature === signature) return;
       void pushCloudState(cloudUser.id, {
         watchlist, drawings: collectDrawings(), alerts,
         settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang },
-      }).then(() => { setSyncMsg(t("synced")); setSyncAt(Date.now()); }).catch(() => setSyncMsg(t("syncFailed")));
+      }).then(() => {
+        if (pushHoldRef.current?.userId === cloudUser.id) {
+          pushHoldRef.current = null;
+          clearCloudDeletedFor(cloudUser.id);
+        }
+        setSyncMsg(t("synced")); setSyncAt(Date.now());
+      }).catch(() => setSyncMsg(t("syncFailed")));
     }, 1200);
     return () => clearTimeout(timer);
   }, [cloudUser, watchlist, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, t]);
@@ -713,6 +787,11 @@ export function App() {
     try {
       syncReadyRef.current = null;
       await deleteCloudState(cloudUser.id);
+      // Tombstone before sign-out: a later sign-in must not silently
+      // re-import and re-upload this device copy (see sign-in effect).
+      markCloudDeletedFor(cloudUser.id);
+      initialSyncForRef.current = null;
+      pushHoldRef.current = null;
       await signOutCloud();
       setConfirmDelete(false); setProfileOpen(false);
       showNotice(t("cloudDeleted"));

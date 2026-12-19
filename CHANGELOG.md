@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.17.1 — Beta honesty + sync safety fixes (2026-12-19)
+
+- Copy honesty: alerts and guest use are now described as free
+  *during beta* everywhere (EN/AR) — the app no longer promises
+  free-forever/no-expiry alerts, which would have contradicted the
+  future capped free tier and paid advanced alerts.
+- Sync safety: initial sign-in sync runs once per account, so an
+  hourly token refresh no longer re-fetches and overwrites local
+  edits that had not pushed yet; a queued debounced push re-checks
+  sign-in state before firing, so edit-then-delete cannot recreate
+  the cloud row.
+- Delete tombstone: after deleting cloud data, signing back in alone
+  no longer re-imports and re-uploads this device copy. Sync resumes
+  only after the user next changes watchlist/drawings/alerts/settings.
+- One corrupt drawings entry no longer wipes other symbols' drawings
+  from sync or export; it is skipped on its own.
+- Error boundary: a render failure now shows a calm fallback with
+  Reload and Export-my-data instead of a white screen (EN/AR).
+- Link previews: proper title/description, Open Graph/Twitter tags
+  and a favicon, so shared links look finished. No og:image yet.
+
 ## v0.17.0 — Indicator library + CLATS premium pill (2026-12-19)
 
 - Indicators are now a searchable library: search, tap to add an
