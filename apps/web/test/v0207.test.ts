@@ -17,15 +17,11 @@ describe("v0.20.7 quiet chart guards", () => {
   it("explanation inside CLATS panel EN/AR", () => {
     expect(app).toContain('t("clatsLegendExplain")');
     expect(i18n.match(/clatsLegendExplain:/g)).toHaveLength(2);
-    expect(i18n.match(/hiddenLabels:/g)).toHaveLength(2);
+    expect(i18n.match(/clatsCounts:/g)).toHaveLength(2); // v0.20.8 panel counts
   });
-  it("one merged pill, separate chips removed, collapses to dot", () => {
-    expect(canvas).toContain("quietTotal = offscreenMarks + hiddenLabels");
-    expect(canvas).toContain("quiet-pill");
+  it("separate chips removed; pill superseded by v0.20.8 chevrons", () => {
     expect(canvas).not.toContain("offscreen-marks");
-    expect(canvas).not.toContain("labels hidden — zoom in`");
-    expect(canvas).toContain("setTimeout(() => setPillExpanded(false), 4000)");
-    expect(canvas).toContain("if (!pillExpanded)");
-    expect(canvas).toContain("fitMarks()");
+    expect(canvas).not.toContain("quiet-pill");
+    expect(canvas).toContain("fitMarks");
   });
 });

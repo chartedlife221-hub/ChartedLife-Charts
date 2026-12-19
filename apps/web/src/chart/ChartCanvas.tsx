@@ -52,6 +52,8 @@ interface Props {
   onVisibleStartChange?: (startIndex: number) => void;
   /** London/New York session shading (default on, subtle). */
   showSessions?: boolean;
+  /** Off-screen CLATS marks + zoom-hidden labels, for CLATS panel line. */
+  onClatsStatus?: (s: { offscreen: number; hidden: number }) => void;
 }
 
 const UP = "#26a69a";
@@ -129,11 +131,17 @@ export function ChartCanvas(p: Props) {
     setDraftState(d);
   }, []);
   const [manualRange, setManualRange] = useState<{ min: number; max: number } | null>(null);
-  // v0.20.7 quiet chart: hidden-label count feeds ONE merged pill
-  // (off-screen marks + hidden labels), never a canvas chip.
+  // v0.20.8: no pill. Hidden-label count goes to the CLATS panel
+  // only; off-screen marks get faint edge chevrons (tap = Fit).
   const [hiddenLabels, setHiddenLabels] = useState(0);
   const hiddenLabelsRef = useRef(0);
-  const [pillExpanded, setPillExpanded] = useState(false);
+  const [gesturing, setGesturing] = useState(false);
+  const gestureTimerRef = useRef<number | null>(null);
+  const markGesture = useCallback(() => {
+    setGesturing(true);
+    if (gestureTimerRef.current != null) window.clearTimeout(gestureTimerRef.current);
+    gestureTimerRef.current = window.setTimeout(() => setGesturing(false), 900);
+  }, []);
   const [now, setNow] = useState(() => Date.now());
   const [flash, setFlash] = useState<{ dir: 1 | -1; until: number } | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -602,7 +610,7 @@ export function ChartCanvas(p: Props) {
     const labelQueue: QueuedLabel[] = [];
     const queueLabel = (l: Omit<QueuedLabel, "id" | "alpha" | "width" | "height"> & { alpha?: number }) => {
       // Off-plot anchors are off-screen, not hidden: never queue or
-      // count them (off-screen CLATS marks have their own pill).
+      // count them (off-screen CLATS marks get edge chevrons).
       if (l.y < 0 || l.y > g.priceH) return;
       const prevFont = ctx.font;
       ctx.font = l.font;
@@ -1480,21 +1488,20 @@ export function ChartCanvas(p: Props) {
     // Clamped to the visible candle range: stale/far marks ignored.
     return fitMarksRange(g.candleMin, g.candleMax, prices);
   })();
-  const offscreenMarks = fitRange && p.overlay
+  const scaleNow = geom().scale;
+  const offscreenList = fitRange && p.overlay
     ? p.overlay.filter((d) => d.a.price >= fitRange.min && d.a.price <= fitRange.max &&
-        (d.a.price > geom().scale.max || d.a.price < geom().scale.min)).length
-    : 0;
+        (d.a.price > scaleNow.max || d.a.price < scaleNow.min))
+    : [];
+  const offAbove = offscreenList.filter((d) => d.a.price > scaleNow.max).length;
+  const offBelow = offscreenList.filter((d) => d.a.price < scaleNow.min).length;
+  const offscreenMarks = offAbove + offBelow;
   const fitMarks = () => { if (fitRange) setManualRange(fitRange); };
-  const quietTotal = offscreenMarks + hiddenLabels;
-  // Appear expanded after pan/zoom (view/manualRange change), then
-  // collapse to a count dot after ~4s idle. Tap dot expands again.
+  // Counts live in the CLATS panel only — no on-chart text chrome.
+  const onClatsStatus = p.onClatsStatus;
   useEffect(() => {
-    if (quietTotal === 0) { setPillExpanded(false); return; }
-    setPillExpanded(true);
-    const id = window.setTimeout(() => setPillExpanded(false), 4000);
-    return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, manualRange, quietTotal > 0]);
+    onClatsStatus?.({ offscreen: offscreenMarks, hidden: hiddenLabels });
+  }, [onClatsStatus, offscreenMarks, hiddenLabels]);
 
   const hoverCandle = hover ? p.candles[hover.index] : undefined;
   const atr = atrSeries(p.candles, 14).at(-1);
@@ -1510,12 +1517,13 @@ export function ChartCanvas(p: Props) {
       <canvas
         ref={canvasRef}
         style={{ width: size.w, height: size.h, touchAction: "none", cursor: p.tool === "cursor" ? "grab" : "crosshair" }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
+        onPointerDown={(e) => { markGesture(); onPointerDown(e); }}
+        onPointerMove={(e) => { if (e.buttons) markGesture(); onPointerMove(e); }}
         onPointerUp={endPointer}
         onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); pinchRef.current = null; dragRef.current = null; if (!draftRef.current?.awaiting) setDraft(null); p.onDraggingChange?.(false); }}
         onPointerLeave={() => setHover(null)}
         onWheel={(e) => {
+          markGesture();
           const { x } = localPos(e as unknown as React.PointerEvent);
           const g = geom();
           if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
@@ -1573,21 +1581,17 @@ export function ChartCanvas(p: Props) {
                 : t("hintPressDrag")}
         </div>
       )}
-      {quietTotal > 0 && (
-        <button
-          className={pillExpanded ? "quiet-pill" : "quiet-pill dot"}
-          aria-label={t("quietStatus")}
-          onClick={() => {
-            if (!pillExpanded) { setPillExpanded(true); return; }
-            if (offscreenMarks > 0) fitMarks();
-            setPillExpanded(false);
-          }}
-        >
-          {pillExpanded
-            ? [offscreenMarks > 0 ? t("offscreenFit", { n: offscreenMarks }) : null,
-               hiddenLabels > 0 ? t("hiddenLabels", { n: hiddenLabels }) : null]
-                .filter(Boolean).join(" · ")
-            : quietTotal}
+      {offAbove > 0 && (
+        <button type="button" className={gesturing ? "edge-chevron top gesturing" : "edge-chevron top"}
+          aria-label={t("offscreenAbove", { n: offAbove })} onClick={fitMarks}>
+          <span aria-hidden="true">▲{offAbove}</span>
+        </button>
+      )}
+      {offBelow > 0 && (
+        <button type="button" className={gesturing ? "edge-chevron bottom gesturing" : "edge-chevron bottom"}
+          style={{ top: Math.max(48, geom().priceH - 46) }}
+          aria-label={t("offscreenBelow", { n: offBelow })} onClick={fitMarks}>
+          <span aria-hidden="true">▼{offBelow}</span>
         </button>
       )}
       <div className="chart-controls">

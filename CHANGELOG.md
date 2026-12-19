@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.20.8 — kill the pill: edge chevrons only (2026-12-20)
+- Founder: merged pill still distraction, not premium. Team 5/6
+  (Verity dissent preserved): delete pill + count dot + 4s timer
+  entirely.
+- Off-screen CLATS marks: faint ▲n top / ▼n bottom chevrons at
+  plot edge (clear of LIVE/price axis), clearer during gesture,
+  44px hit area, tap = Fit. Hidden-label + off-screen counts now
+  a line in the CLATS panel only EN/AR; legend-once teaches ▲▼.
+- Idle chart: price, marks, direction whisper — nothing talking.
+
 ## v0.20.7 — quiet chart: legend once, one merged pill (2026-12-19)
 - Founder: R/S legend bar + off-screen fit + hidden-labels chip are
   screen distractions. Team unanimous: teach once, indicate silently.

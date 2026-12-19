@@ -1727,10 +1727,11 @@ footer .lang-toggle{min-height:44px;max-height:none}
 .dt-step{flex:0 0 44px;width:44px;height:44px;min-height:44px;border-radius:12px;font-size:20px;font-weight:700}
 .dt-step:disabled{opacity:.35}
 
-/* v0.20.7 quiet chart: legend once (x hit-testable above canvas),
-   one merged off-screen/hidden pill collapsing to a count dot. */
+/* v0.20.7 legend once; v0.20.8 pill killed — faint edge chevrons
+   only (44px hit area, whisper visual), counts in CLATS panel. */
 .clats-legend{pointer-events:auto;z-index:30}
 .clats-legend button{min-width:36px;min-height:36px;cursor:pointer}
-.quiet-pill{position:absolute;left:58px;top:86px;z-index:16;min-height:36px;max-width:min(78vw,340px);padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(16,21,29,.92);color:#c9d6e4;font-size:var(--text-caption);font-weight:600;text-align:start;white-space:normal;line-height:1.3;transition:opacity .3s}
-.quiet-pill.dot{width:30px;height:30px;min-height:30px;padding:0;border-radius:50%;text-align:center;opacity:.75;font-size:11px}
-@media(max-width:640px){.quiet-pill{left:54px}}
+.edge-chevron{position:absolute;left:50%;transform:translateX(-50%);z-index:16;width:56px;height:44px;min-height:44px;padding:0;border:0;background:transparent;color:#c9a24b;font-size:11px;font-weight:650;opacity:.45;transition:opacity .25s;cursor:pointer}
+.edge-chevron.top{top:0}
+.edge-chevron.gesturing{opacity:.95}
+.edge-chevron span{display:inline-block;padding:2px 7px;border-radius:999px;background:rgba(16,21,29,.55)}

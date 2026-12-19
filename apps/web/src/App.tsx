@@ -538,6 +538,10 @@ export function App() {
   // v0.20.7 quiet chart: CLATS legend teaches once (first activation),
 // dismissal/auto-hide persisted across symbols and sessions.
   const [legendSeen, setLegendSeen] = useState<boolean>(() => loadStored("chartedlife.clatsLegendSeen") === true);
+  const [clatsStatus, setClatsStatus] = useState({ offscreen: 0, hidden: 0 });
+  const handleClatsStatus = useCallback((st: { offscreen: number; hidden: number }) => {
+    setClatsStatus((prev) => (prev.offscreen === st.offscreen && prev.hidden === st.hidden ? prev : st));
+  }, []);
   const dismissLegend = useCallback(() => {
     setLegendSeen(true);
     saveJson("chartedlife.clatsLegendSeen", true);
@@ -1858,6 +1862,9 @@ export function App() {
             <div className="panel-head"><h3>CLATS <span aria-hidden="true">✦</span></h3><button className="panel-close" aria-label={t("closePanelNamed", { name: "CLATS" })} onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
             <p className="plan-note"><span className="premium-badge">{t("clatsPremium")}</span> {t("betaFree")} — {t("clatsPanelSub")}</p>
             <p className="plan-note">{t("clatsLegendExplain")}</p>
+            {(clatsStatus.offscreen > 0 || clatsStatus.hidden > 0) && (
+              <p className="plan-note">{t("clatsCounts", { off: clatsStatus.offscreen, hidden: clatsStatus.hidden })}</p>
+            )}
             <div className="toggle-row" onClick={toggleClats}>
               <span>
                 {t("clatsMarks")}{!showClats && askMarks.length > 0 ? ` ${t("askMarksShowing")}` : ""}
@@ -1955,6 +1962,7 @@ export function App() {
               chartType={chartType}
               showSessions={showSessions}
               onVisibleStartChange={onVisibleStartChange}
+              onClatsStatus={handleClatsStatus}
             />
           ) : (
             <div className="empty">
