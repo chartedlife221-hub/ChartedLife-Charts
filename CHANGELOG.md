@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.19.5 — header flex root-cause fix (2026-12-19)
+- Replaced fragile phone header grid (auto track + max-content
+  profile + legacy min-widths) with explicit flex: symbol absorbs
+  slack, search/watchlist fixed 44px, Sign in fixed full-text.
+  App/top-stack/content width capped at 100%, canvas max-width.
+  Duplicate symbol price line hidden ≤480px (Pulse shows price).
+
 ## v0.19.4 — collapsed search width (2026-12-19)
 - Root cause of Sign-in clipping: collapsed search box kept
   min-width 180px at phone width. Now fixed 44px, input hidden.

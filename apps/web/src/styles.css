@@ -1551,3 +1551,31 @@ footer .lang-toggle{min-height:36px;max-height:40px;display:inline-flex;align-it
   header .search-box.collapsed{min-width:44px;max-width:44px;flex:none}
   header .search-box.collapsed input{display:none}
 }
+
+/* v0.19.5: header root-cause fix. The 4-column grid + auto track +
+   max-content profile + legacy min-widths (search 180px,
+   symbol 104-124px) could sum past the viewport; overflow:hidden
+   then clipped Sign in. Flex with explicit shrink/grow cannot:
+   symbol absorbs all slack, every other control is fixed-size. */
+.app,.top-stack{width:100%;max-width:100%;min-width:0}
+.content,main{min-width:0;max-width:100%}
+.chart-wrap canvas{max-width:100%}
+@media(max-width:900px){
+  header{display:flex;align-items:center;width:100%;max-width:100%;
+    padding-inline:8px;gap:4px;overflow:hidden;box-sizing:border-box}
+  header .symbol-btn{flex:1 1 0;min-width:0;overflow:hidden}
+  header .symbol-btn strong,header .symbol-btn span{
+    max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header .search-box.collapsed{flex:0 0 44px;width:44px;min-width:44px;max-width:44px;overflow:hidden}
+  header .search-box.collapsed input{display:none}
+  header .watchlist-btn{flex:0 0 44px;width:44px;min-width:44px;padding:0;justify-content:center}
+  header .watchlist-label{display:none}
+  header .profile-btn{flex:0 0 auto;width:auto;min-width:44px;padding-inline:10px;white-space:nowrap}
+  header .signin-label{display:inline;white-space:nowrap}
+  header .status{display:none}
+}
+@media(max-width:480px){
+  /* Pulse strip already shows live price; drop duplicate price line
+     so brand+symbol never compete with Sign in for width. */
+  header .symbol-btn span{display:none}
+}
