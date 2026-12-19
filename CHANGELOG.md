@@ -1,6 +1,16 @@
 # Changelog
 
-## v0.19.0 — drawing UX + audit polish (2026-12-19, local, not yet deployed)
+## v0.19.1 — live-audit fixes (2026-12-19, local, not yet deployed)
+- H-line label positions exact: Left clear of rail+selection handle,
+  Centre = true visible-plot centre, Right near the axis; baseline
+  above the handle so it never covers the text.
+- LIVE pill / price / countdown de-stacked into separate axis boxes;
+  control bar inset clear of the price axis so LIVE never sits under
+  the CLATS button; axis labels skip the whole stack.
+- Header/footer no longer clip Sign in / language button at phone
+  widths EN/AR; time-axis labels width-aware deconflicted after pan.
+
+## v0.19.0 — drawing UX + audit polish (2026-12-19, deployed Pages run #76)
 
 Core fixes from Founder live feedback:
 - CLATS explanation opens only on a deliberate tap (<6px movement);

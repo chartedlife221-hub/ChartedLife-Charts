@@ -1502,3 +1502,32 @@ main.replay-active .undo-toast{bottom:calc(var(--replay-reserve,228px) + 10px)}
 }
 
 main.replay-active .drawing-toolbar.docked{bottom:calc(var(--replay-reserve,228px) + 10px)}
+
+/* v0.19.1 live-audit fixes: no horizontal clipping EN/AR 360-540px;
+   control bar clear of price axis so LIVE pill never under CLATS */
+header{box-sizing:border-box;max-width:100dvw;padding-inline:8px;gap:4px;
+  grid-template-columns:minmax(0,1fr) 44px minmax(0,auto) minmax(0,auto)}
+header>*{min-width:0}
+header .symbol-btn{min-width:0;overflow:hidden}
+header .symbol-btn .symbol-name,header .symbol-btn small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+header>button{padding-inline:8px;white-space:nowrap}
+.signin-label{white-space:nowrap}
+footer{box-sizing:border-box;max-width:100dvw;padding-inline:8px;gap:2px;flex-wrap:nowrap;overflow:hidden}
+.footer-copy{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.footer-link{flex:0 1 auto;min-width:0;padding-inline:6px;white-space:nowrap}
+.control-bar{right:86px;left:58px;max-width:calc(100dvw - 144px)}
+[dir="rtl"] .control-bar{right:86px;left:58px}
+@media(max-width:640px){
+  .control-bar{right:82px;left:54px;max-width:calc(100dvw - 136px)}
+  [dir="rtl"] .control-bar{right:82px;left:54px}
+  .control-bar .pill{padding-inline:11px}
+  .watchlist-label{display:none}
+  .watchlist-btn{width:44px;padding:0;justify-content:center}
+  header{grid-template-columns:minmax(0,1fr) 44px auto auto}
+}
+@media(max-width:400px){
+  header{padding-inline:6px;gap:3px}
+  header>button{padding-inline:6px;font-size:13px}
+  .footer-link{padding-inline:4px;font-size:11px}
+  .control-bar .pill{padding-inline:9px;font-size:13px}
+}

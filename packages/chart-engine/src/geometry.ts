@@ -393,9 +393,15 @@ export function labelAnchor(
   const clampX = (x: number) => Math.max(minX, Math.min(x, maxX));
   if (kind === "text") return { x: A.x, y: A.y, align: "left" };
   if (kind === "hline") {
-    if (p === "left") return { x: minX, y: A.y - 6, align: "left" };
-    if (p === "right") return { x: maxX, y: A.y - 6, align: "right" };
-    return { x: clampX(plotW / 2), y: A.y - 6, align: "center" };
+    // Visible plot runs from the tool rail (54px) to the price axis
+    // (plotW): centre is that span's midpoint, not plotW/2. Baseline
+    // sits 14px above the line so the selection handle (r=8 on the
+    // line) never covers the text; left starts clear of rail+handle,
+    // right ends 8px clear of the axis.
+    const y = A.y - 14;
+    if (p === "left") return { x: 66, y, align: "left" };
+    if (p === "right") return { x: Math.max(66, plotW - 8), y, align: "right" };
+    return { x: (54 + plotW) / 2, y, align: "center" };
   }
   if (kind === "vline") {
     if (p === "left") return { x: clampX(A.x - 6), y: 16, align: "right" };
@@ -422,4 +428,24 @@ export function labelAnchor(
     y: A.y + (B.y - A.y) * t - 8,
     align: p === "left" ? "left" : p === "right" ? "right" : "center",
   };
+}
+
+/**
+ * Greedy left-to-right deconfliction for axis tick labels: keep a
+ * label only if its left edge clears the previous kept label's right
+ * edge by minGap. Width-aware (a long date+time label reserves its
+ * full width), so panning/zooming can never overlap labels.
+ */
+export function filterSpacedLabels<T extends { x: number; w: number }>(
+  items: readonly T[], minGap = 12,
+): T[] {
+  const kept: T[] = [];
+  let lastRight = -Infinity;
+  for (const item of items) {
+    if (!Number.isFinite(item.x) || !Number.isFinite(item.w) || item.w <= 0) continue;
+    if (item.x < lastRight + minGap) continue;
+    kept.push(item);
+    lastRight = item.x + item.w;
+  }
+  return kept;
 }

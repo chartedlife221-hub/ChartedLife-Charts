@@ -4,7 +4,7 @@ import {
   defaultVisibleBars, fitMarksRange,
   distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
   clusterNearLabels, formatCountdown, hexToRgba, indexToTime, labelCapacity, layoutChartLabels,
-  clampLabelX, decayVelocity, isTapGesture, labelAnchor, textFontString, clampTextSize, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
+  clampLabelX, decayVelocity, filterSpacedLabels, isTapGesture, labelAnchor, textFontString, clampTextSize, fibLevelLines, heikinAshi, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   type Anchor, type Candle, type ChartType, type ChartView, type Drawing, type DrawingKind, type Tool,
   type DrawingStyle, type IndicatorInstance, type Interval,
@@ -657,7 +657,7 @@ export function ChartCanvas(p: Props) {
           let priceX = 58;
           if (userText && (pos ?? "center") === "left") {
             ctx.font = textFontString(st.textSize, st.textFont, st.textBold);
-            priceX = 58 + ctx.measureText(userText).width + 14;
+            priceX = 66 + ctx.measureText(userText).width + 14;
           }
           queueLabel({
             text: fmt(d.a.price), x: priceX, y: A.y - 4, color: st.color,
@@ -840,16 +840,18 @@ export function ChartCanvas(p: Props) {
 
     // Price axis labels, skipping any that would sit under the price
     // chip or the LIVE/REPLAY pill (pill overlapped an axis label live).
-    const chipHPre = 30;
-    const chipYPre = Math.max(0, Math.min(g.plotH - TIME_AXIS_H - chipHPre, lastY - chipHPre / 2));
-    const feedYPre = chipYPre >= 20 ? chipYPre - 18 : Math.min(g.plotH - TIME_AXIS_H - 16, chipYPre + chipHPre + 2);
+    // De-stacked axis stack: LIVE pill (15) / price chip (20) / time
+    // (14), each its own box with gaps — never one stacked box.
+    const stackH = 15 + 3 + 20 + 2 + 14;
+    const stackTopPre = Math.max(0, Math.min(g.plotH - TIME_AXIS_H - stackH, lastY - 28));
+    const chipYPre = stackTopPre + 18;
+    const feedYPre = stackTopPre;
     ctx.fillStyle = TEXT;
     for (let i = 0; i <= 6; i++) {
       const price = g.scale.min + ((g.scale.max - g.scale.min) * i) / 6;
       const ay = priceToY(g.scale, price) + 4;
       if (ay < 54) continue; // top label sits behind the pill row
-      if (ay > chipYPre - 2 && ay < chipYPre + chipHPre + 10) continue;
-      if (ay > feedYPre - 2 && ay < feedYPre + 17) continue;
+      if (ay > feedYPre - 2 && ay < feedYPre + stackH + 6) continue;
       ctx.fillText(fmt(price), g.plotW + 6, ay);
     }
     g.panes.forEach((inst, i) => {
@@ -859,11 +861,13 @@ export function ChartCanvas(p: Props) {
         ctx.fillText(String(level), g.plotW + 6, top + g.paneH - (level / 100) * g.paneH + 4);
       }
     });
-    // Time axis labels: spaced by available width, never under the
-    // drawing rail (left) or clipped at the price axis (right).
+    // Time axis labels: collect candidates, then width-aware spacing
+    // deconfliction (long date+time labels reserve full width), never
+    // under the rail (left) or clipped at the price axis (right).
     const maxLabels = Math.max(4, Math.floor(g.plotW / 72));
     const labelEvery = Math.max(1, Math.ceil(view.visible / maxLabels));
-    let lastLabelX = -Infinity;
+    ctx.font = "11.5px system-ui, sans-serif";
+    const timeCandidates: { x: number; w: number; label: string; day: number }[] = [];
     let lastLabelDay = -1;
     for (let i = g.start; i < g.end; i += labelEvery) {
       const c = p.candles[i];
@@ -877,31 +881,45 @@ export function ChartCanvas(p: Props) {
           d.toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" });
       const w = ctx.measureText(label).width;
       const x = Math.max(54, Math.min(g.xForIndex(i) - w / 2, g.plotW - w - 4));
-      if (x - lastLabelX < Math.max(62, w + 10)) continue;
-      lastLabelX = x;
+      timeCandidates.push({ x, w, label, day });
       lastLabelDay = day;
-      ctx.fillStyle = TEXT;
-      ctx.fillText(label, x, timeAxisBaselineY(g.plotH));
     }
+    ctx.fillStyle = TEXT;
+    for (const t of filterSpacedLabels(timeCandidates, 12))
+      ctx.fillText(t.label, t.x, timeAxisBaselineY(g.plotH));
 
-    // Last-price label + countdown chip on the axis (flash on tick)
+    // Last-price chip, countdown/time, LIVE pill: three separate
+    // boxes in the axis with gaps, price centred on the last-price
+    // line. Control bar is CSS-inset clear of the axis, so the LIVE
+    // pill can never sit under the CLATS button.
     const flashing = flash && now < flash.until;
-    const chipH = 30;
-    const chipY = Math.max(0, Math.min(g.plotH - TIME_AXIS_H - chipH, lastY - chipH / 2));
+    const stackH2 = 15 + 3 + 20 + 2 + 14;
+    const stackTop = Math.max(0, Math.min(g.plotH - TIME_AXIS_H - stackH2, lastY - 28));
+    const feedY = stackTop;
+    const chipY = stackTop + 18;
+    const timeY = chipY + 22;
     ctx.fillStyle = flashing ? (flash.dir > 0 ? UP : DOWN) : liveColor;
     ctx.beginPath();
-    ctx.roundRect(g.plotW + 2, chipY, g.axisW - 4, chipH, 4);
+    ctx.roundRect(g.plotW + 2, chipY, g.axisW - 4, 20, 4);
     ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 12px system-ui, sans-serif";
     if (ctx.measureText(fmt(last.close)).width > g.axisW - 10)
       ctx.font = "bold 10.5px system-ui, sans-serif";
-    ctx.fillText(fmt(last.close), g.plotW + 5, chipY + 13);
-    ctx.font = "11.5px system-ui, sans-serif";
+    ctx.fillText(fmt(last.close), g.plotW + 5, chipY + 14);
+    // Countdown/time in its own subtle box below the price chip.
+    ctx.fillStyle = "rgba(21,27,37,.92)";
+    ctx.beginPath();
+    ctx.roundRect(g.plotW + 2, timeY, g.axisW - 4, 14, 4);
+    ctx.fill();
+    ctx.fillStyle = TEXT;
+    ctx.font = "10.5px system-ui, sans-serif";
+    ctx.textAlign = "center";
     ctx.fillText(p.replayMode
       ? new Date(last.time).toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" })
-      : countdown, g.plotW + 7, chipY + 26);
-    // Honest feed pill beside the price tag.
+      : countdown, g.plotW + 2 + (g.axisW - 4) / 2, timeY + 11);
+    ctx.textAlign = "left";
+    // Honest feed pill above the price chip, own box.
     const feedLabel = p.replayMode ? "REPLAY"
       : p.feedStatus === "replay-picking" ? "REPLAY?"
       : p.feedStatus === "live" ? "● LIVE"
@@ -909,13 +927,10 @@ export function ChartCanvas(p: Props) {
       : p.feedStatus === "error" ? "FEED ERROR"
       : p.feedStatus === "not-connected" ? "NO FEED" : "LOADING";
     ctx.font = "bold 10.5px system-ui, sans-serif";
-    // Feed pill sits in the price axis above the price chip (below it
-    // only when the chip is at the very top), never under zoom buttons.
     if (ctx.measureText(feedLabel).width > g.axisW - 12)
       ctx.font = "bold 8.5px system-ui, sans-serif";
     const fw = g.axisW - 4;
     const feedX = g.plotW + 2;
-    const feedY = chipY >= 20 ? chipY - 18 : Math.min(g.plotH - TIME_AXIS_H - 16, chipY + chipH + 2);
     ctx.fillStyle = p.replayMode || p.feedStatus === "replay-picking" ? "rgba(201,162,75,.95)"
       : p.feedStatus === "live" ? "rgba(38,166,154,.95)" : "rgba(90,100,115,.95)";
     ctx.beginPath(); ctx.roundRect(feedX, feedY, fw, 15, 7); ctx.fill();

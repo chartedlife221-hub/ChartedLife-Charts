@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  clampTextSize, drawingStyle, isTapGesture, labelAnchor, textFontString,
+  clampTextSize, drawingStyle, filterSpacedLabels, isTapGesture, labelAnchor, textFontString,
   validateDrawings, validateDrawingStyle, type Drawing,
 } from "../src/index.js";
 
@@ -70,9 +70,16 @@ describe("v0.19 labelAnchor per kind/position", () => {
   const B = { x: 300, y: 100 };
   const W = 400;
   it("hline left/center/right above line, clear of rail and axis", () => {
-    expect(labelAnchor("hline", "left", A, B, W)).toEqual({ x: 58, y: 194, align: "left" });
-    expect(labelAnchor("hline", "center", A, B, W)).toEqual({ x: 200, y: 194, align: "center" });
-    expect(labelAnchor("hline", "right", A, B, W)).toEqual({ x: 344, y: 194, align: "right" });
+    // Visible plot = rail(54)..axis(400): left clear of rail+handle,
+    // centre = true midpoint 227, right 8px clear of axis; baseline
+    // 14px above line so handle (r=8) never covers text.
+    expect(labelAnchor("hline", "left", A, B, W)).toEqual({ x: 66, y: 186, align: "left" });
+    expect(labelAnchor("hline", "center", A, B, W)).toEqual({ x: 227, y: 186, align: "center" });
+    expect(labelAnchor("hline", "right", A, B, W)).toEqual({ x: 392, y: 186, align: "right" });
+    // Phone plot widths: exact anchors scale with plotW.
+    expect(labelAnchor("hline", "center", A, B, 464).x).toBe(259);
+    expect(labelAnchor("hline", "right", A, B, 464).x).toBe(456);
+    expect(labelAnchor("hline", "left", A, B, 296).x).toBe(66);
     expect(labelAnchor("hline", undefined, A, B, W).align).toBe("center");
   });
   it("vline top with side by position", () => {
@@ -95,7 +102,33 @@ describe("v0.19 labelAnchor per kind/position", () => {
   });
   it("clamps inside plot on narrow widths", () => {
     const r = labelAnchor("hline", "right", A, B, 200);
-    expect(r.x).toBeLessThanOrEqual(200 - 56 + 1);
+    expect(r.x).toBe(192);
     expect(labelAnchor("trendline", "left", { x: 0, y: 0 }, B, W).x).toBeGreaterThanOrEqual(58);
+  });
+});
+
+describe("v0.19.1 filterSpacedLabels (time axis deconfliction)", () => {
+  it("long label reserves full width; overlapping candidates dropped", () => {
+    const items = [
+      { x: 54, w: 110 },   // date+time
+      { x: 120, w: 50 },   // overlaps first (54+110+12=176)
+      { x: 176, w: 50 },   // exactly clear
+      { x: 200, w: 50 },   // overlaps second kept
+      { x: 300, w: 110 },
+      { x: 422, w: 50 },
+    ];
+    expect(filterSpacedLabels(items).map((i) => i.x)).toEqual([54, 176, 300, 422]);
+  });
+  it("pan-shifted dense candidates never overlap in output", () => {
+    const items = Array.from({ length: 40 }, (_, i) => ({ x: 54 + i * 18, w: 64 }));
+    const kept = filterSpacedLabels(items);
+    for (let i = 1; i < kept.length; i++)
+      expect(kept[i]!.x).toBeGreaterThanOrEqual(kept[i - 1]!.x + kept[i - 1]!.w + 12);
+  });
+  it("drops non-finite/empty, honours custom gap", () => {
+    expect(filterSpacedLabels([{ x: NaN, w: 10 }, { x: 0, w: 0 }, { x: 0, w: 10 }]))
+      .toEqual([{ x: 0, w: 10 }]);
+    expect(filterSpacedLabels([{ x: 0, w: 10 }, { x: 14, w: 10 }], 4)).toHaveLength(2);
+    expect(filterSpacedLabels([{ x: 0, w: 10 }, { x: 14, w: 10 }], 5)).toHaveLength(1);
   });
 });
