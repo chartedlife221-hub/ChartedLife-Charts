@@ -2093,3 +2093,129 @@ header .symbol-btn strong,header .symbol-btn span{
 @media(min-width:900px) and (prefers-reduced-motion:reduce){
   .tf-seg-btn,.topbar-ghost{transition:none}
 }
+
+/* v0.26.0 D2 dock + panels (desktop >=900px; phone sheets kept).
+   Tabbed 300px right dock, non-modal, never blurs the chart;
+   palette is one centred unit; Indicators/Share anchored
+   dropdowns; rail groups; split pane parity; focus mode. */
+.dock-tabs,.sort-menu-wrap,.watch-cols{display:none}
+@media(min-width:900px){
+  /* No modal blur anywhere on desktop */
+  .drawer-backdrop{display:none}
+  .panel-backdrop{background:transparent;backdrop-filter:none}
+  /* Dock frame: chart resizes, dock never overlays candles */
+  .app.dock-open .content{margin-inline-end:300px}
+  .dock-tabs{display:flex;align-items:stretch;gap:2px;position:fixed;top:48px;
+    inset-inline-end:0;width:300px;height:36px;z-index:95;padding:4px 8px;
+    background:#10141c;border-inline-start:1px solid rgba(255,255,255,.08);
+    border-bottom:1px solid rgba(255,255,255,.08)}
+  .dock-tab{flex:1;height:28px;min-height:28px;border:0;border-radius:6px;
+    background:transparent;color:var(--muted);font-size:12.5px;padding:0 4px}
+  .dock-tab:hover{color:var(--text);background:rgba(255,255,255,.05)}
+  .dock-tab.active{color:var(--accent);background:rgba(240,185,11,.09);font-weight:650}
+  .dock-collapse{flex:none;width:28px;height:28px;min-height:28px;border:0;
+    border-radius:6px;background:transparent;color:var(--muted);font-size:16px}
+  [dir="rtl"] .dock-collapse{transform:scaleX(-1)}
+  .app.dock-open .watchlist-drawer,.app.dock-open .alerts-drawer,
+  .app.dock-open .layout-panel,.app.dock-open .panel-clats{
+    position:fixed;top:84px;bottom:24px;inset-inline-end:0;left:auto;right:auto;
+    width:300px;max-width:300px;z-index:94;border-radius:0;margin:0;
+    border-inline-start:1px solid rgba(255,255,255,.08);
+    overflow-y:auto;overscroll-behavior:contain;padding:12px;
+    background:#12161f;box-shadow:none;animation:none}
+  [dir="rtl"] .app.dock-open .watchlist-drawer,
+  [dir="rtl"] .app.dock-open .alerts-drawer,
+  [dir="rtl"] .app.dock-open .layout-panel,
+  [dir="rtl"] .app.dock-open .panel-clats{left:0;right:auto}
+  .app.dock-open .layout-panel{padding-top:12px}
+  .app.dock-open .drawer-head{backdrop-filter:none;background:transparent}
+  .app.dock-open .drawer-close{flex-basis:32px;width:32px;height:32px;min-height:32px}
+  /* Watchlist dock density: 32px rows, Symbol/Last/%/spark columns */
+  .watch-pulse-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .app.dock-open .watch-row{display:grid;grid-template-columns:minmax(0,1fr) 56px 24px;
+    align-items:center;height:32px;min-height:32px;padding:0 2px}
+  .app.dock-open .watch-row .search-main{display:grid;
+    grid-template-columns:minmax(0,1fr) 64px 52px;gap:8px;align-items:center;
+    min-height:32px;padding:0 4px;font-size:12.5px}
+  .app.dock-open .watch-row .search-main small{display:none}
+  .app.dock-open .watch-row .search-main>span:first-child{
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .watch-cols{display:contents}
+  .watch-last,.watch-chg{text-align:end;font-variant-numeric:tabular-nums}
+  .watch-chg{font-weight:600}
+  .app.dock-open .watch-row .icon-btn{width:24px;height:24px;min-height:24px;padding:0}
+  .app.dock-open .watch-row .sparkline{justify-self:center}
+  .app.dock-open .plan-note{font-size:11.5px}
+  /* Styled sort menu replaces native select on desktop */
+  .watch-sort-native{display:none}
+  .sort-menu-wrap{display:block;position:relative}
+  .sort-menu-btn{height:28px;min-height:28px;padding:0 10px;border-radius:6px;
+    border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);
+    color:var(--muted);font-size:12.5px}
+  .sort-menu{position:absolute;top:calc(100% + 4px);inset-inline-start:0;z-index:30;
+    min-width:180px;padding:4px;border-radius:8px;background:#171e2a;
+    border:1px solid rgba(255,255,255,.13);box-shadow:0 16px 40px rgba(0,0,0,.5)}
+  .sort-item{display:block;width:100%;height:30px;min-height:30px;text-align:start;
+    border:0;border-radius:6px;background:transparent;color:var(--muted);
+    font-size:12.5px;padding:0 10px}
+  .sort-item:hover{background:rgba(255,255,255,.05);color:var(--text)}
+  .sort-item.active{color:var(--accent)}
+  /* Palette: input + results one centred 640px unit */
+  header .search-box.expanded{position:fixed;top:11vh;left:50%;
+    transform:translateX(-50%);width:min(640px,92vw);z-index:130;
+    background:#171e2a;border:1px solid rgba(255,255,255,.13);
+    border-radius:12px;box-shadow:0 24px 64px rgba(0,0,0,.55);padding:6px}
+  header .search-box.expanded input{height:40px;min-height:40px;font-size:14px;
+    border:0;background:transparent}
+  header .search-box.expanded .search-results{position:static;transform:none;
+    width:auto;max-height:62dvh;border:0;box-shadow:none;background:transparent;
+    padding:0;overflow-y:auto}
+  /* Anchored dropdowns: Indicators/Timeframe under top bar, Share
+     under its button; none blur, none default-cover the live edge */
+  .control-bar .panel-indicators{position:fixed;top:56px;
+    inset-inline-start:min(44vw,720px);width:340px;z-index:100}
+  .control-bar .panel-timeframe{position:fixed;top:56px;
+    inset-inline-start:280px;width:340px;z-index:100}
+  .share-panel{position:fixed;top:56px;inset-inline-end:12px;left:auto;
+    width:320px;z-index:110}
+  .app.dock-open .share-panel{inset-inline-end:312px}
+  [dir="rtl"] .share-panel{left:12px;right:auto}
+  [dir="rtl"] .app.dock-open .share-panel{left:312px;right:auto}
+  /* Rail groups + flyout; Share/Alerts owned by top bar on desktop */
+  .tool-rail .share-rail-btn,.tool-rail .alerts-rail-btn{display:none}
+  .tool-rail{gap:4px;padding-top:8px}
+  .tool-rail .rail-btn[aria-label*="Fibonacci"],.tool-rail .replay-rail-btn{
+    margin-top:10px;position:relative}
+  .tool-rail .rail-btn[aria-label*="Fibonacci"]::before,
+  .tool-rail .replay-rail-btn::before{content:"";position:absolute;top:-6px;
+    left:6px;right:6px;height:1px;background:rgba(255,255,255,.1)}
+  .tools-sheet{position:fixed;left:56px;top:56px;width:300px;z-index:100;
+    max-height:calc(100dvh - 96px);overflow-y:auto}
+  /* Split pane parity */
+  .chart-split.split-on{gap:1px;background:rgba(255,255,255,.08)}
+  .pane{position:relative;display:flex;flex-direction:column;min-width:0}
+  .pane .chart-wrap{position:relative;inset:auto;flex:1;min-height:0}
+  .pane-active{box-shadow:inset 0 0 0 1px var(--accent)}
+  .split-pane-head{min-height:28px;height:28px;display:flex;align-items:center;
+    gap:8px;padding:0 10px;font-size:12.5px;background:#10141c}
+  /* Focus mode: chart + status strip only */
+  .app.focus-mode .top-stack,.app.focus-mode .tool-rail,
+  .app.focus-mode .dock-tabs{display:none}
+  .app.focus-mode .content{margin-inline-end:0}
+  .app.focus-mode .watchlist-drawer,.app.focus-mode .alerts-drawer,
+  .app.focus-mode .layout-panel,.app.focus-mode .panel-clats,
+  .app.focus-mode .share-panel{display:none}
+  /* Stray pill on non-active segment was focus styling */
+  .tf-seg-btn:focus{outline:none}
+  .tf-seg-btn:not(.active):focus{background:transparent}
+  .tf-seg-btn:focus-visible{box-shadow:inset 0 0 0 1px rgba(240,185,11,.6)}
+  .status-ohlc{min-width:420px}
+}
+/* Phone header fit: icon-only header buttons <=640px so sign-in
+   never clips at the edge (EN or AR). */
+@media(max-width:640px){
+  header .watchlist-label{display:none}
+  header .watchlist-btn{width:44px;padding:0;justify-content:center;flex:none}
+  header .profile-btn{flex:none}
+  header .search-box{flex:none}
+}

@@ -114,7 +114,7 @@ export const splitFits = (widthPx: number): boolean => widthPx >= 900;
 
 /* ---- Keyboard shortcuts (desktop) ---------------------------------- */
 export type ShortcutAction =
-  | { type: "search" } | { type: "help" } | { type: "escape" }
+  | { type: "search" } | { type: "help" } | { type: "escape" } | { type: "focus" }
   | { type: "interval"; interval: Interval }
   | { type: "tool"; tool: Tool }
   | { type: "delete" } | { type: "undo" } | { type: "duplicate" };
@@ -160,6 +160,8 @@ export function shortcutAction(e: ShortcutEvent): ShortcutAction | null {
     const interval = INTERVALS[Number(key) - 1];
     return interval ? { type: "interval", interval } : null;
   }
+  // Focus mode is Shift+F (key "F"); plain f stays Fibonacci.
+  if (key === "F") return { type: "focus" };
   const tool = TOOL_KEYS[key.toLowerCase()];
   return tool ? { type: "tool", tool } : null;
 }
@@ -190,6 +192,7 @@ export const SHORTCUT_HELP: readonly { keys: string; action: string }[] = [
   { keys: "Ctrl/⌘ Z", action: "undo" },
   { keys: "Ctrl/⌘ D", action: "duplicate" },
   { keys: "Esc", action: "escape" },
+  { keys: "Shift+F", action: "focus" },
   { keys: "?", action: "help" },
 ];
 
@@ -269,4 +272,22 @@ export function sparklinePoints(
     const y = span === 0 ? height / 2 : pad + (1 - (v - min) / span) * (height - pad * 2);
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(" ");
+}
+
+/* ---- Desktop dock tabs (v0.26.0 D2) ------------------------------ */
+export type DockTab = "watch" | "alerts" | "layouts" | "clats";
+export const DOCK_TABS: readonly DockTab[] = ["watch", "alerts", "layouts", "clats"];
+/** Stored dock choice: a tab, "closed", or undefined (never chosen). */
+export function validateDockTab(v: unknown): DockTab | "closed" | undefined {
+  if (v === "closed") return "closed";
+  return DOCK_TABS.includes(v as DockTab) ? (v as DockTab) : undefined;
+}
+/** Default open (watchlist) only on wide desktops; a stored choice
+ *  always wins over the width default. */
+export function defaultDockTab(
+  widthPx: number, stored: DockTab | "closed" | undefined,
+): DockTab | null {
+  if (stored === "closed") return null;
+  if (stored) return stored;
+  return widthPx >= 1600 ? "watch" : null;
 }

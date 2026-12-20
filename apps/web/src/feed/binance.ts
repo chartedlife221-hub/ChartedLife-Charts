@@ -74,6 +74,29 @@ export const SYMBOLS: SymbolInfo[] = [
 /** How many builtins the empty-query Popular list shows. */
 export const POPULAR_COUNT = 14;
 
+/** Real asset names for palette NAME column — never feed notes. */
+const BASE_NAMES: Record<string, string> = {
+  BTC: "Bitcoin", ETH: "Ethereum", SOL: "Solana", XRP: "XRP", BNB: "BNB",
+  DOGE: "Dogecoin", ADA: "Cardano", TRX: "TRON", LINK: "Chainlink",
+  AVAX: "Avalanche", DOT: "Polkadot", LTC: "Litecoin", BCH: "Bitcoin Cash",
+  NEAR: "NEAR Protocol", UNI: "Uniswap", ATOM: "Cosmos", FIL: "Filecoin",
+  APT: "Aptos", ARB: "Arbitrum", OP: "Optimism", INJ: "Injective",
+  SUI: "Sui", PEPE: "Pepe", SHIB: "Shiba Inu", XLM: "Stellar",
+  HBAR: "Hedera", ICP: "Internet Computer", ETC: "Ethereum Classic",
+  VET: "VeChain", ALGO: "Algorand", AAVE: "Aave", GRT: "The Graph",
+  SAND: "The Sandbox", MANA: "Decentraland", AXS: "Axie Infinity",
+  LDO: "Lido DAO", EUR: "Euro", GBP: "British Pound", JPY: "Japanese Yen",
+  USDT: "Tether", USDC: "USD Coin",
+};
+export function symbolDisplayName(info: SymbolInfo): string {
+  if (info.symbol === "XAUUSDT") return "Gold perpetual — not spot";
+  if (info.symbol === "PAXGUSDT") return "PAXG gold token — not spot";
+  if (info.symbol === "XAUTUSDT") return "XAUT gold token — not spot";
+  if (info.symbol === "DXY") return "US Dollar Index";
+  const base = info.symbol.replace(/(USDT|USDC)$/, "");
+  return BASE_NAMES[base] ?? base;
+}
+
 /** Catalog entry -> display info (verified: it came from exchangeInfo). */
 export function catalogSymbolInfo(entry: CatalogEntry): SymbolInfo {
   return {

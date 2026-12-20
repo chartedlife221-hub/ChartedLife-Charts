@@ -15,7 +15,7 @@ import {
   type Candle, type ChartType, type Drawing, type DrawingStyle, type Favourites, type Interval, type PriceAlert,
   type FxCache, type IndicatorInstance, type IndicatorSource, type ReplayState,
   MAX_LAYOUTS, createLayout, deleteLayout, groupWatchRows, renameLayout,
-  clampPaletteIndex, movePaletteIndex, paletteVenue,
+  clampPaletteIndex, defaultDockTab, movePaletteIndex, paletteVenue, validateDockTab, type DockTab,
   shortcutAction, sortWatchRows, sparklinePoints, splitFits, validateLayouts,
   validateWatchSort, type ChartLayout, type WatchSort,
 } from "@chartedlife/chart-engine";
@@ -27,7 +27,7 @@ import { AskPanel, type ChatMessage } from "./chat/AskPanel.js";
 import { askClats } from "./chat/askData.js";
 import {
   INTERVALS, POPULAR_COUNT, SYMBOLS, connectKlines, connectWatchlist,
-  fetchKlines, fetchSpotCatalog, isGoldProxySymbol, needsValidation, symbolInfo,
+  fetchKlines, fetchSpotCatalog, isGoldProxySymbol, needsValidation, symbolDisplayName, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
@@ -246,6 +246,15 @@ export function App() {
     validateWatchSort(loadStored("chartedlife.watchSort")));
   const [dockWatch, setDockWatch] = useState<boolean>(() =>
     loadStored("chartedlife.dockWatch") === true);
+  // v0.26.0 D2: tabbed right dock (desktop). Stored choice wins;
+  // default open only >=1600px. Panels keep their own state/logic —
+  // the dock only decides which one is shown, non-modally.
+  const [dockTab, setDockTab] = useState<DockTab | null>(() =>
+    defaultDockTab(typeof window !== "undefined" ? window.innerWidth : 0,
+      validateDockTab(loadStored("chartedlife.dockTab"))));
+  const [focusMode, setFocusMode] = useState(false);
+  const [activePane, setActivePane] = useState<1 | 2>(1);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [sparks, setSparks] = useState<Record<string, number[]>>({});
   const [wideViewport, setWideViewport] = useState<boolean>(() =>
     typeof window !== "undefined" && splitFits(window.innerWidth));
@@ -847,8 +856,13 @@ export function App() {
     () => [...new Set([
       ...watchlist,
       ...alerts.filter((a) => a.state === "active").map((a) => a.symbol),
-    ])].map((s) => symbolInfo(s).pair).filter((p): p is string => !!p),
-    [watchlist, alerts],
+      // Palette LAST/% columns: subscribe visible results + recent
+      // while search is open so columns populate, never fake.
+      ...(searchOpen
+        ? [...searchResults.map((r) => r.symbol), ...recentSymbols].slice(0, 40)
+        : []),
+    ])].map((s) => symbolInfo(s, catalogBySymbol.get(s)).pair).filter((p): p is string => !!p),
+    [watchlist, alerts, searchOpen, searchResults, recentSymbols, catalogBySymbol],
   );
   const watchPairsKey = watchPairs.join(",");
   useEffect(
@@ -924,6 +938,31 @@ export function App() {
       .finally(() => { if (seqRef.current === seq) setBackfilling(false); });
   }, [replay, info.pair, symbol, interval]);
 
+  // D2 dock wiring: opening a tab shows exactly that panel; closing
+  // the dock closes all four. Desktop only — phone sheets unchanged.
+  const openDock = useCallback((tab: DockTab) => {
+    setDockTab(tab);
+    saveJson("chartedlife.dockTab", tab);
+    setWatchlistOpen(tab === "watch");
+    setAlertsOpen(tab === "alerts");
+    setLayoutOpen(tab === "layouts");
+    setOpenPanel(tab === "clats" ? "clats" : null);
+    if (tab === "watch") { setDockWatch(true); saveJson("chartedlife.dockWatch", true); }
+  }, []);
+  const closeDock = useCallback(() => {
+    setDockTab(null);
+    saveJson("chartedlife.dockTab", "closed");
+    setWatchlistOpen(false); setAlertsOpen(false); setLayoutOpen(false);
+    setOpenPanel((cur) => (cur === "clats" ? null : cur));
+  }, []);
+  // First mount / crossing into desktop: honour the dock tab.
+  const dockInitRef = useRef(false);
+  useEffect(() => {
+    if (!wideViewport || dockInitRef.current) return;
+    dockInitRef.current = true;
+    if (dockTab) openDock(dockTab);
+  }, [wideViewport, dockTab, openDock]);
+
   // v0.24 desktop shortcuts: pure mapping in chart-engine, never
   // fires while typing (shortcutAction guards input targets).
   useEffect(() => {
@@ -936,7 +975,12 @@ export function App() {
       });
       if (!action) return;
       switch (action.type) {
+        case "focus":
+          if (wideViewport) setFocusMode((v) => !v);
+          return;
         case "escape":
+          if (focusMode) { setFocusMode(false); return; }
+          if (wideViewport && dockTab) closeDock();
           setHelpOpen(false); setLayoutOpen(false); setOpenPanel(null); setShareOpen(false);
           setSearchOpen(false); setSearchExpanded(false); setQuery("");
           setSearchError(null); searchRef.current?.blur();
@@ -952,6 +996,12 @@ export function App() {
           setHelpOpen((o) => !o);
           return;
         case "interval":
+          if (splitActive && activePane === 2) {
+            if (action.interval !== interval2) {
+              setCandles2([]); setStatus2("loading"); setInterval2(action.interval);
+            }
+            return;
+          }
           if (action.interval !== interval) {
             exitReplay();
             setCandles([]); setStatus("loading"); setInterval(action.interval);
@@ -997,7 +1047,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay]);
+  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, dockTab, closeDock]);
 
   // Fetch/refresh the spot catalog when search opens (or landing on a
   // catalog-only pair) and the cache is stale/absent. The ref is an
@@ -1846,7 +1896,7 @@ export function App() {
   ) : null;
 
   return (
-    <div className="app" dir={languageDir(lang)} lang={lang} style={topStackH ? ({ "--top-stack-h": `${topStackH}px` } as React.CSSProperties) : undefined}>
+    <div className={`app${wideViewport && dockTab && !focusMode ? " dock-open" : ""}${focusMode ? " focus-mode" : ""}`} dir={languageDir(lang)} lang={lang} style={topStackH ? ({ "--top-stack-h": `${topStackH}px` } as React.CSSProperties) : undefined}>
       <div className="top-stack" ref={topStackRef}>
       <header>
         <button
@@ -1910,11 +1960,26 @@ export function App() {
                   <div className="search-note search-popular">{t("recentSearches")}</div>
                   {recentSymbols.map((sym) => {
                     const info2 = symbolInfo(sym, catalogBySymbol.get(sym));
+                    const tick = !replay && info2.pair ? tickers[info2.pair] : undefined;
                     return (
                       <div key={`recent-${sym}`} className="search-row">
                         <button className="search-main" onClick={() => void switchSymbol(info2)}>
                           <span><bdi dir="ltr">{info2.label}</bdi>{lowLiqBadge(info2)}</span>
-                          <small className={isGoldProxySymbol(info2.symbol) ? "proxy-note" : ""}>{symbolNote(info2)}</small>
+                          {rowSubline(info2, tick)}
+                          <span className="palette-cols" aria-hidden="true">
+                            <span className="palette-name">{symbolDisplayName(info2)}</span>
+                            <span className="palette-venue" dir="ltr">{paletteVenue(info2.pair, info2.market)}</span>
+                            <span className="palette-r" dir="ltr">{tick ? fmtTick(tick.price, info2.tickSize) : "—"}</span>
+                            <span className={`palette-r ${tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}`} dir="ltr">
+                              {tick ? `${tick.changePct >= 0 ? "+" : ""}${tick.changePct.toFixed(2)}%` : "—"}
+                            </span>
+                          </span>
+                        </button>
+                        <button className="icon-btn"
+                          disabled={!info2.pair}
+                          aria-label={watchlist.includes(info2.symbol) ? t("removeFromWatchlist", { label: info2.label }) : t("addToWatchlist", { label: info2.label })}
+                          onClick={() => toggleWatchlist(info2.symbol)}>
+                          <Icon name={watchlist.includes(info2.symbol) ? "starFilled" : "star"} />
                         </button>
                       </div>
                     );
@@ -1938,7 +2003,7 @@ export function App() {
                       <span><bdi dir="ltr">{s.label}</bdi>{s.symbol === symbol ? ` · ${t("current")}` : ""}{lowLiqBadge(s)}</span>
                       {rowSubline(s, tick)}
                       <span className="palette-cols" aria-hidden="true">
-                        <span className="palette-name">{symbolNote(s)}</span>
+                        <span className="palette-name">{symbolDisplayName(s)}</span>
                         <span className="palette-venue" dir="ltr">{paletteVenue(s.pair, s.market)}</span>
                         <span className="palette-r" dir="ltr">{tick ? fmtTick(tick.price, s.tickSize) : "—"}</span>
                         <span className={`palette-r ${tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}`} dir="ltr">
@@ -2006,10 +2071,10 @@ export function App() {
             }}>
             <Icon name="layouts" size={16} />
           </button>
-          <button type="button" className={alertsOpen ? "topbar-ghost active" : "topbar-ghost"}
+          <button type="button" className={alertsOpen || dockTab === "alerts" ? "topbar-ghost active" : "topbar-ghost"}
             aria-expanded={alertsOpen} title={t("freeAlerts")}
             aria-label={t("alertsActiveAria", { n: activeAlertCount })}
-            onClick={() => { setAlertsOpen((o) => !o); setOpenPanel(null); }}>
+            onClick={() => { if (wideViewport) { if (dockTab === "alerts") closeDock(); else openDock("alerts"); } else { setAlertsOpen((o) => !o); setOpenPanel(null); } }}>
             <Icon name="bell" size={16} />
             {activeAlertCount > 0 && <span className="topbar-count">{activeAlertCount}</span>}
           </button>
@@ -2020,11 +2085,11 @@ export function App() {
           </button>
         </div>
         <button
-          className={layoutOpen ? "watchlist-btn active layouts-btn" : "watchlist-btn layouts-btn"}
+          className={layoutOpen || dockTab === "layouts" ? "watchlist-btn active layouts-btn" : "watchlist-btn layouts-btn"}
           aria-label={t("layouts")}
           title={t("layouts")}
           aria-expanded={layoutOpen}
-          onClick={() => { setLayoutOpen((o) => !o); setProfileOpen(false); }}
+          onClick={() => { if (wideViewport) { if (dockTab === "layouts") closeDock(); else openDock("layouts"); } else setLayoutOpen((o) => !o); setProfileOpen(false); }}
         >
           <Icon name="layouts" size={18} /><span className="watchlist-label">{activeLayout ? activeLayout.name : t("layouts")}</span>
         </button>
@@ -2038,9 +2103,9 @@ export function App() {
           <span aria-hidden="true">?</span>
         </button>
         <button
-          className={watchlistOpen ? "watchlist-btn active" : "watchlist-btn"}
+          className={watchlistOpen || dockTab === "watch" ? "watchlist-btn active" : "watchlist-btn"}
           aria-label={t("watchlist")}
-          onClick={() => setWatchlistOpen(!watchlistOpen)}
+          onClick={() => { if (wideViewport) { if (dockTab === "watch") closeDock(); else openDock("watch"); } else setWatchlistOpen(!watchlistOpen); }}
           aria-expanded={watchlistOpen}
         >
           <Icon name="star" size={18} /><span className="watchlist-label">{t("watchlist")}</span>
@@ -2136,7 +2201,7 @@ export function App() {
             data-panel-root
             aria-haspopup="true"
             aria-expanded={openPanel === "clats"}
-            onClick={() => { setProfileOpen(false); setOpenPanel("clats"); }}
+            onClick={() => { setProfileOpen(false); if (wideViewport) openDock("clats"); else setOpenPanel("clats"); }}
           >
             <span className="profile-clats-name">CLATS <span aria-hidden="true">✦</span></span>
             <span className="premium-badge">{t("clatsPremium")}</span>
@@ -2227,7 +2292,7 @@ export function App() {
         <div className="profile-panel layout-panel" role="dialog" aria-label={t("layouts")}>
           <div className="drawer-head">
             <strong>{t("layouts")} ({layouts.length}/{MAX_LAYOUTS})</strong>
-            <button className="icon-btn drawer-close" aria-label={t("closePanelNamed", { name: t("layouts") })} onClick={() => setLayoutOpen(false)}><Icon name="close" size={18} /></button>
+            <button className="icon-btn drawer-close" aria-label={t("closePanelNamed", { name: t("layouts") })} onClick={() => { if (wideViewport) closeDock(); else setLayoutOpen(false); }}><Icon name="close" size={18} /></button>
           </div>
           <p className="plan-note">{t("layoutsNote")}</p>
           <button
@@ -2347,6 +2412,7 @@ export function App() {
             <div><dt><kbd>Delete</kbd></dt><dd>{t("scDelete")}</dd></div>
             <div><dt><kbd>Ctrl/⌘ Z</kbd></dt><dd>{t("scUndo")}</dd></div>
             <div><dt><kbd>Ctrl/⌘ D</kbd></dt><dd>{t("scDuplicate")}</dd></div>
+            <div><dt><kbd>Shift+F</kbd></dt><dd>{t("scFocus")}</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>{t("scEscape")}</dd></div>
             <div><dt><kbd>?</kbd></dt><dd>{t("scHelp")}</dd></div>
           </dl>
@@ -2557,7 +2623,7 @@ export function App() {
 
         {openPanel === "clats" && (
           <div className="panel panel-clats" role="menu" aria-label="CLATS">
-            <div className="panel-head"><h3>CLATS <span aria-hidden="true">✦</span></h3><button className="panel-close" aria-label={t("closePanelNamed", { name: "CLATS" })} onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
+            <div className="panel-head"><h3>CLATS <span aria-hidden="true">✦</span></h3><button className="panel-close" aria-label={t("closePanelNamed", { name: "CLATS" })} onClick={() => { if (wideViewport) closeDock(); else setOpenPanel(null); }}><Icon name="close" size={18} /></button></div>
             <p className="plan-note"><span className="premium-badge">{t("clatsPremium")}</span> {t("betaFree")} — {t("clatsPanelSub")}</p>
             <p className="plan-note">{t("clatsLegendExplain")}</p>
             {(clatsStatus.offscreen > 0 || clatsStatus.hidden > 0) && (
@@ -2628,6 +2694,7 @@ export function App() {
         <div className={splitActive ? "chart-split split-on" : "chart-split"}>
         <main
           onPointerDownCapture={(e) => {
+            if (splitActive) setActivePane(1);
             // Panel open: first tap outside a panel root only closes
             // it — never also pans/draws on the chart underneath.
             if (openPanel && !(e.target as HTMLElement).closest("[data-panel-root]")) {
@@ -2635,11 +2702,18 @@ export function App() {
               setOpenPanel(null);
             }
           }}
-          className={replay ? "replay-active" : undefined}
+          className={`${replay ? "replay-active " : ""}${splitActive ? `pane pane-primary${activePane === 1 ? " pane-active" : ""}` : ""}` || undefined}
           style={replay && replayReserve > 0
             ? ({ "--replay-reserve": `${replayReserve}px` } as React.CSSProperties)
             : undefined}
         >
+          {splitActive && (
+            <div className="split-pane-head pane-head-primary">
+              <strong dir="ltr">{info.label}</strong>
+              <span dir="ltr">{interval}</span>
+              <span className={`status status-${status}`}><span className="dot" /> {t(status === "live" ? "statusLive" : status === "loading" ? "statusLoading" : status === "reconnecting" ? "statusReconnecting" : status === "error" ? "statusError" : "statusNotConnected")}</span>
+            </div>
+          )}
           {info.pair ? (
             <ChartCanvas
               lang={lang}
@@ -2809,7 +2883,7 @@ export function App() {
               onClick={() => chooseTool("cursor")}
               aria-label={t("cursorCancel")}
               aria-pressed={tool === "cursor"}
-              title={t("toolCursor")}
+              title={`${t("toolCursor")} (C)`}
             >
               <Icon name="cursor" />
             </button>
@@ -2829,7 +2903,7 @@ export function App() {
               onClick={() => chooseTool("fib")}
               aria-label={t(finePointer ? "clickAgainDeselect" : "tapAgainDeselect", { label: t("toolFib") })}
               aria-pressed={tool === "fib"}
-              title={t("toolFib")}
+              title={`${t("toolFib")} (F)`}
             >
               <Icon name="fib" />
             </button>
@@ -2838,7 +2912,7 @@ export function App() {
               onClick={() => chooseTool("hline")}
               aria-label={t(finePointer ? "clickAgainDeselect" : "tapAgainDeselect", { label: t("toolHlineLong") })}
               aria-pressed={tool === "hline"}
-              title={t("toolHlineLong")}
+              title={`${t("toolHlineLong")} (H)`}
             >
               <Icon name="hline" />
             </button>
@@ -2847,7 +2921,7 @@ export function App() {
               onClick={() => chooseTool("text")}
               aria-label={t(finePointer ? "clickAgainDeselect" : "tapAgainDeselect", { label: t("toolText") })}
               aria-pressed={tool === "text"}
-              title={t("toolText")}
+              title={`${t("toolText")} (X)`}
             >
               <Icon name="text" />
             </button>
@@ -2871,7 +2945,7 @@ export function App() {
             </button>
             <button
               className={alertsOpen ? "rail-btn on alerts-rail-btn" : "rail-btn alerts-rail-btn"}
-              onClick={() => { setAlertsOpen((o) => !o); setOpenPanel(null); }}
+              onClick={() => { if (wideViewport) openDock("alerts"); else { setAlertsOpen((o) => !o); setOpenPanel(null); } }}
               aria-expanded={alertsOpen}
               aria-label={t("alertsActiveAria", { n: activeAlertCount })}
               title={t("freeAlerts")}
@@ -3098,7 +3172,7 @@ export function App() {
           )}
         </main>
         {splitActive && (
-          <main className="split-pane" aria-label={`${t("secondChart")} ${info2.label} ${interval2}`}>
+          <main className={`split-pane pane${activePane === 2 ? " pane-active" : ""}`} onPointerDownCapture={() => setActivePane(2)} aria-label={`${t("secondChart")} ${info2.label} ${interval2}`}>
             <div className="split-pane-head">
               <strong dir="ltr">{info2.label}</strong>
               <span dir="ltr">{interval2}</span>
@@ -3141,7 +3215,7 @@ export function App() {
           <aside className={dockWatch && wideViewport ? "watchlist-drawer docked" : "watchlist-drawer"} aria-label={t("watchlist")}>
             <div className="drawer-head">
               <strong>{t("watchlist")} ({watchlist.length}/50) · 24h</strong>
-              <button className="icon-btn drawer-close" aria-label={t("closeWatchlist")} onClick={() => { setWatchlistOpen(false); setDockWatch(false); saveJson("chartedlife.dockWatch", false); }}><Icon name="close" size={18} /></button>
+              <button className="icon-btn drawer-close" aria-label={t("closeWatchlist")} onClick={() => { if (wideViewport) closeDock(); else { setWatchlistOpen(false); setDockWatch(false); saveJson("chartedlife.dockWatch", false); } }}><Icon name="close" size={18} /></button>
             </div>
             <div className="watch-pulse-line">
               {t("pulseLine", { mood: pulseMood })}
@@ -3151,7 +3225,26 @@ export function App() {
               {sessionLabel && <> · {sessionLabel}</>}
             </div>
             <div className="watch-tools">
-              <select aria-label={t("watchSort")} value={watchSort}
+              <div className="sort-menu-wrap">
+                <button type="button" className="sort-menu-btn" aria-haspopup="menu"
+                  aria-expanded={sortMenuOpen} aria-label={t("watchSort")}
+                  onClick={() => setSortMenuOpen((o) => !o)}>
+                  {t(watchSort === "changeDesc" ? "sortChangeDesc" : watchSort === "changeAsc" ? "sortChangeAsc" : watchSort === "name" ? "sortName" : "sortDefault")} ▾
+                </button>
+                {sortMenuOpen && (
+                  <div className="sort-menu" role="menu">
+                    {([["default", "sortDefault"], ["changeDesc", "sortChangeDesc"],
+                      ["changeAsc", "sortChangeAsc"], ["name", "sortName"]] as const).map(([v, label]) => (
+                      <button key={v} type="button" role="menuitemradio" aria-checked={watchSort === v}
+                        className={watchSort === v ? "sort-item active" : "sort-item"}
+                        onClick={() => { setWatchSort(v); saveJson("chartedlife.watchSort", v); setSortMenuOpen(false); }}>
+                        {t(label)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <select className="watch-sort-native" aria-label={t("watchSort")} value={watchSort}
                 onChange={(e) => {
                   const v = validateWatchSort(e.target.value);
                   setWatchSort(v);
@@ -3191,6 +3284,12 @@ export function App() {
                       <button className="search-main" onClick={() => void switchSymbol(s2)}>
                         <span dir="ltr">{s2.label}</span>{lowLiqBadge(s2)}
                         {rowSubline(s2, tick)}
+                        <span className="watch-cols" aria-hidden="true">
+                          <span className="watch-last" dir="ltr">{tick ? fmtTick(tick.price, s2.tickSize) : "—"}</span>
+                          <span className={`watch-chg ${tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}`} dir="ltr">
+                            {tick ? `${tick.changePct >= 0 ? "+" : ""}${tick.changePct.toFixed(2)}%` : "—"}
+                          </span>
+                        </span>
                       </button>
                       {spark && (
                         <svg className="sparkline" width="56" height="18" viewBox="0 0 56 18" aria-hidden="true">
@@ -3251,11 +3350,23 @@ export function App() {
             onTogglePause={togglePauseAlert}
             onRearm={rearm}
             onRequestNotifications={requestNotifications}
-            onClose={() => setAlertsOpen(false)}
+            onClose={() => { if (wideViewport) closeDock(); else setAlertsOpen(false); }}
           />
         )}
       </div>
 
+      {wideViewport && dockTab && !focusMode && (
+        <nav className="dock-tabs" aria-label={t("dockTabs")}>
+          {([["watch", t("watchlist")], ["alerts", t("priceAlerts")],
+            ["layouts", t("layouts")], ["clats", "CLATS"]] as [DockTab, string][]).map(([tab, label]) => (
+            <button key={tab} type="button" role="tab" aria-selected={dockTab === tab}
+              className={dockTab === tab ? "dock-tab active" : "dock-tab"}
+              onClick={() => openDock(tab)}>{label}</button>
+          ))}
+          <button type="button" className="dock-collapse" aria-label={t("collapse")}
+            title={t("collapse")} onClick={closeDock}>›</button>
+        </nav>
+      )}
       <div className="status-strip" role="status">
         <span className={`status-feed status-${replay ? "replay" : status}`}>
           <span className="dot" />
@@ -3266,7 +3377,7 @@ export function App() {
         </span>
         <span className="status-ohlc" dir="ltr">
           {hoverCandle
-            ? `O ${fmtTick(hoverCandle.open, info.tickSize)}  H ${fmtTick(hoverCandle.high, info.tickSize)}  L ${fmtTick(hoverCandle.low, info.tickSize)}  C ${fmtTick(hoverCandle.close, info.tickSize)}`
+            ? `${new Date(hoverCandle.time).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}  O ${fmtTick(hoverCandle.open, info.tickSize)}  H ${fmtTick(hoverCandle.high, info.tickSize)}  L ${fmtTick(hoverCandle.low, info.tickSize)}  C ${fmtTick(hoverCandle.close, info.tickSize)}  ${hoverCandle.open ? `${(((hoverCandle.close - hoverCandle.open) / hoverCandle.open) * 100).toFixed(2)}%` : ""}`
             : ""}
         </span>
         {nearest && nearestNear && (
@@ -3276,7 +3387,7 @@ export function App() {
               : <bdi dir="ltr">{t("ptsAway", { pts: formatDistance(nearest.absDistance), dir: t(nearest.direction === "above" ? "above" : "below") })}</bdi>}
           </span>
         )}
-        <span className="status-note" title={symbolNote(info)}>{symbolNote(info)}</span>
+        {isGoldProxySymbol(symbol) || symbol === "DXY" ? <span className="status-note" title={symbolNote(info)}>{symbolNote(info)}</span> : null}
         {gaps.length > 0 && <span className="status-gap" role="status">⚠ {t("dataGap", { n: gaps.length })}</span>}
         <span className="status-right">
           <span>{t("statusDrawings", { n: drawings.length })}</span>

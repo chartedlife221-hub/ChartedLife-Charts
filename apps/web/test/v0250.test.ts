@@ -36,7 +36,7 @@ describe("v0.25.0 D1 desktop frame", () => {
     expect(app).toContain("switchInterval(i)");
     expect(app).toContain('togglePanel("indicators")');
     expect(app).toContain("indicators.filter((i) => i.visible).length");
-    expect(app).toContain("setAlertsOpen((o) => !o)");
+    expect(app).toContain("openDock(\"alerts\")");
     expect(app).toContain("setShareOpen((o) => !o)");
     expect(app).toContain('saveJson("chartedlife.splitOn", next)');
   });
@@ -60,11 +60,11 @@ describe("v0.25.0 D1 desktop frame", () => {
     expect(canvas).toContain('ctx.fillStyle = "#0a0d12"');
     expect(canvas).toContain("createRadialGradient");
   });
-  it("version v0.25.0 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.25.0");
-    expect(makeT("ar")("appVersion")).toContain("v0.25.0");
+  it("version v0.26.0 EN/AR + docs", () => {
+    expect(makeT("en")("appVersion")).toContain("v0.26.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.26.0");
     expect(makeT("ar")("paletteVenue")).toBe("السوق");
-    expect(readme).toContain("v0.25.0 beta");
-    expect(changelog).toContain("## v0.25.0");
+    expect(readme).toContain("v0.26.0 beta");
+    expect(changelog).toContain("## v0.26.0");
   });
 });

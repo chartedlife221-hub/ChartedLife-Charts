@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.26.0 — D2 dock + panels (2026-12-21)
+- Desktop (>=900px) tabbed right dock (300px): Watchlist / Alerts /
+  Layouts / CLATS tabs, collapsible, non-modal, never blurs the
+  chart; default open only >=1600px, choice persisted. Top-bar
+  buttons open the dock to their tab. Watchlist dock rows are 32px
+  with Symbol/Last/%/sparkline columns, one-line Pulse header and a
+  styled sort menu (no native select on desktop).
+- Indicators/Share/Timeframe are anchored dropdowns under the top
+  bar; no desktop panel blurs the chart or covers the live edge by
+  default.
+- Command palette is one centred 640px unit (input + results
+  aligned); NAME column shows real asset names, LAST/% populate
+  from live tickers for visible/recent rows (honest — when absent),
+  recent rows carry full columns.
+- Rail groups with separators and label+shortcut tooltips; Share/
+  Alerts duplication removed from the desktop rail (top bar owns
+  them); tools flyout anchored to the rail.
+- Split panes get header parity, active-pane gold border, click to
+  activate; number-key timeframes target the active pane.
+- Focus mode Shift+F hides top bar/rail/dock (status strip stays),
+  Esc/Shift+F exits; plain f stays Fibonacci.
+- Fixes: stray pill on non-active timeframe segment, duplicate
+  feed label in status strip, hover OHLC adds candle time + %,
+  phone header sign-in clipping (icon-only header buttons <=640px).
+- Phone sheets/logic unchanged otherwise; EN/AR RTL, rail stays
+  physical-left.
+
 ## v0.25.0 — D1 desktop frame (2026-12-21)
 - Desktop (>=900px) becomes one continuous frame: 48px top bar
   (brand, symbol+price+% once, segmented timeframes, chart type,

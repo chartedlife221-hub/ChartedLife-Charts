@@ -27,7 +27,7 @@ describe("control bar / CLATS placement guard", () => {
     expect(row).toContain('t("clatsPremium")');
     expect(row).toContain('t("betaFree")');
     expect(row).toContain("active-dot");
-    expect(row).toContain('setProfileOpen(false); setOpenPanel("clats")');
+    expect(row).toContain('setProfileOpen(false); if (wideViewport) openDock("clats"); else setOpenPanel("clats")');
     // Panel itself (on/off + Ask) and share-link clats=1 path kept.
     expect(app).toContain('{openPanel === "clats" && (');
     expect(app).toContain('t("askClats")');
