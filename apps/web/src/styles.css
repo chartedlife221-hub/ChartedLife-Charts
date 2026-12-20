@@ -1508,7 +1508,7 @@ main.replay-active .drawing-toolbar.docked{bottom:calc(var(--replay-reserve,228p
 header{box-sizing:border-box;max-width:100dvw;padding-inline:8px;gap:4px;
   grid-template-columns:minmax(0,1fr) 44px minmax(0,auto) minmax(0,auto)}
 header>*{min-width:0}
-header .symbol-btn{min-width:0;overflow:hidden}
+header .symbol-btn{min-width:0;overflow:clip}
 header .symbol-btn .symbol-name,header .symbol-btn small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 header>button{padding-inline:8px;white-space:nowrap}
 .signin-label{white-space:nowrap}
@@ -1933,3 +1933,47 @@ footer .footer-link{flex:none;white-space:nowrap}
   .pulse-strip.collapsed{min-height:40px}
   .rail-btn{width:40px;height:40px;min-height:40px}
 }
+
+/* v0.24.2 close-button + Arabic header fix.
+   Root cause: layout/help panels reuse .profile-panel, whose
+   .drawer-close is absolutely positioned for the profile panel's
+   reserved 60px top row; inside a .drawer-head that absolute close
+   landed over the title/description. Class fix: every close inside
+   a header row is an in-flow flex item in its own clearance, never
+   absolutely positioned over text (layouts, shortcuts, share,
+   watchlist, alerts). Profile's own close keeps its reserved row.
+   panel-head (timeframe/indicators/CLATS/plan/tools/legal) already
+   in-flow; title shrink guard added. */
+.drawer-head{display:flex;align-items:center;gap:8px}
+.drawer-head>strong{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.drawer-head .drawer-close{
+  position:static;inset:auto;flex:0 0 44px;margin-inline-start:auto}
+.layout-panel .drawer-head,.help-panel .drawer-head{padding-inline-end:0}
+.layout-panel,.help-panel{padding-top:16px}
+.panel-head h3{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.panel-head .panel-close{flex:0 0 44px;margin-inline-start:auto}
+/* Arabic/EN phone header: grid columns match the five visible
+   controls (symbol, search, layouts, watchlist, profile; shortcuts
+   and status hidden <=900px) so the symbol column is never squeezed
+   by a phantom column. Brand mark deliberately hidden <=900px
+   (compact header, never mid-word clip); symbol/price are LTR
+   isolates so any ellipsis trails instead of clipping the start. */
+@media(max-width:900px){
+  header{grid-template-columns:minmax(0,1fr) 44px 44px 44px max-content}
+  header .brand-mark{display:none}
+}
+@media(max-width:640px){
+  .signin-label{display:none}
+  header .profile-btn{width:44px;padding:0;justify-content:center}
+}
+header .symbol-btn{min-width:0;overflow:clip}
+header .symbol-btn strong,header .symbol-btn span{
+  direction:ltr;unicode-bidi:isolate;max-width:100%;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Docked watchlist: GOLD proxy subtitle ellipsizes before the
+   remove button instead of running under it (proxy-note overflow
+   visible previously survived the docked nowrap rule). */
+.watchlist-drawer.docked .watch-row .search-main{overflow:clip}
+.watchlist-drawer.docked .watch-row .search-main small{
+  display:block;max-width:100%;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}

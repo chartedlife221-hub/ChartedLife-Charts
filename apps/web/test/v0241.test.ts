@@ -9,7 +9,7 @@ const icons = readFileSync(new URL("../src/ui/icons.tsx", import.meta.url), "utf
 const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
 const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
 
-describe("v0.24.1 dual-surface polish wiring", () => {
+describe("v0.24.2 dual-surface polish wiring", () => {
   it("layouts/help panels contained, save input readable", () => {
     expect(css).toContain(".layout-panel,.help-panel{");
     expect(css).toContain("overflow-x:hidden");
@@ -42,10 +42,10 @@ describe("v0.24.1 dual-surface polish wiring", () => {
     expect(canvas).toContain("timeAxisBaselineY(g.plotH));");
     expect(canvas).not.toContain("timeAxisBaselineY(g.plotH) - 14");
   });
-  it("version v0.24.1 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.24.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.24.1");
-    expect(readme).toContain("v0.24.1 beta");
-    expect(changelog).toContain("## v0.24.1");
+  it("version v0.24.2 EN/AR + docs", () => {
+    expect(makeT("en")("appVersion")).toContain("v0.24.2");
+    expect(makeT("ar")("appVersion")).toContain("v0.24.2");
+    expect(readme).toContain("v0.24.2 beta");
+    expect(changelog).toContain("## v0.24.2");
   });
 });

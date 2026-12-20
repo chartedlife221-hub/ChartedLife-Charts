@@ -934,7 +934,7 @@ export function App() {
       if (!action) return;
       switch (action.type) {
         case "escape":
-          setHelpOpen(false); setLayoutOpen(false); setOpenPanel(null);
+          setHelpOpen(false); setLayoutOpen(false); setOpenPanel(null); setShareOpen(false);
           setSearchOpen(false); setSearchExpanded(false); setQuery("");
           setSearchError(null); searchRef.current?.blur();
           setSelectedId(null); setTool("cursor");
@@ -1851,7 +1851,7 @@ export function App() {
           title={t("searchSymbol")}
         >
           <span className="brand-mark" aria-hidden="true">✦ ChartedLife</span>
-          <strong>{info.label}{lowLiqBadge(info)}</strong>
+          <strong dir="ltr">{info.label}{lowLiqBadge(info)}</strong>
           <span dir="ltr">{interval}{last ? ` · ${fmtTick(last.close, info.tickSize)}` : ""}</span>
         </button>
         <div data-search-root className={searchExpanded ? "search-box expanded" : "search-box collapsed"}>

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.24.2 — panel close-button + Arabic header fix (2026-12-21)
+- Close button sits in its own header row in every panel (layouts,
+  shortcuts, share, watchlist, alerts) — never over title or
+  description, EN/AR, phone + desktop. Esc also closes share menu.
+- Phone header: brand mark hidden on compact widths and symbol
+  column sized for the five visible controls, so Arabic RTL header
+  never clips the logo/symbol mid-word.
+- Docked watchlist GOLD subtitle ellipsizes before the remove
+  button instead of running under it.
+
 ## v0.24.1 — dual-surface polish (2026-12-21)
 - Layouts/shortcuts panels contained on phone + desktop EN/AR
   (no clipped titles, readable layout-name input); Layouts header
