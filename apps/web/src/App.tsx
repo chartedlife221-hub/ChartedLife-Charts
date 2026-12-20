@@ -10,7 +10,8 @@ import {
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
   basketLevel, frankfurterUrl, fxCacheIsFresh, mergeFxCache, parseFrankfurterRates, validateFxCache,
   addIndicatorInstance, indicatorInstanceLabel, instancesToLegacySettings, mergeDrawingBuckets, mergeHistory, mergeIndicatorInstances, migrateIndicatorSettings, needsBackfill, nextToolSelection, patchIndicatorInstance, removeIndicatorInstance, replayIndexForTime, searchIndicatorCatalog, toggleFavourite, validateAlerts, validateChartType, validateDrawings, validateDrawingStyle, validateFavourites, validateIndicatorInstances, validateIndicatorSettings, validateLanguage, validateWatchlist,
-  languageDir, languageLocale, type Language,
+  catalogCacheIsFresh, formatPriceWithTick, searchCatalog, tickSizeDecimals, validateCatalogCache,
+  languageDir, languageLocale, type CatalogEntry, type Language,
   type Candle, type ChartType, type Drawing, type DrawingStyle, type Favourites, type Interval, type PriceAlert,
   type FxCache, type IndicatorInstance, type ReplayState,
 } from "@chartedlife/chart-engine";
@@ -21,7 +22,8 @@ import { CLATS_ID_PREFIX, copyAsUserDrawing, marksToDrawings } from "./chart/cla
 import { AskPanel, type ChatMessage } from "./chat/AskPanel.js";
 import { askClats } from "./chat/askData.js";
 import {
-  INTERVALS, SYMBOLS, connectKlines, connectWatchlist, fetchKlines, symbolInfo,
+  INTERVALS, POPULAR_COUNT, SYMBOLS, connectKlines, connectWatchlist,
+  fetchKlines, fetchSpotCatalog, isGoldProxySymbol, needsValidation, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
@@ -122,11 +124,13 @@ function saveJson(key: string, value: unknown): boolean {
 // A share link (#s=BTCUSDT&tf=15m&clats=1) opens that view for anyone,
 // guest included. It carries view settings only — never drawings,
 // watchlist, alerts or account data. Legal/auth hashes decode to null.
+// An unverified share symbol (typed pair or XAUT) is validated against
+// Binance on landing; watchlist add stays gated until that passes.
 const INITIAL_SHARE = decodeShareHash(window.location.hash, {
   symbol: "BTCUSDT", interval: "15m", clats: false,
 });
 const initialSymbol = INITIAL_SHARE &&
-  (SYMBOLS.some((x) => x.symbol === INITIAL_SHARE.symbol) || INITIAL_SHARE.symbol.endsWith("USDT"))
+  (SYMBOLS.some((x) => x.symbol === INITIAL_SHARE.symbol) || (INITIAL_SHARE.symbol.endsWith("USDT") || INITIAL_SHARE.symbol.endsWith("USDC")))
   ? INITIAL_SHARE.symbol : "BTCUSDT";
 
 /**
@@ -248,6 +252,17 @@ export function App() {
     const v = loadStored("chartedlife.validatedSymbols");
     return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   });
+  const markValidated = useCallback((sym: string) => {
+    setValidated((prev) => {
+      if (prev.has(sym)) return prev;
+      const next = new Set(prev).add(sym);
+      saveJson("chartedlife.validatedSymbols", [...next]);
+      return next;
+    });
+  }, []);
+  // Share-link landings already attempted this session (no retry loop;
+  // a failed attempt is cleared so a later landing can retry).
+  const landingValidationRef = useRef<Set<string>>(new Set());
   const askToken = useRef(0);
   const askSeq = useRef(0);
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
@@ -297,7 +312,7 @@ export function App() {
       const share = decodeShareHash(window.location.hash, {
         symbol: "BTCUSDT", interval: "15m", clats: false,
       });
-      if (share && (SYMBOLS.some((x) => x.symbol === share.symbol) || share.symbol.endsWith("USDT"))) {
+      if (share && (SYMBOLS.some((x) => x.symbol === share.symbol) || (share.symbol.endsWith("USDT") || share.symbol.endsWith("USDC")))) {
         exitReplayRef.current();
         setSymbol(share.symbol);
         setInterval(share.interval);
@@ -402,7 +417,21 @@ export function App() {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchExpanded, setSearchExpanded] = useState(false);
-  const [searchResults, setSearchResults] = useState<SymbolInfo[]>(SYMBOLS);
+  const [searchResults, setSearchResults] = useState<SymbolInfo[]>(SYMBOLS.slice(0, POPULAR_COUNT));
+  // Binance spot catalog (v0.22.0): cached 6h on device, fetched
+  // browser-direct on first search open. Stale cache stays usable
+  // while refreshing; failure keeps builtins + typed-pair checks and
+  // the search sheet says so (catalogOffline), never silently.
+  const [catalogCache, setCatalogCache] = useState(
+    () => validateCatalogCache(loadStored("chartedlife.catalog.v1")));
+  const catalog: CatalogEntry[] = catalogCache?.entries ?? [];
+  // Saved catalog past its 6h TTL is labelled stale in the search
+  // sheet until a refresh lands — never passed off as live.
+  const catalogStale = catalogCache !== null && !catalogCacheIsFresh(catalogCache, minuteNow);
+  const [catalogFailed, setCatalogFailed] = useState(false);
+  const catalogFetchRef = useRef(false);
+  const catalogBySymbol = useMemo(
+    () => new Map(catalog.map((e) => [e.symbol, e])), [catalog]);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchBusy, setSearchBusy] = useState(false);
   const [openPanel, setOpenPanel] = useState<"timeframe" | "indicators" | "clats" | "tools" | "plan" | null>(null);
@@ -418,7 +447,7 @@ export function App() {
   candlesRef.current = candles;
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const info = useMemo(() => symbolInfo(symbol), [symbol]);
+  const info = useMemo(() => symbolInfo(symbol, catalogBySymbol.get(symbol)), [symbol, catalogBySymbol]);
   // Bar Replay: snapshot of candles taken on entry. The chart, EMA/RSI/
   // ATR and CLATS marks all read only the visible slice of this snapshot,
   // so live ticks can never leak future bars into replay. Ask CLATS is
@@ -816,49 +845,108 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [drawings, selectedId, updateDrawings, interval, showNotice, t]);
 
+  // Fetch/refresh the spot catalog when search opens (or landing on a
+  // catalog-only pair) and the cache is stale/absent. The ref is an
+  // in-flight guard only: after a failure, closing and reopening
+  // search retries; after success the fresh 6h cache gates refetch.
+  // No fetch on plain chart view of a builtin.
+  useEffect(() => {
+    const needsCatalog = searchOpen || !SYMBOLS.some((s) => s.symbol === symbol);
+    if (!needsCatalog || catalogFetchRef.current) return;
+    const cached = validateCatalogCache(loadStored("chartedlife.catalog.v1"));
+    if (catalogCacheIsFresh(cached, Date.now())) return;
+    catalogFetchRef.current = true;
+    // No cancellation on search close: the app outlives the sheet and
+    // a quick close must not lose the catalog for the session.
+    void fetchSpotCatalog()
+      .then((entries) => {
+        const fetchedAt = Date.now();
+        saveJson("chartedlife.catalog.v1", { fetchedAt, entries });
+        setCatalogCache({ fetchedAt, entries });
+        setCatalogFailed(false);
+      })
+      .catch(() => setCatalogFailed(true))
+      .finally(() => { catalogFetchRef.current = false; });
+  }, [searchOpen, symbol]);
+
+  // Share-link landing (initial hash or pasted hash) on an unverified
+  // symbol — typed pair or XAUT — validates it against Binance right
+  // away, same check as tapping it in search. Until it passes, the
+  // symbol-line watchlist add stays gated (needsValidation). Failure
+  // is surfaced, never silent; the chart error state stays honest.
+  const symbolRef = useRef(symbol);
+  symbolRef.current = symbol;
+  useEffect(() => {
+    if (!needsValidation(info, validated)) return;
+    if (landingValidationRef.current.has(info.symbol)) return;
+    landingValidationRef.current.add(info.symbol);
+    const target = info;
+    void validateSymbol(target.pair!)
+      .then(() => markValidated(target.symbol))
+      .catch((e: unknown) => {
+        landingValidationRef.current.delete(target.symbol); // later landing may retry
+        if (symbolRef.current !== target.symbol) return;
+        showNotice(e instanceof Error && !/failed to fetch/i.test(e.message)
+          ? e.message
+          : t("noPair", { base: target.symbol.replace(/USD[TC]$/, "") }));
+      });
+  }, [info, validated, markValidated, showNotice, t]);
+
   useEffect(() => {
     if (!searchOpen) return;
     const id = window.setTimeout(() => {
       const q = query.trim().toUpperCase();
       // Arabic + English aliases (الذهب, بيتكوين, gold…) resolve first.
       const alias = resolveSearchAlias(query);
-      const builtins = SYMBOLS.filter(
-        (s) => !q || s.symbol.includes(q) || s.label.toUpperCase().includes(q) ||
-          (alias === "GOLD" && (s.symbol === "XAUUSDT" || s.symbol === "PAXGUSDT")) ||
-          (alias !== null && s.symbol === alias),
-      ).sort((a, b) => Number(b.symbol === "XAUUSDT") - Number(a.symbol === "XAUUSDT"));
-      const normalized = normalizeSymbolInput(query);
-      const results = [...builtins];
-      if (alias && alias !== "GOLD" && alias.endsWith("USDT") &&
-          !results.some((s) => s.symbol === alias)) results.unshift(symbolInfo(alias));
-      // GOLD/XAU aliases resolve to the verified GOLD perp + PAXG
-      // builtins; never add an unverified GOLD/USDT twin beside them.
-      const goldAlias = normalized === "GOLDUSDT" || normalized === "XAUUSDUSDT";
-      if (normalized && !goldAlias && !results.some((s) => s.symbol === normalized)) {
-        results.push(symbolInfo(normalized));
+      const enrich = (s: SymbolInfo) => symbolInfo(s.symbol, catalogBySymbol.get(s.symbol));
+      const results: SymbolInfo[] = [];
+      const seen = new Set<string>();
+      const push = (s: SymbolInfo) => {
+        if (!seen.has(s.symbol)) { seen.add(s.symbol); results.push(s); }
+      };
+      if (!q) {
+        SYMBOLS.slice(0, POPULAR_COUNT).forEach((s) => push(enrich(s)));
+        setSearchResults(results);
+        return;
       }
-      setSearchResults(results);
+      // GOLD/XAU aliases resolve to the GOLD perp + PAXG + XAUT
+      // builtins (each honestly labelled); never an unverified
+      // GOLD/USDT twin beside them.
+      if (alias === "GOLD") {
+        for (const sym of ["XAUUSDT", "PAXGUSDT", "XAUTUSDT"]) push(enrich(symbolInfo(sym)));
+      } else if (alias) {
+        push(enrich(symbolInfo(alias)));
+      }
+      // Curated builtins matching the ticker/label.
+      for (const s of SYMBOLS) {
+        if (s.symbol.includes(q) || s.label.toUpperCase().includes(q)) push(enrich(s));
+      }
+      // Full live catalog (USDT/USDC, TRADING, liquidity-filtered).
+      for (const entry of searchCatalog(catalog, query, 30)) {
+        push(symbolInfo(entry.symbol, entry));
+      }
+      // Typed-pair fallback: unverified until tapped (klines check).
+      const normalized = normalizeSymbolInput(query);
+      const goldAlias = normalized === "GOLDUSDT" || normalized === "XAUUSDUSDT";
+      if (normalized && !goldAlias) push(symbolInfo(normalized));
+      setSearchResults(results.slice(0, 30));
     }, 250);
     return () => window.clearTimeout(id);
-  }, [query, searchOpen]);
+  }, [query, searchOpen, catalog, catalogBySymbol]);
 
   const switchSymbol = useCallback(async (target: SymbolInfo) => {
     setSearchError(null);
-    if (target.pair && !SYMBOLS.some((s) => s.symbol === target.symbol) && !validated.has(target.symbol)) {
+    if (target.pair && target.verified === false && !validated.has(target.symbol)) {
       setSearchBusy(true);
       try {
         await validateSymbol(target.pair);
       } catch (e) {
         setSearchBusy(false);
-        setSearchError(e instanceof Error && !/failed to fetch/i.test(e.message) ? e.message : t("noPair", { base: target.symbol.replace(/USDT$/, "") }));
+        setSearchError(e instanceof Error && !/failed to fetch/i.test(e.message) ? e.message : t("noPair", { base: target.symbol.replace(/USD[TC]$/, "") }));
         return;
       }
       setSearchBusy(false);
-      setValidated((prev) => {
-        const next = new Set(prev).add(target.symbol);
-        saveJson("chartedlife.validatedSymbols", [...next]);
-        return next;
-      });
+      markValidated(target.symbol);
     }
     setRecentSymbols((prev) => {
       const next = [target.symbol, ...prev.filter((x) => x !== target.symbol)].slice(0, 6);
@@ -872,7 +960,7 @@ export function App() {
     setSearchExpanded(false);
     setQuery("");
     setWatchlistOpen(false);
-  }, [exitReplay, validated, t]);
+  }, [exitReplay, validated, markValidated, t]);
 
   const toggleWatchlist = useCallback((sym: string) => {
     setWatchlist((prev) => {
@@ -1289,12 +1377,37 @@ export function App() {
   );
   const currentToolLabel = t(
     TOOL_GROUPS.flatMap((g) => g.tools).find((x) => x.id === tool)?.label ?? "toolCursor");
+  const fmtTick = (v: number, tickSize?: string) => formatPriceWithTick(v, tickSize, locale);
+  // Gold-proxy notes persist after validation and beside a live price:
+  // XAUT checked on Binance still reads token-not-spot, never a plain
+  // "verified" that drops the disclosure (EN/AR).
   const symbolNote = (s: SymbolInfo): string =>
     s.symbol === "XAUUSDT" ? t("noteGoldPerp")
     : s.symbol === "PAXGUSDT" ? t("notePaxg")
+    : s.symbol === "XAUTUSDT" ? t(validated.has(s.symbol) ? "noteXautChecked" : "noteXaut")
     : s.symbol === "DXY" ? t("noteDxy")
-    : s.verified === false ? t("noteNotVerified")
+    : s.verified === false ? t(validated.has(s.symbol) ? "binanceChecked" : "noteNotVerified")
     : t("noteBinanceLive");
+  const lowLiqBadge = (s: SymbolInfo) => s.lowLiquidity ? (
+    <span className="low-liq-badge"
+      title={`${t("lowLiquidityTitle")}${catalogStale ? ` · ${t("stale")}` : ""}`}>
+      {t("lowLiquidity")}
+    </span>
+  ) : null;
+  // Search/watch row subline: price first, then the gold-proxy
+  // not-spot note on its own wrapping line (never ellipsized away).
+  const rowSubline = (s: SymbolInfo, tick: Ticker | undefined) => (
+    <>
+      <small className={tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : isGoldProxySymbol(s.symbol) ? "proxy-note" : ""}>
+        {tick
+          ? <bdi dir="ltr">{fmtTick(tick.price, s.tickSize)} ({tick.changePct >= 0 ? "+" : ""}{tick.changePct.toFixed(2)}% 24h)</bdi>
+          : symbolNote(s)}
+      </small>
+      {tick && isGoldProxySymbol(s.symbol) && (
+        <small className="proxy-note">{symbolNote(s)}</small>
+      )}
+    </>
+  );
   const togglePanel = (panel: NonNullable<typeof openPanel>) =>
     setOpenPanel((prev) => (prev === panel ? null : panel));
 
@@ -1402,7 +1515,7 @@ export function App() {
   const currentTicker = symbolInfo(symbol).pair ? tickers[symbolInfo(symbol).pair!] : undefined;
   const nearestNear = !!nearest && !!last && (nearest.direction === "at" || nearest.absDistance / Math.max(1, last.close) <= 0.002);
   const pulseRows = watchlist
-    .map((sym) => ({ sym, info: symbolInfo(sym), ticker: symbolInfo(sym).pair ? tickers[symbolInfo(sym).pair!] : undefined }))
+    .map((sym) => { const inf = symbolInfo(sym, catalogBySymbol.get(sym)); return { sym, info: inf, ticker: inf.pair ? tickers[inf.pair] : undefined }; })
     .filter((r) => r.ticker);
   const pulseAvg = pulseRows.length
     ? pulseRows.reduce((a, r) => a + r.ticker!.changePct, 0) / pulseRows.length
@@ -1432,8 +1545,8 @@ export function App() {
           title={t("searchSymbol")}
         >
           <span className="brand-mark" aria-hidden="true">✦ ChartedLife</span>
-          <strong>{info.label}</strong>
-          <span dir="ltr">{interval}{last ? ` · ${last.close.toLocaleString(locale)}` : ""}</span>
+          <strong>{info.label}{lowLiqBadge(info)}</strong>
+          <span dir="ltr">{interval}{last ? ` · ${fmtTick(last.close, info.tickSize)}` : ""}</span>
         </button>
         <div data-search-root className={searchExpanded ? "search-box expanded" : "search-box collapsed"}>
           {!searchExpanded && (
@@ -1469,12 +1582,12 @@ export function App() {
                 <>
                   <div className="search-note search-popular">{t("recentSearches")}</div>
                   {recentSymbols.map((sym) => {
-                    const info2 = symbolInfo(sym);
+                    const info2 = symbolInfo(sym, catalogBySymbol.get(sym));
                     return (
                       <div key={`recent-${sym}`} className="search-row">
                         <button className="search-main" onClick={() => void switchSymbol(info2)}>
-                          <span><bdi dir="ltr">{info2.label}</bdi></span>
-                          <small>{symbolNote(info2)}</small>
+                          <span><bdi dir="ltr">{info2.label}</bdi>{lowLiqBadge(info2)}</span>
+                          <small className={isGoldProxySymbol(info2.symbol) ? "proxy-note" : ""}>{symbolNote(info2)}</small>
                         </button>
                       </div>
                     );
@@ -1483,6 +1596,8 @@ export function App() {
               )}
               {!query.trim() && <div className="search-note search-popular">{t("popular")}</div>}
               {searchBusy && <div className="search-note">{t("checkingBinance")}</div>}
+              {catalogFailed && catalog.length === 0 && <div className="search-note">{t("catalogOffline")}</div>}
+              {catalogStale && <div className="search-note" role="status">{t("catalogStale")}</div>}
               {searchError && <div className="search-note search-error" role="alert">{searchError}</div>}
               {query.trim() && searchResults.length > 0 && !searchResults.some((s) => s.verified !== false || validated.has(s.symbol)) && (
                 <div className="search-note">{t("noVerifiedMatch")}</div>
@@ -1492,8 +1607,8 @@ export function App() {
                 return (
                   <div key={s.symbol} className="search-row">
                     <button className={`search-main${s.symbol === symbol ? " current" : ""}`} aria-current={s.symbol === symbol || undefined} onClick={() => void switchSymbol(s)}>
-                      <span><bdi dir="ltr">{s.label}</bdi>{s.symbol === symbol ? ` · ${t("current")}` : ""}</span>
-                      <small className={tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}>{tick ? <bdi dir="ltr">{tick.price.toLocaleString(locale)} ({tick.changePct >= 0 ? "+" : ""}{tick.changePct.toFixed(2)}% 24h)</bdi> : validated.has(s.symbol) ? t("verifiedBinance") : symbolNote(s)}</small>
+                      <span><bdi dir="ltr">{s.label}</bdi>{s.symbol === symbol ? ` · ${t("current")}` : ""}{lowLiqBadge(s)}</span>
+                      {rowSubline(s, tick)}
                     </button>
                     <button
                       className="icon-btn"
@@ -1542,7 +1657,7 @@ export function App() {
       {(replay || replayPicking) && last ? (
         <section className="pulse-strip pulse-replay" aria-label={t("replayControls")}>
           <span className="pulse-tag">{t("replayTag")}</span>
-          <strong dir="ltr">{last.close.toLocaleString(locale)}</strong>
+          <strong dir="ltr">{fmtTick(last.close, info.tickSize)}</strong>{lowLiqBadge(info)}
           <span className="pulse-live">
             {replay
               ? `${new Date(last.time).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${t("replayAlertsPaused")}`
@@ -1553,7 +1668,7 @@ export function App() {
       ) : (
       <section className={pulseExpanded ? "pulse-strip expanded" : "pulse-strip collapsed"} aria-label={t("pulse")}>
         <span className="pulse-tag">{t("pulse")}</span>
-        <strong dir="ltr">{last ? last.close.toLocaleString(locale) : "—"}</strong>
+        <strong dir="ltr">{last ? fmtTick(last.close, info.tickSize) : "—"}</strong>{lowLiqBadge(info)}
         {currentTicker && <span dir="ltr" className={currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}>{currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%</span>}
         <button type="button" className="pulse-toggle" aria-expanded={pulseExpanded} aria-label={t(pulseExpanded ? "pulseCollapse" : "pulseExpand")} onClick={() => setPulseExpanded((v) => !v)}>{pulseExpanded ? "▴" : "▾"}</button>
         <span className="pulse-live">{status === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance")) : status === "not-connected" ? t("feedNotConnected") : status === "reconnecting" ? t("reconnecting") : t("loading")}</span>
@@ -1575,14 +1690,14 @@ export function App() {
         {pulseBest && (
           <button className="pulse-chip" aria-label={t("strongestAria", { label: pulseBest.info.label })} title={t("strongestTitle")} onClick={() => void switchSymbol(pulseBest.info)}>
             <small>{t("strongest")}</small>
-            <b>{pulseBest.info.label}</b>
+            <b>{pulseBest.info.label}</b>{lowLiqBadge(pulseBest.info)}
             <span className={pulseBest.ticker!.changePct >= 0 ? "chg-up" : "chg-down"}>{pulseBest.ticker!.changePct >= 0 ? "+" : ""}{pulseBest.ticker!.changePct.toFixed(2)}%</span>
           </button>
         )}
         {pulseWorst && pulseWorst.sym !== pulseBest?.sym && (
           <button className="pulse-chip" aria-label={t("weakestAria", { label: pulseWorst.info.label })} title={t("weakestTitle")} onClick={() => void switchSymbol(pulseWorst.info)}>
             <small>{t("weakest")}</small>
-            <b>{pulseWorst.info.label}</b>
+            <b>{pulseWorst.info.label}</b>{lowLiqBadge(pulseWorst.info)}
             <span className={pulseWorst.ticker!.changePct >= 0 ? "chg-up" : "chg-down"}>{pulseWorst.ticker!.changePct >= 0 ? "+" : ""}{pulseWorst.ticker!.changePct.toFixed(2)}%</span>
           </button>
         )}
@@ -1912,8 +2027,8 @@ export function App() {
 
       <div className="symbol-line">
         <strong dir="ltr">{info.label}</strong> · <bdi dir="ltr">{interval}</bdi>
-        {last && <> · {replay ? t("replayWord") : t("last")} <bdi dir="ltr">{last.close.toLocaleString(locale)}</bdi></>}
-        <span className="note">{info.verified === false && validated.has(symbol) ? t("binanceChecked") : symbolNote(info)}</span>
+        {last && <> · {replay ? t("replayWord") : t("last")} <bdi dir="ltr">{fmtTick(last.close, info.tickSize)}</bdi></>}
+        <span className="note">{symbolNote(info)}</span>{lowLiqBadge(info)}
         {backfilling && <span className="note" role="status">{t("loadingOlder")}</span>}
         {gaps.length > 0 && (
           <span className="gap-note" role="status">
@@ -1928,7 +2043,12 @@ export function App() {
           </span>
         )}
         {!watchlist.includes(symbol) && (
-          <button className="mini-btn" onClick={() => toggleWatchlist(symbol)}>{t("addWatchlistBtn")}</button>
+          <button className="mini-btn"
+            disabled={needsValidation(info, validated)}
+            title={needsValidation(info, validated) ? t("noteNotVerified") : undefined}
+            aria-label={needsValidation(info, validated)
+              ? t("notVerifiedAdd", { label: info.label }) : undefined}
+            onClick={() => toggleWatchlist(symbol)}>{t("addWatchlistBtn")}</button>
         )}
       </div>
 
@@ -1977,6 +2097,7 @@ export function App() {
               onDraggingChange={setDraggingDrawing}
               chartType={chartType}
               showSessions={showSessions}
+              priceDecimals={tickSizeDecimals(info.tickSize)}
               onVisibleStartChange={onVisibleStartChange}
               onClatsStatus={handleClatsStatus}
             />
@@ -2394,17 +2515,13 @@ export function App() {
               <button className="icon-btn drawer-close" aria-label={t("closeWatchlist")} onClick={() => setWatchlistOpen(false)}><Icon name="close" size={18} /></button>
             </div>
             {watchlist.map((sym) => {
-              const s = symbolInfo(sym);
+              const s = symbolInfo(sym, catalogBySymbol.get(sym));
               const tick = !replay && s.pair ? tickers[s.pair] : undefined;
               return (
                 <div key={sym} className={`watch-row${sym === symbol ? " active" : ""}`}>
                   <button className="search-main" onClick={() => void switchSymbol(s)}>
-                    <span dir="ltr">{s.label}</span>
-                    <small className={tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}>
-                      {tick
-                        ? <bdi dir="ltr">{tick.price.toLocaleString(locale)} ({tick.changePct >= 0 ? "+" : ""}{tick.changePct.toFixed(2)}% 24h)</bdi>
-                        : validated.has(sym) ? t("verifiedBinance") : symbolNote(s)}
-                    </small>
+                    <span dir="ltr">{s.label}</span>{lowLiqBadge(s)}
+                    {rowSubline(s, tick)}
                   </button>
                   <button
                     className="icon-btn"

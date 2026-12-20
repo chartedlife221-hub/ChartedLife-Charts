@@ -109,6 +109,8 @@ export function shareFooterLines(input: ShareFooterInput): string[] {
     lines.push("Binance XAUUSDT perpetual — not spot XAUUSD");
   } else if (input.symbol.toUpperCase() === "PAXGUSDT") {
     lines.push("PAXG token — not spot XAUUSD");
+  } else if (input.symbol.toUpperCase() === "XAUTUSDT") {
+    lines.push("XAUT token — not spot XAUUSD");
   }
   lines.push("ChartedLife Charts — free drawings, alerts & replay");
   lines.push(input.siteUrl);

@@ -12,3 +12,4 @@ export * from "./i18n.js";
 export * from "./prefs.js";
 export * from "./sessions.js";
 export * from "./discovery.js";
+export * from "./catalog.js";

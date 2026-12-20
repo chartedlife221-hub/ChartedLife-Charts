@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.22.0 — crypto breadth (2026-12-20)
+- Searchable Binance spot catalog: exchangeInfo fetched browser-direct
+  on first search open, cached 6h on device; USDT/USDC quotes and
+  TRADING status only. 24h ticker quoteVolume merged best-effort:
+  under ~$100k/day gets a low-liquidity badge (EN/AR), under ~$10k/day
+  is filtered from fuzzy results but exact ticker matches still show
+  badged; unknown volume is never labelled. Catalog failure keeps
+  curated builtins + typed-pair validation and the sheet says so.
+- Curated builtins expanded 5 -> 40 (36 spot majors + GOLD perp +
+  PAXG + XAUT + DXY); Popular list capped at 14. English/Arabic
+  aliases preserved and extended for curated majors.
+- XAUT (Tether Gold) added as a labelled token, not spot XAUUSD, and
+  deliberately unverified in code: first tap validates the pair
+  against Binance before switching/watchlisting. No live claim.
+- Prices format at each pair's tickSize precision (catalog
+  PRICE_FILTER) on axis/OHLC/header/Pulse/search/watchlist, with
+  magnitude fallback before the catalog loads.
+- Share links accept USDC pairs; XAUT share footer token-not-spot.
+- Sentinel blocker fixes (same version, pre-release): gold-proxy
+  not-spot note persists after validation and beside live prices in
+  symbol line/search/watchlist (EN/AR, XAUT checked variant); share-link
+  landing validates unverified pairs/XAUT and watchlist add is gated
+  until it passes; low-liquidity badge also on header, chart symbol
+  line and Pulse; stale saved catalog labelled in search and a failed
+  catalog fetch retries on search reopen; LegalPanel discloses
+  tokens/catalog/low-liquidity; Arabic ال variants for new aliases.
+
 ## v0.21.1 — chevrons removed (2026-12-20)
 - Edge chevrons and tap-to-fit deleted entirely: finger during zoom/analysis could hit them and reset chart position. Off-screen/hidden counts remain in CLATS panel only. No replacement chrome.
 

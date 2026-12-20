@@ -64,6 +64,20 @@ describe("SEARCH_ALIASES / resolveSearchAlias", () => {
     }
   });
 
+  it("resolves ال (definite-article) variants of the new Arabic aliases", () => {
+    const pairs: [string, string][] = [
+      ["الكاردانو", "ADAUSDT"], ["الترون", "TRXUSDT"],
+      ["الأفالانش", "AVAXUSDT"], ["التشين لينك", "LINKUSDT"],
+      ["البولكادوت", "DOTUSDT"], ["اللايتكوين", "LTCUSDT"],
+      ["البيبي", "PEPEUSDT"], ["الشيبا", "SHIBUSDT"],
+      ["الدهب", "GOLD"], ["البتكوين", "BTCUSDT"], ["الدوج", "DOGEUSDT"],
+    ];
+    for (const [q, sym] of pairs) expect(resolveSearchAlias(q), q).toBe(sym);
+    // Bare forms still resolve to the same symbols.
+    expect(resolveSearchAlias("كاردانو")).toBe("ADAUSDT");
+    expect(resolveSearchAlias("شيبا")).toBe("SHIBUSDT");
+  });
+
   it("resolves Arabic queries carrying diacritics or tatweel", () => {
     expect(resolveSearchAlias("الذَّهَب")).toBe("GOLD");
     expect(resolveSearchAlias("الذهــب")).toBe("GOLD");

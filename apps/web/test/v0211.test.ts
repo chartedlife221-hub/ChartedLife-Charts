@@ -18,7 +18,7 @@ describe("v0.21.1 chevrons removed completely", () => {
     expect(canvas).toContain("onClatsStatus?.({ offscreen: offscreenMarks, hidden: hiddenLabels })");
     expect(i18n.match(/clatsCounts:/g)).toHaveLength(2);
   });
-  it("version v0.21.1 EN/AR", () => {
-    expect(i18n.match(/v0\.21\.1/g)).toHaveLength(2);
+  it("version superseded by v0.22.0 EN/AR", () => {
+    expect(i18n.match(/v0\.22\.0/g)).toHaveLength(2);
   });
 });

@@ -1,4 +1,8 @@
-import { INITIAL_HISTORY_BARS, INTERVALS as ENGINE_INTERVALS, type Candle, type Interval } from "@chartedlife/chart-engine";
+import {
+  INITIAL_HISTORY_BARS, INTERVALS as ENGINE_INTERVALS,
+  mergeQuoteVolumes, parseExchangeInfo, parseTickerQuoteVolumes,
+  type Candle, type CatalogEntry, type Interval,
+} from "@chartedlife/chart-engine";
 
 export interface SymbolInfo {
   symbol: string;
@@ -10,13 +14,35 @@ export interface SymbolInfo {
   verified?: boolean;
   /** Which Binance market the pair lives on. Absent means spot. */
   market?: Market;
+  /** Catalog PRICE_FILTER tickSize, when the catalog has loaded. */
+  tickSize?: string;
+  /** Known 24h quote volume below the low-liquidity threshold. */
+  lowLiquidity?: boolean;
 }
 
 export type Market = "spot" | "futures";
 
+/**
+ * Curated spot majors (v0.22.0): always searchable even before the
+ * live catalog loads or if it fails. The full Binance spot catalog
+ * (USDT/USDC, TRADING) is fetched browser-direct on first search and
+ * cached 6h — see fetchSpotCatalog. Order = Popular list order.
+ */
+export const CURATED_BASES = [
+  "BTC", "ETH", "SOL", "XRP", "BNB", "DOGE", "ADA", "TRX", "LINK",
+  "AVAX", "DOT", "LTC", "BCH", "NEAR", "UNI", "ATOM", "FIL", "APT",
+  "ARB", "OP", "INJ", "SUI", "PEPE", "SHIB", "XLM", "HBAR", "ICP",
+  "ETC", "VET", "ALGO", "AAVE", "GRT", "SAND", "MANA", "AXS", "LDO",
+] as const;
+
+const curated = (base: string): SymbolInfo => ({
+  symbol: `${base}USDT`, label: `${base} / USDT`, pair: `${base}USDT`,
+  note: "Binance live", verified: true,
+});
+
 export const SYMBOLS: SymbolInfo[] = [
-  { symbol: "BTCUSDT", label: "BTC / USDT", pair: "BTCUSDT", note: "Binance live", verified: true },
-  { symbol: "ETHUSDT", label: "ETH / USDT", pair: "ETHUSDT", note: "Binance live", verified: true },
+  curated("BTC"),
+  curated("ETH"),
   {
     symbol: "XAUUSDT",
     label: "GOLD perp",
@@ -30,15 +56,85 @@ export const SYMBOLS: SymbolInfo[] = [
     pair: "PAXGUSDT",
     note: "PAXG token — tracks gold, not spot XAUUSD",
   },
+  {
+    // XAUT (Tether Gold token): listed as a builtin for discovery but
+    // deliberately NOT verified in code — first tap validates the
+    // pair against Binance klines before switching, and the star
+    // stays disabled until then. Token, never spot XAUUSD.
+    symbol: "XAUTUSDT",
+    label: "XAUT token",
+    pair: "XAUTUSDT",
+    note: "XAUT token — tracks gold, not spot XAUUSD; tap to check on Binance",
+    verified: false,
+  },
   { symbol: "DXY", label: "US Dollar Index", pair: null, note: "Feed not connected yet" },
+  ...CURATED_BASES.filter((b) => b !== "BTC" && b !== "ETH").map(curated),
 ];
 
-/** Built-in info, or a dynamic Binance pair discovered via search. */
-export function symbolInfo(symbol: string): SymbolInfo {
+/** How many builtins the empty-query Popular list shows. */
+export const POPULAR_COUNT = 14;
+
+/** Catalog entry -> display info (verified: it came from exchangeInfo). */
+export function catalogSymbolInfo(entry: CatalogEntry): SymbolInfo {
+  return {
+    symbol: entry.symbol,
+    label: `${entry.base} / ${entry.quote}`,
+    pair: entry.symbol,
+    note: "Binance live",
+    verified: true,
+    ...(entry.tickSize !== undefined ? { tickSize: entry.tickSize } : {}),
+    ...(entry.lowLiquidity ? { lowLiquidity: true } : {}),
+  };
+}
+
+/**
+ * Built-in info, a catalog pair, or a dynamic typed pair. A catalog
+ * entry enriches a builtin with tickSize / low-liquidity; it never
+ * flips XAUT to verified (that takes a live klines check on tap).
+ */
+export function symbolInfo(symbol: string, entry?: CatalogEntry): SymbolInfo {
   const builtin = SYMBOLS.find((s) => s.symbol === symbol);
-  if (builtin) return builtin;
-  const base = symbol.endsWith("USDT") ? symbol.slice(0, -4) : symbol;
-  return { symbol, label: `${base} / USDT`, pair: symbol, note: "Not verified — tap to check on Binance", verified: false };
+  if (builtin) {
+    if (!entry || entry.symbol !== symbol) return builtin;
+    return {
+      ...builtin,
+      ...(entry.tickSize !== undefined ? { tickSize: entry.tickSize } : {}),
+      ...(entry.lowLiquidity ? { lowLiquidity: true } : {}),
+    };
+  }
+  if (entry && entry.symbol === symbol) return catalogSymbolInfo(entry);
+  const quote = symbol.endsWith("USDC") ? "USDC" : "USDT";
+  const base = symbol.endsWith(quote) ? symbol.slice(0, -4) : symbol;
+  return {
+    symbol, label: `${base} / ${quote}`, pair: symbol,
+    note: "Not verified — tap to check on Binance", verified: false,
+  };
+}
+
+/**
+ * Gold proxies that must always carry their not-spot-XAUUSD note —
+ * after validation and beside a live price, in search, watchlist and
+ * the chart symbol line (Sentinel blocker, v0.22.0). A price or a
+ * "checked" state never replaces the disclosure.
+ */
+export const GOLD_PROXY_SYMBOLS: readonly string[] = ["XAUUSDT", "PAXGUSDT", "XAUTUSDT"];
+export function isGoldProxySymbol(symbol: string): boolean {
+  return GOLD_PROXY_SYMBOLS.includes(symbol);
+}
+
+/**
+ * True when a symbol still needs a live Binance klines check before
+ * it may be watchlisted: typed pairs and XAUT (verified === false)
+ * that have not passed validation on this device. Catalog pairs and
+ * curated builtins are verified; DXY has no pair to check. Share-link
+ * landings run this check automatically (see App), and the watchlist
+ * add stays gated until it passes.
+ */
+export function needsValidation(
+  info: SymbolInfo,
+  validated: ReadonlySet<string>,
+): boolean {
+  return info.pair !== null && info.verified === false && !validated.has(info.symbol);
 }
 
 export const INTERVALS: Interval[] = [...ENGINE_INTERVALS];
@@ -186,8 +282,44 @@ export interface Ticker {
  */
 /** Human search error: never surface a raw fetch failure. */
 export function symbolSearchError(pair: string): string {
-  const base = pair.endsWith("USDT") ? pair.slice(0, -4) : pair;
-  return `No Binance pair ${base}/USDT found. Check the ticker and try again.`;
+  const quote = pair.endsWith("USDC") ? "USDC" : "USDT";
+  const base = pair.endsWith(quote) ? pair.slice(0, -4) : pair;
+  return `No Binance pair ${base}/${quote} found. Check the ticker and try again.`;
+}
+
+export const EXCHANGE_INFO_URL = "https://data-api.binance.vision/api/v3/exchangeInfo";
+export const TICKER_24H_URL = "https://data-api.binance.vision/api/v3/ticker/24hr";
+
+/**
+ * Full Binance spot catalog, browser-direct (same public data mirror
+ * as klines; no key, no proxy). exchangeInfo is required — failure
+ * throws so the caller keeps builtins + typed-pair fallback and says
+ * so. The 24h ticker (quoteVolume liquidity) is best-effort: if it
+ * fails, entries return with unknown liquidity, never a fake badge.
+ * Caller caches the result (6h TTL in chart-engine catalog.ts).
+ */
+export async function fetchSpotCatalog(
+  fetchFn: typeof fetch = fetch,
+): Promise<CatalogEntry[]> {
+  const [infoRes, tickerRes] = await Promise.all([
+    fetchFn(EXCHANGE_INFO_URL),
+    fetchFn(TICKER_24H_URL).catch(() => null),
+  ]);
+  if (!infoRes.ok) {
+    throw new Error(
+      infoRes.status === 451
+        ? "Binance market data is unavailable in this region (HTTP 451)."
+        : `Binance catalog request failed (HTTP ${infoRes.status}).`,
+    );
+  }
+  const entries = parseExchangeInfo(await infoRes.json() as unknown);
+  if (entries.length === 0) throw new Error("Binance catalog was empty.");
+  if (!tickerRes?.ok) return entries;
+  try {
+    return mergeQuoteVolumes(entries, parseTickerQuoteVolumes(await tickerRes.json() as unknown));
+  } catch {
+    return entries; // malformed ticker: liquidity unknown, catalog still usable
+  }
 }
 
 export async function validateSymbol(pair: string): Promise<void> {

@@ -1757,3 +1757,17 @@ footer{flex-wrap:wrap;row-gap:2px}
 [dir="rtl"] footer{flex-wrap:wrap}
 [dir="rtl"] .footer-copy{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.5}
 [dir="rtl"] .pulse-strip.collapsed{flex-wrap:nowrap}
+
+/* v0.22.0 crypto breadth: low-liquidity badge in search/watch rows.
+   Amber outline, never gold-filled (not premium), wraps clear of label. */
+.low-liq-badge{display:inline-block;margin-inline-start:6px;padding:1px 6px;border:1px solid rgba(255,152,0,.55);border-radius:999px;color:#ffb74d;font-size:10px;font-weight:700;letter-spacing:.02em;white-space:nowrap;vertical-align:1px}
+
+/* v0.22.0 Sentinel fixes: low-liquidity badge also on header label,
+   chart symbol line and Pulse (search/watch already had it); the
+   phone header hides duplicate spans, never the badge. Gold-proxy
+   not-spot note wraps on its own line under the price instead of
+   ellipsizing away. */
+header .symbol-btn span.low-liq-badge{display:inline-block}
+.pulse-strip .low-liq-badge{flex:none}
+.search-main small.proxy-note{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+.mini-btn:disabled{opacity:.45;cursor:not-allowed}

@@ -4,12 +4,27 @@ Own live charting system, built so CLATS (Charted Life Advanced Trading
 System) can run on charts we own — no TradingView subscription gate.
 **Charting and research only: no order placement, no profitability claims.**
 
-## What works today (v0.21.1 beta)
+## What works today (v0.22.0 beta)
 
-- Live candlestick charts: **BTC/USDT, ETH/USDT** (Binance public feed),
+- Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
+  DOGE, ADA and other majors, Binance public feed) plus the **full
+  Binance spot catalog** in search (USDT/USDC pairs, TRADING status
+  only, fetched browser-direct from exchangeInfo and cached 6h on
+  device; a saved catalog past 6h is labelled possibly out of date
+  until it refreshes, and a failed catalog fetch retries when search
+  is reopened; 24h-volume liquidity filter with a low-liquidity badge
+  under ~$100k/day in search, watchlist, header, chart symbol line
+  and Pulse — exact ticker matches still show, badged; unknown volume
+  is never labelled).
   **GOLD via Binance XAUUSDT perpetual** (clearly labeled — tracks gold,
-  *not* spot XAUUSD, trades 24/7), PAXG token still available,
+  *not* spot XAUUSD, trades 24/7), PAXG and XAUT gold tokens (labelled
+  tokens, *not* spot XAUUSD; the not-spot note stays beside the price
+  and after validation in search, watchlist and the symbol line,
+  EN/AR; XAUT is checked against Binance on first tap or share-link
+  landing before it can be watchlisted),
   **DXY** in the watchlist with an honest "feed not connected" state.
+  Prices format at each pair's Binance tickSize precision once the
+  catalog has loaded (magnitude fallback before that).
 - Timeframes 1m-1w (12 intervals), 1,000 candles + pan-left backfill to 5,000 + live updates,
   reconnect with backoff, connection status, visible error states.
 - Own canvas chart engine: smooth pan, cursor-anchored wheel zoom,
@@ -18,9 +33,16 @@ System) can run on charts we own — no TradingView subscription gate.
   EMA 20/50, RSI 14, ATR readout.
 - Live candle countdown (legend + price-axis chip), last-price line with
   tick flash, highlighted live candle, "go to realtime" button.
-- Symbol switching TradingView-style: top-bar symbol search (built-ins
-  plus any Binance spot pair — type `SOL` or `SOLUSDT`; validated against
-  Binance before switching, honest error for invalid tickers) and a
+- Symbol switching TradingView-style: top-bar symbol search (curated
+  built-ins, the live Binance spot catalog, English/Arabic aliases
+  such as الذهب/بيتكوين (Arabic names with or without ال, e.g.
+  الكاردانو/كاردانو), plus any typed Binance spot pair — type `SOL`
+  or `SOLUSDT`; typed pairs validated against Binance before
+  switching, honest error for invalid tickers; a share link landing
+  on an unverified pair or XAUT runs the same Binance check on
+  landing and watchlist add stays gated until it passes; if the
+  catalog fetch fails the sheet says so, popular + typed search still
+  work, and reopening search retries the fetch) and a
   toggleable watchlist drawer (live price/24h %, add/remove, persisted).
   No symbol tabs on the chart page.
 - Drawing tools: trendline, horizontal/vertical line, arrow, parallel
@@ -98,7 +120,11 @@ npm run build
 
 BTC/ETH are real live Binance prices. Gold is Binance's XAUUSDT perpetual
 contract: it tracks the gold price closely but is not spot XAUUSD, can
-differ by a small basis, and keeps trading on weekends when spot is closed. DXY has no connected feed yet and the
+differ by a small basis, and keeps trading on weekends when spot is closed.
+PAXG/XAUT are gold-backed tokens, also not spot XAUUSD. The spot catalog
+is cached on device for 6h; a stale saved catalog is labelled as such,
+and low-liquidity badges reflect known 24h volume at last catalog fetch.
+DXY has no connected feed yet and the
 UI says so instead of faking data. Feeds may be delayed or interrupted
 (e.g. regional HTTP 451); the UI surfaces that.
 

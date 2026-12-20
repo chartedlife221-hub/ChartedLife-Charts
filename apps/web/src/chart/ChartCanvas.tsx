@@ -54,6 +54,8 @@ interface Props {
   showSessions?: boolean;
   /** Off-screen CLATS marks + zoom-hidden labels, for CLATS panel line. */
   onClatsStatus?: (s: { offscreen: number; hidden: number }) => void;
+  /** Decimals from the pair's Binance tickSize (catalog); axis/OHLC/tag. */
+  priceDecimals?: number | undefined;
 }
 
 const UP = "#26a69a";
@@ -80,10 +82,15 @@ type Drag =
   | { type: "body"; id: string; start: Anchor; orig: Drawing };
 
 const dateLocale = (lang: Language) => (lang === "ar" ? "ar-KW-u-nu-latn" : undefined);
-const fmt = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toPrecision(4));
+const fmtMagnitude = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toPrecision(4));
+/** Tick-size decimals when the catalog knows them, else magnitude. */
+const makeFmt = (decimals?: number) => decimals === undefined
+  ? fmtMagnitude
+  : (v: number) => v.toFixed(decimals);
 
 export function ChartCanvas(p: Props) {
   const t = makeT(p.lang);
+  const fmt = makeFmt(p.priceDecimals);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 500 });
@@ -1025,7 +1032,7 @@ export function ChartCanvas(p: Props) {
       handle(A.x, A.y, true);
       handle(B.x, B.y, true);
     }
-  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, p.showSessions, size, view.visible, xyOf]);
+  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, p.showSessions, p.priceDecimals, size, view.visible, xyOf]);
 
   // ---- interaction -----------------------------------------------------
   const localPos = (e: React.PointerEvent) => {
