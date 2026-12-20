@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.22.1 — pages.dev canonical (2026-12-20)
+- og:url now https://chartedlife-charts.pages.dev/ (Cloudflare Pages primary; GitHub Pages kept as backup).
+
 ## v0.22.0 — crypto breadth (2026-12-20)
 - Searchable Binance spot catalog: exchangeInfo fetched browser-direct
   on first search open, cached 6h on device; USDT/USDC quotes and
