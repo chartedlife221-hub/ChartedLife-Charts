@@ -4,7 +4,15 @@ Own live charting system, built so CLATS (Charted Life Advanced Trading
 System) can run on charts we own — no TradingView subscription gate.
 **Charting and research only: no order placement, no profitability claims.**
 
-## What works today (v0.22.1 beta)
+## Founding vision
+ChartedLife Charts began as an alternative to TradingView's free
+experience — distracting advertisements, usage limitations and
+restrictions on drawings for free users. The aim is more freedom and
+a better charting experience for an international trading audience.
+Arabic and English are supported today; more languages are planned.
+It is not yet a complete TradingView replacement.
+
+## What works today (v0.22.2 beta)
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
   DOGE, ADA and other majors, Binance public feed) plus the **full

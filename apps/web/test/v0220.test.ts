@@ -14,7 +14,7 @@ const i18n = readFileSync(new URL("../src/i18n.ts", import.meta.url), "utf8");
 const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
 const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
 
-describe("v0.22.1 crypto breadth: curated builtins", () => {
+describe("v0.22.2 crypto breadth: curated builtins", () => {
   it("30-50 builtins, unique, popular slice sane", () => {
     expect(SYMBOLS.length).toBeGreaterThanOrEqual(30);
     expect(SYMBOLS.length).toBeLessThanOrEqual(50);
@@ -59,7 +59,7 @@ describe("v0.22.1 crypto breadth: curated builtins", () => {
   });
 });
 
-describe("v0.22.1 catalog fetch (browser-direct, cached)", () => {
+describe("v0.22.2 catalog fetch (browser-direct, cached)", () => {
   const infoJson = { symbols: [
     { symbol: "SOLUSDT", baseAsset: "SOL", quoteAsset: "USDT", status: "TRADING",
       isSpotTradingAllowed: true,
@@ -98,7 +98,7 @@ describe("v0.22.1 catalog fetch (browser-direct, cached)", () => {
   });
 });
 
-describe("v0.22.1 search UI reuse + badge + tick formatting", () => {
+describe("v0.22.2 search UI reuse + badge + tick formatting", () => {
   it("existing search sheet, badge, no new chrome on chart", () => {
     expect(app).toContain('className="search-results"');
     expect(app).toContain("searchCatalog(catalog, query, 30)");
@@ -112,23 +112,23 @@ describe("v0.22.1 search UI reuse + badge + tick formatting", () => {
     expect(canvas).toContain("priceDecimals?: number");
     expect(canvas).toContain("p.priceDecimals");
   });
-  it("EN/AR parity for new keys + version v0.22.1", () => {
+  it("EN/AR parity for new keys + version v0.22.2", () => {
     for (const key of ["lowLiquidity:", "lowLiquidityTitle:", "noteXaut:", "catalogOffline:"]) {
       expect(i18n.match(new RegExp(key, "g")), key).toHaveLength(2);
     }
     expect(i18n.match(/v0\.22\.0/g)).toHaveLength(2);
-    expect(makeT("en")("appVersion")).toContain("v0.22.1");
+    expect(makeT("en")("appVersion")).toContain("v0.22.2");
     expect(makeT("ar")("lowLiquidity")).not.toBe(makeT("en")("lowLiquidity"));
   });
-  it("README/changelog honest v0.22.1", () => {
-    expect(readme).toContain("v0.22.1 beta");
+  it("README/changelog honest v0.22.2", () => {
+    expect(readme).toContain("v0.22.2 beta");
     expect(readme).toContain("XAUT");
     expect(readme).toContain("not spot XAUUSD");
-    expect(changelog).toContain("## v0.22.1");
+    expect(changelog).toContain("## v0.22.2");
   });
 });
 
-describe("v0.22.1 Sentinel blockers", () => {
+describe("v0.22.2 Sentinel blockers", () => {
   const legal = readFileSync(new URL("../src/legal/LegalPanel.tsx", import.meta.url), "utf8");
 
   it("1: gold-proxy not-spot note persists after validation/price, EN/AR", () => {

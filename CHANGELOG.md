@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.22.2 — positioning correction (2026-12-20)
+- Founding vision corrected: alternative to TradingView free-plan ads, usage limits and drawing restrictions; international audience, Arabic+English today, more languages planned, not yet a complete replacement. Meta/docs/invite framing updated; drawings up to 500, never unlimited.
+
 ## v0.22.1 — pages.dev canonical (2026-12-20)
 - og:url now https://chartedlife-charts.pages.dev/ (Cloudflare Pages primary; GitHub Pages kept as backup).
 
