@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   adxSeries, arrowHeadPoints, atrSeries, axisWidthPx, bollingerSeries, candleTimeRemaining, channelParallel,
   defaultVisibleBars,
-  defaultPositionStop, distanceToSegment, ensurePositionSpan, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, isPositionKind, positionMath, positionSummaryAnchor,
+  defaultPositionStop, distanceToSegment, ensurePositionSpan, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, isPositionKind, positionMath, positionSummaryLayout,
   formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels,
   axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, hlineExtentOf, hlineSpanPx, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
@@ -751,21 +751,33 @@ export function ChartCanvas(p: Props) {
         const m = positionMath(d.kind, d.a.price, d.b.price, stopPrice);
         const rrText = m.rr === null ? "R:R —" : `R:R ${m.rr.toFixed(2)}`;
         const side = long ? t("toolLong") : t("toolShort");
-        // Summary flips to the side of the entry anchor it fits on
-        // (v0.23.2): at minimum width on phone the long text crossed
-        // the axis and the selector excluded the R:R label entirely.
-        const summaryText = `${side} · ${rrText} · ${m.targetPct >= 0 ? "+" : ""}${m.targetPct.toFixed(2)}%`;
-        const prevFont = ctx.font;
-        ctx.font = "600 11.5px system-ui, sans-serif";
-        const summaryW = ctx.measureText(summaryText).width;
-        ctx.font = prevFont;
-        const summaryAt = positionSummaryAnchor(A.x, summaryW, g.plotW);
-        queueLabel({
-          text: summaryText,
-          x: summaryAt.x, y: A.y + (long ? 16 : -8), color: st.color,
-          font: "600 11.5px system-ui, sans-serif", priority: 5,
-          align: summaryAt.align,
-        });
+        // Summary is ALWAYS visible while the entry anchor is
+        // on-plot (v0.23.3): longest variant that fits an alignment
+        // around the anchor. Real phone plot is ~296px CSS, where
+        // the full text fits neither side mid-chart (v0.23.2 audit
+        // FAIL) — shorter variants keep R:R on screen, anchored.
+        // alwaysShow: prioritised over Entry/Target/Stop and user
+        // labels in collisions; gated to on-plot anchors here so
+        // it never paints under the rail or past the axis.
+        if (A.x >= 0 && A.x <= g.plotW) {
+          const pct = `${m.targetPct >= 0 ? "+" : ""}${m.targetPct.toFixed(2)}%`;
+          const variants = [
+            `${side} · ${rrText} · ${pct}`,
+            `${rrText} · ${pct}`,
+            rrText,
+          ];
+          const prevFont = ctx.font;
+          ctx.font = "600 11.5px system-ui, sans-serif";
+          const widths = variants.map((v) => ctx.measureText(v).width);
+          ctx.font = prevFont;
+          const at = positionSummaryLayout(A.x, widths, g.plotW);
+          queueLabel({
+            text: variants[at.variant]!,
+            x: at.x, y: A.y + (long ? 16 : -8), color: st.color,
+            font: "600 11.5px system-ui, sans-serif", priority: 5,
+            align: at.align, alwaysShow: true,
+          });
+        }
         // +12 clears the selection handle at the anchor (v0.23.2:
         // handles covered the labels' first letter while selected).
         queueLabel({

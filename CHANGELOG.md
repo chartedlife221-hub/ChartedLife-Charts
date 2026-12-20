@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.23.3 — R:R summary always visible on phone (2026-12-20)
+- Root cause of the v0.23.2 live-audit FAIL: real phone plot is
+  ~296px CSS, where the full R:R summary fits neither side of a
+  mid-chart entry. Summary now picks the longest variant that fits
+  around the entry anchor (full / R:R + % / R:R) and is always
+  shown while the anchor is on-plot, prioritised over
+  Entry/Target/Stop labels. Anchored, zero displacement.
+
 ## v0.23.2 — R:R label at minimum width (2026-12-20)
 - Position R:R summary label flips to the side of the entry anchor
   it fits on, so it stays visible at minimum box width on phone

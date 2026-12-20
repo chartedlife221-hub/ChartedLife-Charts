@@ -8,8 +8,8 @@ const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url)
 
 describe("v0.23.2 R:R label + desktop minors", () => {
   it("summary label anchored to fitting side, priority 5", () => {
-    expect(canvas).toContain("positionSummaryAnchor(A.x, summaryW, g.plotW)");
-    expect(canvas).toContain("align: summaryAt.align");
+    expect(canvas).toContain("positionSummaryLayout(A.x, widths, g.plotW)");
+    expect(canvas).toContain("align: at.align, alwaysShow: true");
     expect(canvas).toContain("x1 + 12"); // labels clear selection handle
   });
   it("desktop a11y wording click, phone tap, EN/AR", () => {
@@ -19,8 +19,8 @@ describe("v0.23.2 R:R label + desktop minors", () => {
     expect(makeT("ar")("clickAgainDeselect", { label: "x" })).toContain("انقر");
   });
   it("version v0.23.2 EN/AR + changelog", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.23.2");
-    expect(makeT("ar")("appVersion")).toContain("v0.23.2");
+    expect(makeT("en")("appVersion")).toContain("v0.23.3");
+    expect(makeT("ar")("appVersion")).toContain("v0.23.3");
     expect(changelog).toContain("## v0.23.2");
   });
 });

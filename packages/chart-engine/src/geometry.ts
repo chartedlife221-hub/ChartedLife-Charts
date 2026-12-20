@@ -129,6 +129,39 @@ export function positionSummaryAnchor(
   return { x: entryX + gap, align: "left" };
 }
 
+/** Fit-aware R:R summary layout (v0.23.3). Live phone audit v0.23.2
+ *  still failed mid-chart: the real phone CSS plot is ~296px
+ *  (360px screen − 64px axis), not the 460px the v0.23.2 test
+ *  assumed, so the ~185px full summary fits NEITHER side of a
+ *  mid-chart entry and the fallback was excluded. Choose the
+ *  longest text variant that fits an alignment around the entry
+ *  anchor (right-of, left-of, or centred on it — zero displacement),
+ *  so the R:R label is always visible while the anchor is on-plot.
+ *  Only if even the shortest variant fits no alignment (plot
+ *  narrower than the text) centre it clamped inside the visible
+ *  plot — visible beats excluded. */
+export function positionSummaryLayout(
+  entryX: number,
+  variantWidths: readonly number[],
+  plotW: number,
+  visibleLeft = 54,
+): { variant: number; x: number; align: "left" | "center" | "right" } {
+  const gap = 14;
+  for (let v = 0; v < variantWidths.length; v++) {
+    const w = variantWidths[v]!;
+    if (entryX + gap + w + 4 <= plotW) return { variant: v, x: entryX + gap, align: "left" };
+    if (entryX - gap - w - 4 >= visibleLeft) return { variant: v, x: entryX - gap, align: "right" };
+    if (entryX - w / 2 - 4 >= visibleLeft && entryX + w / 2 + 4 <= plotW) {
+      return { variant: v, x: entryX, align: "center" };
+    }
+  }
+  const last = variantWidths.length - 1;
+  const w = variantWidths[last] ?? 0;
+  const lo = visibleLeft + w / 2 + 4;
+  const hi = Math.max(lo, plotW - w / 2 - 4);
+  return { variant: last, x: Math.min(hi, Math.max(lo, entryX)), align: "center" };
+}
+
 export const MIN_DRAG_PX = 12;
 /**
  * Placement decision on release. A tap (no real drag) on a two-point
