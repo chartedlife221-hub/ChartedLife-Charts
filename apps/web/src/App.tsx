@@ -936,6 +936,20 @@ export function App() {
 
   const switchSymbol = useCallback(async (target: SymbolInfo) => {
     setSearchError(null);
+    if (target.symbol === symbol) {
+      // Re-selecting the current symbol must be a no-op for data:
+      // clearing candles here would never reload, because the feed
+      // effect is keyed on symbol/interval and neither changes —
+      // the chart blanked to one live candle with a mismatched axis
+      // (Phase A scorecard defect, v0.22.3). Just close the sheets;
+      // exitReplay still returns a replaying user to live.
+      exitReplay();
+      setSearchOpen(false);
+      setSearchExpanded(false);
+      setQuery("");
+      setWatchlistOpen(false);
+      return;
+    }
     if (target.pair && target.verified === false && !validated.has(target.symbol)) {
       setSearchBusy(true);
       try {
@@ -960,7 +974,19 @@ export function App() {
     setSearchExpanded(false);
     setQuery("");
     setWatchlistOpen(false);
-  }, [exitReplay, validated, markValidated, t]);
+  }, [exitReplay, validated, markValidated, t, symbol]);
+
+  const switchInterval = useCallback((next: Interval) => {
+    setOpenPanel(null);
+    exitReplay();
+    // Same no-op guard as switchSymbol: clearing candles for the
+    // already-active interval would never reload (feed effect keyed
+    // on symbol/interval), blanking the chart.
+    if (next === interval) return;
+    setCandles([]);
+    setStatus("loading");
+    setInterval(next);
+  }, [exitReplay, interval]);
 
   const toggleWatchlist = useCallback((sym: string) => {
     setWatchlist((prev) => {
@@ -1850,7 +1876,7 @@ export function App() {
                 <div className="panel-grid">
                   {favourites.intervals.map((i) => (
                     <button key={i} className={i === interval ? "option selected" : "option"}
-                      onClick={() => { exitReplay(); setCandles([]); setStatus("loading"); setInterval(i); setOpenPanel(null); }}>
+                      onClick={() => switchInterval(i)}>
                       ★ {i}
                     </button>
                   ))}
@@ -1862,7 +1888,7 @@ export function App() {
                 <span key={i} className="fav-cell">
                   <button
                     className={i === interval ? "option selected" : "option"}
-                    onClick={() => { exitReplay(); setCandles([]); setStatus("loading"); setInterval(i); setOpenPanel(null); }}
+                    onClick={() => switchInterval(i)}
                   >
                     {i}
                   </button>

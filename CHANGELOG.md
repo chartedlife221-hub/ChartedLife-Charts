@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.22.3 — symbol/timeframe reselect defect fix (2026-12-20)
+- Re-selecting the current symbol (or active timeframe) no longer
+  blanks the chart: it is now a data no-op that just closes the
+  sheet. Previously candles were cleared but the feed effect, keyed
+  on symbol/interval, never re-ran, leaving one live candle with a
+  mismatched price axis. Found by the Phase A head-to-head scorecard.
+
 ## v0.22.2 — positioning correction (2026-12-20)
 - Founding vision corrected: alternative to TradingView free-plan ads, usage limits and drawing restrictions; international audience, Arabic+English today, more languages planned, not yet a complete replacement. Meta/docs/invite framing updated; drawings up to 500, never unlimited.
 
