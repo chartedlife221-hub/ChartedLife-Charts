@@ -55,7 +55,8 @@ export interface Anchor {
 
 export type DrawingKind =
   | "trendline" | "hline" | "vline" | "rectangle" | "fib" | "text"
-  | "ellipse" | "triangle" | "arrow" | "channel";
+  | "ellipse" | "triangle" | "arrow" | "channel"
+  | "longposition" | "shortposition";
 
 export type LineStyle = "solid" | "dashed" | "dotted";
 /** System font stacks only ($0, no webfont); Arabic falls back in each. */
@@ -157,7 +158,9 @@ export interface Drawing {
   textFont?: TextFont;
   textBold?: boolean;
   labelPos?: LabelPos;
-  /** Channel only: point on the parallel line (offset handle). */
+  /** Channel: point on the parallel line (offset handle).
+   *  Position kinds: stop anchor (a = entry, b = target, c = stop;
+   *  c.time mirrors a.time, only c.price is meaningful). */
   c?: Anchor;
   /**
    * Who made it. Absent means "user". CLATS marks ("clats") are computed

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   adxSeries, arrowHeadPoints, atrSeries, axisWidthPx, bollingerSeries, candleTimeRemaining, channelParallel,
   defaultVisibleBars,
-  distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight,
+  defaultPositionStop, distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, isPositionKind, positionMath,
   formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels,
   axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, hlineExtentOf, hlineSpanPx, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
@@ -410,10 +410,10 @@ export function ChartCanvas(p: Props) {
     for (const inst of p.indicators) {
       if (!inst.visible || isPaneKind(inst.kind)) continue;
       const seriesList: { series: (number | null)[]; width: number; alpha: number }[] =
-        inst.kind === "ema" ? [{ series: emaSeries(p.candles, inst.params.period ?? 20), width: 1.4, alpha: 1 }]
-        : inst.kind === "sma" ? [{ series: smaSeries(p.candles, inst.params.period ?? 20), width: 1.4, alpha: 1 }]
+        inst.kind === "ema" ? [{ series: emaSeries(p.candles, inst.params.period ?? 20, inst.params.source), width: 1.4, alpha: 1 }]
+        : inst.kind === "sma" ? [{ series: smaSeries(p.candles, inst.params.period ?? 20, inst.params.source), width: 1.4, alpha: 1 }]
         : inst.kind === "bollinger" ? (() => {
-            const b = bollingerSeries(p.candles, inst.params.period ?? 20, inst.params.mult ?? 2);
+            const b = bollingerSeries(p.candles, inst.params.period ?? 20, inst.params.mult ?? 2, inst.params.source);
             return [
               { series: b.upper, width: 1.1, alpha: 0.75 },
               { series: b.middle, width: 1.2, alpha: 0.9 },
@@ -449,7 +449,7 @@ export function ChartCanvas(p: Props) {
       const top = g.priceH + g.volH + paneIdx * g.paneH;
       if (inst.kind === "rsi") {
         const period = inst.params.period ?? 14;
-        const rsi = rsiSeries(p.candles, period);
+        const rsi = rsiSeries(p.candles, period, inst.params.source);
         ctx.strokeStyle = GRID;
         for (const level of [30, 70]) {
           const y = top + g.paneH - (level / 100) * g.paneH;
@@ -471,7 +471,7 @@ export function ChartCanvas(p: Props) {
         ctx.fillText(rsiLast != null ? `${indicatorInstanceLabel(inst)} · ${rsiLast.toFixed(1)}` : indicatorInstanceLabel(inst), 58, top + 14);
       } else if (inst.kind === "macd") {
         const { macd, signal, histogram } = macdSeries(p.candles,
-          inst.params.fast ?? 12, inst.params.slow ?? 26, inst.params.signal ?? 9);
+          inst.params.fast ?? 12, inst.params.slow ?? 26, inst.params.signal ?? 9, inst.params.source);
         let maxAbs = 0;
         for (let i = g.start; i < g.end; i++) {
           for (const v of [macd[i], signal[i], histogram[i]]) {
@@ -721,6 +721,55 @@ export function ChartCanvas(p: Props) {
         queueLabel({
           text: label, x: A.x + 4, y: 14, color: st.color,
           font: "11.5px system-ui, sans-serif", priority: 3,
+        });
+      } else if (isPositionKind(d.kind)) {
+        // Long/short position: a=entry, b=target, c=stop (draft derives
+        // the default stop live so R:R previews while dragging).
+        const stopPrice = (!isDraft && "c" in d && d.c) ? d.c.price
+          : defaultPositionStop(d.kind, d.a.price, d.b.price);
+        const stopY = priceToY(g.scale, stopPrice);
+        const x1 = Math.min(A.x, B.x); const x2 = Math.max(A.x, B.x);
+        const long = d.kind === "longposition";
+        ctx.save(); ctx.setLineDash([]);
+        // Reward zone entry->target, risk zone entry->stop. Colours are
+        // fixed semantics (green reward / red risk), user colour = lines.
+        ctx.fillStyle = "rgba(38,166,154,.16)";
+        ctx.fillRect(x1, Math.min(A.y, B.y), Math.max(1, x2 - x1), Math.abs(B.y - A.y));
+        ctx.fillStyle = "rgba(239,83,80,.16)";
+        ctx.fillRect(x1, Math.min(A.y, stopY), Math.max(1, x2 - x1), Math.abs(stopY - A.y));
+        ctx.restore();
+        ctx.strokeStyle = st.color;
+        ctx.beginPath(); ctx.moveTo(x1, A.y); ctx.lineTo(x2, A.y); ctx.stroke();
+        ctx.strokeStyle = UP;
+        ctx.beginPath(); ctx.moveTo(x1, B.y); ctx.lineTo(x2, B.y); ctx.stroke();
+        ctx.strokeStyle = DOWN;
+        ctx.beginPath(); ctx.moveTo(x1, stopY); ctx.lineTo(x2, stopY); ctx.stroke();
+        ctx.strokeStyle = st.color;
+        // Labels anchored to their data anchors (zero displacement):
+        // entry at a, target at b, stop at the stop anchor point;
+        // R:R summary anchored at entry, offset above/below by side.
+        const m = positionMath(d.kind, d.a.price, d.b.price, stopPrice);
+        const rrText = m.rr === null ? "R:R —" : `R:R ${m.rr.toFixed(2)}`;
+        const side = long ? t("toolLong") : t("toolShort");
+        queueLabel({
+          text: `${side} · ${rrText} · ${t("posTarget")} ${m.targetPct >= 0 ? "+" : ""}${m.targetPct.toFixed(2)}%`,
+          x: A.x + 6, y: A.y + (long ? 16 : -8), color: st.color,
+          font: "600 11.5px system-ui, sans-serif", priority: 5, alwaysShow: true,
+        });
+        queueLabel({
+          text: `${t("posEntry")} ${fmt(d.a.price)}`,
+          x: x1 + 4, y: A.y - 4, color: st.color,
+          font: "11.5px system-ui, sans-serif", priority: 4,
+        });
+        queueLabel({
+          text: `${t("posTarget")} ${fmt(d.b.price)}`,
+          x: x1 + 4, y: B.y + (long ? -4 : 14), color: UP,
+          font: "11.5px system-ui, sans-serif", priority: 4,
+        });
+        queueLabel({
+          text: `${t("posStop")} ${fmt(stopPrice)} · ${m.stopPct.toFixed(2)}%`,
+          x: x1 + 4, y: stopY + (long ? 14 : -4), color: DOWN,
+          font: "11.5px system-ui, sans-serif", priority: 4,
         });
       } else if (d.kind === "rectangle") {
         fillShape(() => { ctx.beginPath(); ctx.rect(Math.min(A.x, B.x), Math.min(A.y, B.y), Math.abs(B.x - A.x), Math.abs(B.y - A.y)); });
@@ -1020,9 +1069,11 @@ export function ChartCanvas(p: Props) {
         const B = xyOf(g, d.b);
         handle(A.x, A.y, d.id === p.selectedId);
         handle(B.x, B.y, d.id === p.selectedId);
-        if (d.kind === "channel" && d.c) {
+        if ((d.kind === "channel" || isPositionKind(d.kind)) && d.c) {
           const C = xyOf(g, d.c);
-          handle(C.x, C.y, d.id === p.selectedId);
+          // Position stop handle sits at entry x, stop price y.
+          if (isPositionKind(d.kind)) handle(A.x, C.y, d.id === p.selectedId);
+          else handle(C.x, C.y, d.id === p.selectedId);
         }
       }
     }
@@ -1031,6 +1082,9 @@ export function ChartCanvas(p: Props) {
       const B = xyOf(g, draft.b);
       handle(A.x, A.y, true);
       handle(B.x, B.y, true);
+      if (isPositionKind(draft.kind)) {
+        handle(A.x, priceToY(g.scale, defaultPositionStop(draft.kind, draft.a.price, draft.b.price)), true);
+      }
     }
   }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, p.showSessions, p.priceDecimals, size, view.visible, xyOf]);
 
@@ -1060,9 +1114,10 @@ export function ChartCanvas(p: Props) {
         const B = xyOf(g, d.b);
         if (Math.hypot(x - B.x, y - A.y) <= HANDLE_HIT) return { id: d.id, which: "b" };
       }
-      if (d.kind === "channel" && d.c) {
+      if ((d.kind === "channel" || isPositionKind(d.kind)) && d.c) {
         const C = xyOf(g, d.c);
-        if (Math.hypot(x - C.x, y - C.y) <= HANDLE_HIT) return { id: d.id, which: "c" };
+        const hx = isPositionKind(d.kind) ? A.x : C.x;
+        if (Math.hypot(x - hx, y - C.y) <= HANDLE_HIT) return { id: d.id, which: "c" };
       }
     }
     return null;
@@ -1113,6 +1168,12 @@ export function ChartCanvas(p: Props) {
           ? (pointInTriangle(x, y, triangleVertices(A, B)) ? 12
              : Math.min(...triangleVertices(A, B).map((v, i, vs) =>
                  distanceToSegment(x, y, v.x, v.y, vs[(i + 1) % 3]!.x, vs[(i + 1) % 3]!.y))))
+        : isPositionKind(d.kind)
+          ? (() => { const stopY = d.c ? xyOf(g, d.c).y
+                : priceToY(g.scale, defaultPositionStop(d.kind, d.a.price, d.b.price));
+              const top = Math.min(A.y, B.y, stopY); const bot = Math.max(A.y, B.y, stopY);
+              return x >= Math.min(A.x, B.x) - 10 && x <= Math.max(A.x, B.x) + 10 &&
+                y >= top - 10 && y <= bot + 10 ? 12 : Infinity; })()
         : d.kind === "rectangle"
           ? (x >= Math.min(A.x, B.x) - 10 && x <= Math.max(A.x, B.x) + 10 &&
              y >= Math.min(A.y, B.y) - 10 && y <= Math.max(A.y, B.y) + 10 ? 12 : Infinity)
@@ -1185,6 +1246,9 @@ export function ChartCanvas(p: Props) {
       ...(dft.kind === "fib" && p.style.fib ? { fib: p.style.fib } : {}),
       ...(dft.kind === "channel"
         ? { c: { time: dft.a.time, price: dft.a.price - (g.scale.max - g.scale.min) * 0.15 } }
+        : {}),
+      ...(isPositionKind(dft.kind)
+        ? { c: { time: dft.a.time, price: defaultPositionStop(dft.kind, dft.a.price, dft.b.price) } }
         : {}),
     };
     setDraft(null);
@@ -1377,7 +1441,15 @@ export function ChartCanvas(p: Props) {
         }
         if (d.kind === "vline") { const a = { time: anchor.time, price: d.a.price }; return { ...d, a, b: a }; }
         if (d.kind === "text") return { ...d, a: anchor, b: anchor };
-        if (drag.which === "c") return { ...d, c: anchor };
+        if (drag.which === "c") {
+          // Position stop handle: reprice only, time stays at entry.
+          return isPositionKind(d.kind)
+            ? { ...d, c: { time: d.a.time, price: anchor.price } }
+            : { ...d, c: anchor };
+        }
+        if (drag.which === "a" && isPositionKind(d.kind) && d.c) {
+          return { ...d, a: anchor, c: { time: anchor.time, price: d.c.price } };
+        }
         return drag.which === "a" ? { ...d, a: anchor } : { ...d, b: anchor };
       }));
     } else if (drag.type === "body") {
@@ -1569,7 +1641,9 @@ export function ChartCanvas(p: Props) {
               ? t("hintTapPlace")
               : p.tool === "fib"
                 ? t("hintFib")
-                : t("hintPressDrag")}
+                : isPositionKind(p.tool)
+                  ? t("hintPosition")
+                  : t("hintPressDrag")}
         </div>
       )}
       <div className="chart-controls">

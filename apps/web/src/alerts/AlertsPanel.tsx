@@ -12,16 +12,24 @@ export function formatAlertPrice(price: number): string {
 
 const CONDITION_KEY = {
   above: "condAbove", below: "condBelow", touch: "condTouch",
-  cross: "condCross", pct: "condPct",
+  cross: "condCross", pct: "condPct", trendline: "condTrendline", rsi: "condRsi",
 } as const;
 
 export interface NewAlertInput {
-  condition: Exclude<AlertCondition, "touch">;
+  condition: Exclude<AlertCondition, "touch" | "trendline">;
   price: number;
   note: string;
   pct?: number;
+  rsiPeriod?: number;
+  rsiThreshold?: number;
+  rsiDirection?: "above" | "below";
   repeat?: boolean;
   expiresAt?: number;
+}
+
+export interface TrendlineOption {
+  id: string;
+  text?: string | undefined;
 }
 
 export interface HLineOption {
@@ -40,11 +48,13 @@ interface Props {
   /** Bar Replay active: evaluation paused, live price hidden. */
   replayPaused?: boolean;
   hlines: HLineOption[];
+  trendlines?: TrendlineOption[];
   notifPermission: NotificationPermission | "unsupported";
   onCreate: (input: NewAlertInput) => void;
   /** Ticker stream down: checking paused, say so plainly. */
   streamDown?: boolean;
   onCreateFromLine: (price: number) => void;
+  onCreateFromTrendline?: (id: string) => void;
   onDelete: (id: string) => void;
   onTogglePause: (id: string) => void;
   onRearm: (id: string) => void;
@@ -55,12 +65,16 @@ interface Props {
 export function AlertsPanel(props: Props) {
   const t = makeT(props.lang);
   const {
-    alerts, symbol, symbolLabel, currentPrice, replayPaused, streamDown, hlines, notifPermission,
-    onCreate, onCreateFromLine, onDelete, onTogglePause, onRearm,
+    alerts, symbol, symbolLabel, currentPrice, replayPaused, streamDown, hlines, trendlines,
+    notifPermission,
+    onCreate, onCreateFromLine, onCreateFromTrendline, onDelete, onTogglePause, onRearm,
     onRequestNotifications, onClose,
   } = props;
   const [condition, setCondition] = useState<NewAlertInput["condition"]>("above");
   const [pctText, setPctText] = useState("");
+  const [rsiThresholdText, setRsiThresholdText] = useState("70");
+  const [rsiPeriodText, setRsiPeriodText] = useState("14");
+  const [rsiDirection, setRsiDirection] = useState<"above" | "below">("above");
   const [repeat, setRepeat] = useState(false);
   const [expiry, setExpiry] = useState("never");
   const [priceText, setPriceText] = useState("");
@@ -78,6 +92,9 @@ export function AlertsPanel(props: Props) {
   const priceValid = Number.isFinite(parsed) && parsed > 0;
   const pct = Number(pctText.replace(/,/g, ""));
   const pctValid = Number.isFinite(pct) && pct !== 0 && pct > -100 && pct <= 1000;
+  const rsiThreshold = Number(rsiThresholdText.replace(/,/g, ""));
+  const rsiThresholdValid = Number.isFinite(rsiThreshold) && rsiThreshold > 0 && rsiThreshold < 100;
+  const rsiPeriod = Math.max(2, Math.min(100, Math.round(Number(rsiPeriodText)) || 14));
   const alreadyPast =
     priceValid && currentPrice !== null &&
     ((condition === "above" && currentPrice >= parsed) ||
@@ -86,6 +103,8 @@ export function AlertsPanel(props: Props) {
   const submit = () => {
     if (condition === "pct") {
       if (!pctValid || currentPrice === null) { setFormError(t("pctInvalid")); return; }
+    } else if (condition === "rsi") {
+      if (!rsiThresholdValid || currentPrice === null) { setFormError(t("rsiInvalid")); return; }
     } else if (!priceValid) {
       setFormError(t("enterPrice"));
       return;
@@ -95,9 +114,10 @@ export function AlertsPanel(props: Props) {
     onCreate({
       condition,
       // pct: price holds the creation reference the % is measured from.
-      price: condition === "pct" ? currentPrice! : parsed,
+      price: condition === "pct" || condition === "rsi" ? currentPrice! : parsed,
       note: note.trim(),
       ...(condition === "pct" ? { pct } : {}),
+      ...(condition === "rsi" ? { rsiPeriod, rsiThreshold, rsiDirection } : {}),
       ...(repeat ? { repeat: true } : {}),
       ...(expiryMs ? { expiresAt: Date.now() + expiryMs } : {}),
     });
@@ -134,7 +154,7 @@ export function AlertsPanel(props: Props) {
             <div className="alerts-cond" role="group" aria-label={t("alertCondition")}>
               {([
                 ["above", "crossesAbove"], ["below", "crossesBelow"],
-                ["cross", "crossesEither"], ["pct", "pctMove"],
+                ["cross", "crossesEither"], ["pct", "pctMove"], ["rsi", "rsiCross"],
               ] as const).map(([id, label]) => (
                 <button
                   key={id}
@@ -146,7 +166,33 @@ export function AlertsPanel(props: Props) {
                 </button>
               ))}
             </div>
-            {condition === "pct" ? (
+            {condition === "rsi" ? (
+              <>
+                <div className="alerts-cond" role="group" aria-label={t("rsiCross")}>
+                  {(["above", "below"] as const).map((dir) => (
+                    <button key={dir}
+                      className={rsiDirection === dir ? "option selected" : "option"}
+                      aria-pressed={rsiDirection === dir}
+                      onClick={() => setRsiDirection(dir)}>
+                      {t(dir === "above" ? "rsiAbove" : "rsiBelow")}
+                    </button>
+                  ))}
+                </div>
+                <label className="alerts-field">
+                  {t("rsiThreshold")}
+                  <input value={rsiThresholdText} inputMode="decimal" dir="ltr"
+                    aria-label={t("rsiThreshold")}
+                    onChange={(e) => { setRsiThresholdText(e.target.value); setFormError(null); }} />
+                </label>
+                <label className="alerts-field">
+                  {t("rsiPeriodLabel")}
+                  <input value={rsiPeriodText} inputMode="numeric" dir="ltr"
+                    aria-label={t("rsiPeriodLabel")}
+                    onChange={(e) => setRsiPeriodText(e.target.value)} />
+                </label>
+                <p className="alerts-note">{t("rsiAlertNote")}</p>
+              </>
+            ) : condition === "pct" ? (
               <label className="alerts-field">
                 {t("pctLabel")}
                 <input
@@ -227,6 +273,24 @@ export function AlertsPanel(props: Props) {
           </>
         )}
 
+        {(trendlines?.length ?? 0) > 0 && !replayPaused && onCreateFromTrendline && (
+          <>
+            <div className="panel-group-label">{t("yourTrendlines", { label: symbolLabel })}</div>
+            {trendlines!.map((l) => (
+              <div key={l.id} className="alert-row">
+                <span className="alert-main">
+                  <b>{t("trendlineWord")}</b>
+                  {l.text ? <small>{l.text}</small> : null}
+                </span>
+                <button className="mini-btn" onClick={() => onCreateFromTrendline(l.id)}>
+                  {t("alertOnTouch")}
+                </button>
+              </div>
+            ))}
+            <p className="alerts-note">{t("trendlineAlertNote")}</p>
+          </>
+        )}
+
         {hlines.length > 0 && replayPaused && (
 <p className="alerts-note">{t("touchPausedReplay")}</p>
         )}
@@ -243,7 +307,10 @@ export function AlertsPanel(props: Props) {
                 {a.condition === "pct"
                   ? <>{t("condPct", { pct: a.pct ?? 0 })} <bdi dir="ltr">{formatAlertPrice(a.price)}</bdi>
                       {" → "}<bdi dir="ltr">{formatAlertPrice(alertLevel(a))}</bdi></>
-                  : <>{t(CONDITION_KEY[a.condition])} <bdi dir="ltr">{formatAlertPrice(a.price)}</bdi></>}
+                  : a.condition === "rsi"
+                    ? <><bdi dir="ltr">RSI({a.rsiPeriod ?? 14})</bdi> {t(a.rsiDirection === "below" ? "condBelow" : "condAbove")}{" "}
+                        <bdi dir="ltr">{a.rsiThreshold ?? 70}</bdi></>
+                    : <>{t(CONDITION_KEY[a.condition])} <bdi dir="ltr">{formatAlertPrice(a.price)}</bdi></>}
                 {a.repeat ? ` · ${t("repeatBadge")}` : ""}
                 {a.expired ? ` · ${t("expiredBadge")}` : ""}
                 {a.expiresAt && !a.expired ? ` · ${t("expiresAt", { when: new Date(a.expiresAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) })}` : ""}

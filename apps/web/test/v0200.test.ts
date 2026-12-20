@@ -33,8 +33,9 @@ describe("v0.20.0 audit fixes", () => {
     expect(app).toContain("recentSymbols");
     expect(canvas).toContain("sessionBandsForRange");
   });
-  it("Sentinel: trendline snapshot price + edge disclosure in button/note", () => {
-    expect(app).toContain("trendlinePriceAtTime(selected.a, selected.b, last.time)");
+  it("Sentinel: trendline alert follows line (v0.23); CLATS mark snapshot disclosed", () => {
+    expect(app).toContain("trendlineValueAt(selected.a, selected.b, Date.now())");
+    expect(app).toContain("trendlinePriceAtTime(selectedMark.a, selectedMark.b, last.time)");
     expect(app).toContain("nearestZoneEdge(selected.a.price, selected.b.price, last.close)");
     expect(app).toContain('t("alertMeHerePrice"');
     expect(app).toContain('t("alertTrendlineNote"');

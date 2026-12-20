@@ -1,14 +1,32 @@
 import type { Candle } from "./types.js";
 
+/** Price source an indicator reads per candle (v0.23 settings depth). */
+export type IndicatorSource = "open" | "high" | "low" | "close" | "hl2" | "hlc3";
+export const INDICATOR_SOURCES: readonly IndicatorSource[] =
+  ["close", "open", "high", "low", "hl2", "hlc3"];
+export function sourceValue(c: Candle, source: IndicatorSource = "close"): number {
+  switch (source) {
+    case "open": return c.open;
+    case "high": return c.high;
+    case "low": return c.low;
+    case "hl2": return (c.high + c.low) / 2;
+    case "hlc3": return (c.high + c.low + c.close) / 3;
+    default: return c.close;
+  }
+}
+const validSource = (v: unknown): IndicatorSource =>
+  typeof v === "string" && (INDICATOR_SOURCES as readonly string[]).includes(v)
+    ? (v as IndicatorSource) : "close";
+
 /** Exponential moving average of closes. Null until `period` closes exist. */
-export function emaSeries(candles: readonly Candle[], period: number): (number | null)[] {
+export function emaSeries(candles: readonly Candle[], period: number, source: IndicatorSource = "close"): (number | null)[] {
   if (period < 1) throw new Error("EMA period must be >= 1");
   const k = 2 / (period + 1);
   const out: (number | null)[] = new Array(candles.length).fill(null);
   let ema: number | null = null;
   let seed = 0;
   for (let i = 0; i < candles.length; i++) {
-    const close = candles[i]!.close;
+    const close = sourceValue(candles[i]!, source);
     if (ema === null) {
       seed += close;
       if (i === period - 1) {
@@ -24,14 +42,14 @@ export function emaSeries(candles: readonly Candle[], period: number): (number |
 }
 
 /** Wilder RSI. Null until `period` changes exist. */
-export function rsiSeries(candles: readonly Candle[], period = 14): (number | null)[] {
+export function rsiSeries(candles: readonly Candle[], period = 14, source: IndicatorSource = "close"): (number | null)[] {
   if (period < 1) throw new Error("RSI period must be >= 1");
   const out: (number | null)[] = new Array(candles.length).fill(null);
   if (candles.length <= period) return out;
   let gain = 0;
   let loss = 0;
   for (let i = 1; i <= period; i++) {
-    const d = candles[i]!.close - candles[i - 1]!.close;
+    const d = sourceValue(candles[i]!, source) - sourceValue(candles[i - 1]!, source);
     if (d > 0) gain += d;
     else loss -= d;
   }
@@ -39,7 +57,7 @@ export function rsiSeries(candles: readonly Candle[], period = 14): (number | nu
   loss /= period;
   out[period] = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
   for (let i = period + 1; i < candles.length; i++) {
-    const d = candles[i]!.close - candles[i - 1]!.close;
+    const d = sourceValue(candles[i]!, source) - sourceValue(candles[i - 1]!, source);
     gain = (gain * (period - 1) + Math.max(d, 0)) / period;
     loss = (loss * (period - 1) + Math.max(-d, 0)) / period;
     out[i] = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
@@ -70,13 +88,13 @@ export function atrSeries(candles: readonly Candle[], period = 14): (number | nu
 
 
 /** Simple moving average of closes. Null until `period` closes exist. */
-export function smaSeries(candles: readonly Candle[], period: number): (number | null)[] {
+export function smaSeries(candles: readonly Candle[], period: number, source: IndicatorSource = "close"): (number | null)[] {
   if (period < 1) throw new Error("SMA period must be >= 1");
   const out: (number | null)[] = new Array(candles.length).fill(null);
   let sum = 0;
   for (let i = 0; i < candles.length; i++) {
-    sum += candles[i]!.close;
-    if (i >= period) sum -= candles[i - period]!.close;
+    sum += sourceValue(candles[i]!, source);
+    if (i >= period) sum -= sourceValue(candles[i - period]!, source);
     if (i >= period - 1) out[i] = sum / period;
   }
   return out;
@@ -86,15 +104,15 @@ export interface BollingerSeries {
   upper: (number | null)[]; middle: (number | null)[]; lower: (number | null)[];
 }
 /** Bollinger Bands(period, mult): SMA +/- mult * population stdev. */
-export function bollingerSeries(candles: readonly Candle[], period = 20, mult = 2): BollingerSeries {
+export function bollingerSeries(candles: readonly Candle[], period = 20, mult = 2, source: IndicatorSource = "close"): BollingerSeries {
   if (period < 1 || !(mult > 0)) throw new Error("Bollinger needs period >= 1, mult > 0");
-  const middle = smaSeries(candles, period);
+  const middle = smaSeries(candles, period, source);
   const upper: (number | null)[] = new Array(candles.length).fill(null);
   const lower: (number | null)[] = new Array(candles.length).fill(null);
   for (let i = period - 1; i < candles.length; i++) {
     const m = middle[i]!;
     let sq = 0;
-    for (let j = i - period + 1; j <= i; j++) sq += (candles[j]!.close - m) ** 2;
+    for (let j = i - period + 1; j <= i; j++) sq += (sourceValue(candles[j]!, source) - m) ** 2;
     const sd = Math.sqrt(sq / period);
     upper[i] = m + mult * sd;
     lower[i] = m - mult * sd;
@@ -236,10 +254,10 @@ export interface MacdSeries {
 /** MACD(fast, slow, signal): EMA difference, EMA of MACD, difference.
  *  Null until each stage has enough closes. Slice-only by construction:
  *  value i depends only on candles[0..i], so replay cannot leak. */
-export function macdSeries(candles: readonly Candle[], fast = 12, slow = 26, signalPeriod = 9): MacdSeries {
+export function macdSeries(candles: readonly Candle[], fast = 12, slow = 26, signalPeriod = 9, source: IndicatorSource = "close"): MacdSeries {
   if (fast < 1 || slow <= fast || signalPeriod < 1) throw new Error("MACD needs 1 <= fast < slow, signal >= 1");
-  const fastEma = emaSeries(candles, fast);
-  const slowEma = emaSeries(candles, slow);
+  const fastEma = emaSeries(candles, fast, source);
+  const slowEma = emaSeries(candles, slow, source);
   const macd: (number | null)[] = candles.map((_, i) =>
     fastEma[i] != null && slowEma[i] != null ? fastEma[i]! - slowEma[i]! : null);
   const signal: (number | null)[] = new Array(candles.length).fill(null);
@@ -281,7 +299,7 @@ export function vwapSeries(candles: readonly Candle[]): (number | null)[] {
  * params/visibility/color. Legacy IndicatorSettings migrate to
  * instances and are still derived back for old sync clients. */
 export type IndicatorKind = "ema" | "sma" | "bollinger" | "vwap" | "rsi" | "macd" | "atr" | "stochastic" | "adx";
-export interface IndicatorParams { period?: number; fast?: number; slow?: number; signal?: number; mult?: number; smooth?: number }
+export interface IndicatorParams { period?: number; fast?: number; slow?: number; signal?: number; mult?: number; smooth?: number; source?: IndicatorSource }
 export interface IndicatorInstance {
   id: string; kind: IndicatorKind; visible: boolean;
   params: IndicatorParams; color: string;
@@ -292,12 +310,12 @@ export interface IndicatorCatalogEntry {
 }
 /** Registry: adding an indicator = one entry here + its series/render. */
 export const INDICATOR_CATALOG: readonly IndicatorCatalogEntry[] = [
-  { kind: "ema", name: "EMA", keywords: "exponential moving average trend", pane: false, defaults: { period: 20 } },
+  { kind: "ema", name: "EMA", keywords: "exponential moving average trend", pane: false, defaults: { period: 20, source: "close" } },
   { kind: "vwap", name: "VWAP", keywords: "volume weighted average price utc day", pane: false, defaults: {} },
-  { kind: "rsi", name: "RSI", keywords: "relative strength index momentum", pane: true, defaults: { period: 14 } },
-  { kind: "macd", name: "MACD", keywords: "moving average convergence divergence histogram", pane: true, defaults: { fast: 12, slow: 26, signal: 9 } },
-  { kind: "sma", name: "SMA", keywords: "simple moving average trend", pane: false, defaults: { period: 20 } },
-  { kind: "bollinger", name: "Bollinger Bands", keywords: "bollinger bands volatility bb", pane: false, defaults: { period: 20, mult: 2 } },
+  { kind: "rsi", name: "RSI", keywords: "relative strength index momentum", pane: true, defaults: { period: 14, source: "close" } },
+  { kind: "macd", name: "MACD", keywords: "moving average convergence divergence histogram", pane: true, defaults: { fast: 12, slow: 26, signal: 9, source: "close" } },
+  { kind: "sma", name: "SMA", keywords: "simple moving average trend", pane: false, defaults: { period: 20, source: "close" } },
+  { kind: "bollinger", name: "Bollinger Bands", keywords: "bollinger bands volatility bb", pane: false, defaults: { period: 20, mult: 2, source: "close" } },
   { kind: "atr", name: "ATR", keywords: "average true range volatility", pane: true, defaults: { period: 14 } },
   { kind: "stochastic", name: "Stochastic", keywords: "stochastic oscillator momentum stoch", pane: true, defaults: { period: 14, smooth: 3 } },
   { kind: "adx", name: "ADX", keywords: "average directional index trend strength di", pane: true, defaults: { period: 14 } },
@@ -319,9 +337,9 @@ export function searchIndicatorCatalog(query: string): IndicatorCatalogEntry[] {
 function sanitizeParams(kind: IndicatorKind, raw: unknown): IndicatorParams {
   const p = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
   const d = catalogEntry(kind).defaults;
-  if (kind === "ema" || kind === "sma") return { period: clampPeriod(p.period, d.period!, 500) };
+  if (kind === "ema" || kind === "sma") return { period: clampPeriod(p.period, d.period!, 500), source: validSource(p.source) };
   if (kind === "bollinger") return {
-    period: clampPeriod(p.period, d.period!, 200),
+    period: clampPeriod(p.period, d.period!, 200), source: validSource(p.source),
     mult: typeof p.mult === "number" && Number.isFinite(p.mult)
       ? Math.min(5, Math.max(0.1, Math.round(p.mult * 10) / 10)) : d.mult!,
   };
@@ -329,12 +347,13 @@ function sanitizeParams(kind: IndicatorKind, raw: unknown): IndicatorParams {
     period: clampPeriod(p.period, d.period!, 100),
     smooth: clampPeriod(p.smooth, d.smooth!, 20),
   };
-  if (kind === "rsi" || kind === "atr" || kind === "adx") return { period: clampPeriod(p.period, d.period!, 100) };
+  if (kind === "rsi") return { period: clampPeriod(p.period, d.period!, 100), source: validSource(p.source) };
+  if (kind === "atr" || kind === "adx") return { period: clampPeriod(p.period, d.period!, 100) };
   if (kind === "macd") {
     let fast = clampPeriod(p.fast, d.fast!, 100);
     let slow = clampPeriod(p.slow, d.slow!, 200);
     if (fast >= slow) { fast = Math.min(fast, slow - 1 || 1); if (fast >= slow) slow = fast + 1; }
-    return { fast, slow, signal: clampPeriod(p.signal, d.signal!, 100) };
+    return { fast, slow, signal: clampPeriod(p.signal, d.signal!, 100), source: validSource(p.source) };
   }
   return {};
 }
@@ -390,6 +409,13 @@ export function addIndicatorInstance(
   }
   return [...list, createIndicatorInstance(kind, id, list)];
 }
+/** Reset one instance's params to catalog defaults (v0.23 settings). */
+export function resetIndicatorParams(
+  list: readonly IndicatorInstance[], id: string,
+): IndicatorInstance[] {
+  return list.map((i) => i.id !== id ? i
+    : { ...i, params: sanitizeParams(i.kind, { ...catalogEntry(i.kind).defaults }) });
+}
 export function removeIndicatorInstance(
   list: readonly IndicatorInstance[], id: string,
 ): IndicatorInstance[] {
@@ -407,15 +433,16 @@ export function patchIndicatorInstance(
 }
 export function indicatorInstanceLabel(inst: IndicatorInstance): string {
   const p = inst.params;
-  if (inst.kind === "ema") return `EMA ${p.period}`;
-  if (inst.kind === "sma") return `SMA ${p.period}`;
-  if (inst.kind === "bollinger") return `BB ${p.period},${p.mult}`;
+  const src = p.source && p.source !== "close" ? ` · ${p.source}` : "";
+  if (inst.kind === "ema") return `EMA ${p.period}${src}`;
+  if (inst.kind === "sma") return `SMA ${p.period}${src}`;
+  if (inst.kind === "bollinger") return `BB ${p.period},${p.mult}${src}`;
   if (inst.kind === "vwap") return "VWAP (UTC day)";
-  if (inst.kind === "rsi") return `RSI ${p.period}`;
+  if (inst.kind === "rsi") return `RSI ${p.period}${src}`;
   if (inst.kind === "atr") return `ATR ${p.period}`;
   if (inst.kind === "stochastic") return `Stoch ${p.period},${p.smooth}`;
   if (inst.kind === "adx") return `ADX ${p.period}`;
-  return `MACD ${p.fast},${p.slow},${p.signal}`;
+  return `MACD ${p.fast},${p.slow},${p.signal}${src}`;
 }
 
 /** Legacy on/off settings -> instances, preserving exactly what was on

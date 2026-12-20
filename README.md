@@ -12,7 +12,7 @@ a better charting experience for an international trading audience.
 Arabic and English are supported today; more languages are planned.
 It is not yet a complete TradingView replacement.
 
-## What works today (v0.22.3 beta)
+## What works today (v0.23.0 beta)
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
   DOGE, ADA and other majors, Binance public feed) plus the **full
@@ -56,6 +56,8 @@ It is not yet a complete TradingView replacement.
 - Drawing tools: trendline, horizontal/vertical line, arrow, parallel
   channel (draggable offset handle), rectangle, ellipse (Shift = circle),
   triangle, ready-made Fibonacci (drag swing-to-swing, levels auto-drawn),
+  long/short position (entry/target/stop zones with R:R and % labels
+  anchored to the drawing; analysis only, no orders, no profit claim),
   text. Drag-draw with live preview, auto-return to cursor after placing,
   drag endpoints/body to adjust, anchored to time+price, persisted
   per symbol across timeframes (up to 500 per symbol —
@@ -64,6 +66,11 @@ It is not yet a complete TradingView replacement.
   Applies to the next drawing (default persisted) and live to the
   selected drawing; stored per drawing, legacy drawings load with defaults.
 - Dark, mobile-responsive; tool/style rows scroll horizontally on phones.
+- Alerts (tab open only — no server/push alerts): price cross/touch,
+  %-move, trendline-touch that follows the line's value over time, and
+  RSI-cross (custom period/threshold) checked while that symbol's
+  chart is open. Indicator settings per instance (periods, source
+  close/open/high/low/hl2/hlc3, reset to defaults), persisted + synced.
 - **Ask CLATS (v0.8.0):** a trading-only chat beside the chart. Ask for
   support and resistance, trendlines, channels, order blocks, FVG,
   liquidity or structure on any timeframe, or a full analysis, and CLATS

@@ -1771,3 +1771,31 @@ header .symbol-btn span.low-liq-badge{display:inline-block}
 .pulse-strip .low-liq-badge{flex:none}
 .search-main small.proxy-note{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
 .mini-btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* v0.23.0 overlay discipline (Phase A): expanded style sheet capped
+   well under the old ~40% phone coverage and scrolls internally;
+   zoom controls hover-reveal on desktop, compact/translucent on
+   phone; quick-start hint is one compact row (dismiss persists). */
+.drawing-toolbar.docked.expanded{max-height:min(34dvh,300px)}
+.drawing-toolbar.docked{max-height:120px}
+.drawing-toolbar.docked.expanded .dt-expand{padding-top:6px}
+@media(max-width:640px){
+  .drawing-toolbar.docked.expanded{max-height:min(32dvh,280px)}
+  .drawing-toolbar.docked .dt-btn{flex-basis:50px;width:50px;max-width:50px;height:48px;min-height:48px}
+}
+@media(hover:hover) and (min-width:900px){
+  .chart-controls{opacity:0;pointer-events:none;transition:opacity .15s var(--ease)}
+  .chart-wrap:hover .chart-controls,.chart-wrap:focus-within .chart-controls{opacity:1;pointer-events:auto}
+}
+@media(hover:none){
+  .chart-controls button{width:36px;height:36px;min-height:36px;opacity:.72}
+  .chart-controls button:active{opacity:1}
+}
+.first-run-hint{bottom:58px;padding:6px 8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start}
+.first-run-hint .hint-chip{flex:none;min-height:36px}
+.ind-settings{display:flex;flex-wrap:wrap;gap:8px;align-items:end;width:100%;padding:6px 2px 2px}
+.ind-settings label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted,#a7b4c4)}
+.ind-settings input,.ind-settings select{min-height:36px;border-radius:8px;padding:4px 8px;background:rgba(255,255,255,.06);color:inherit;border:1px solid rgba(148,163,184,.3);color-scheme:dark}
+.ind-row{flex-wrap:wrap}
+.icon-btn.on{color:var(--gold-soft,#e8c877)}
+@media(prefers-reduced-motion:reduce){.chart-controls{transition:none}}

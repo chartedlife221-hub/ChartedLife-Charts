@@ -50,7 +50,52 @@ export function fibLevelLines(a: Anchor, b: Anchor, fib?: FibSettings):
 /** Two-point tools need a real second point; one-point tools place on tap. */
 export const TWO_POINT_KINDS: ReadonlySet<DrawingKind> = new Set([
   "trendline", "rectangle", "fib", "ellipse", "triangle", "arrow", "channel",
+  "longposition", "shortposition",
 ]);
+
+export const isPositionKind = (kind: DrawingKind): boolean =>
+  kind === "longposition" || kind === "shortposition";
+
+/** Default stop for a freshly drawn position: half the entry->target
+ *  distance on the losing side, so a new position starts at R:R 2.0
+ *  and the user drags the stop handle to their real level. */
+export function defaultPositionStop(kind: DrawingKind, entry: number, target: number): number {
+  const dist = Math.abs(target - entry) / 2 || Math.abs(entry) * 0.005 || 1;
+  return kind === "shortposition" ? entry + dist : entry - dist;
+}
+
+export interface PositionMath {
+  /** Signed reward distance in price points (target side). */
+  reward: number;
+  /** Signed risk distance in price points (stop side). */
+  risk: number;
+  /** Reward / risk; null when risk is zero (stop == entry). */
+  rr: number | null;
+  /** Target move from entry, signed % in the position's favour. */
+  targetPct: number;
+  /** Stop move from entry, signed % against the position. */
+  stopPct: number;
+  /** True when target/stop sit on the correct sides for the kind. */
+  valid: boolean;
+}
+
+/** Long/short position math. Pure price arithmetic — no order, no
+ *  profitability claim; R:R is geometry, not a forecast. */
+export function positionMath(
+  kind: DrawingKind, entry: number, target: number, stop: number,
+): PositionMath {
+  const dir = kind === "shortposition" ? -1 : 1;
+  const reward = (target - entry) * dir;
+  const risk = (entry - stop) * dir;
+  const pct = (v: number) => (entry !== 0 ? (v / Math.abs(entry)) * 100 : 0);
+  return {
+    reward, risk,
+    rr: risk > 0 ? reward / risk : null,
+    targetPct: pct(reward),
+    stopPct: pct(-risk),
+    valid: reward > 0 && risk > 0,
+  };
+}
 export const MIN_DRAG_PX = 12;
 /**
  * Placement decision on release. A tap (no real drag) on a two-point
@@ -513,7 +558,8 @@ export function labelAnchor(
     if (p === "center") return { x: clampX((A.x + B.x) / 2), y: Math.min(A.y, B.y) - 6, align: "center" };
     return { x: clampX(x1 + 4), y: Math.min(A.y, B.y) - 6, align: "left" };
   }
-  if (kind === "rectangle" || kind === "ellipse" || kind === "triangle") {
+  if (kind === "rectangle" || kind === "ellipse" || kind === "triangle" ||
+      kind === "longposition" || kind === "shortposition") {
     const cx = (A.x + B.x) / 2;
     const top = Math.min(A.y, B.y);
     if (p === "left") return { x: clampX(Math.min(A.x, B.x) + 6), y: top + 16, align: "left" };

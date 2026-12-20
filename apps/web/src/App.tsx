@@ -9,11 +9,11 @@ import {
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
   basketLevel, frankfurterUrl, fxCacheIsFresh, mergeFxCache, parseFrankfurterRates, validateFxCache,
-  addIndicatorInstance, indicatorInstanceLabel, instancesToLegacySettings, mergeDrawingBuckets, mergeHistory, mergeIndicatorInstances, migrateIndicatorSettings, needsBackfill, nextToolSelection, patchIndicatorInstance, removeIndicatorInstance, replayIndexForTime, searchIndicatorCatalog, toggleFavourite, validateAlerts, validateChartType, validateDrawings, validateDrawingStyle, validateFavourites, validateIndicatorInstances, validateIndicatorSettings, validateLanguage, validateWatchlist,
+  addIndicatorInstance, INDICATOR_SOURCES, indicatorInstanceLabel, resetIndicatorParams, rsiSeries, trendlineValueAt, instancesToLegacySettings, mergeDrawingBuckets, mergeHistory, mergeIndicatorInstances, migrateIndicatorSettings, needsBackfill, nextToolSelection, patchIndicatorInstance, removeIndicatorInstance, replayIndexForTime, searchIndicatorCatalog, toggleFavourite, validateAlerts, validateChartType, validateDrawings, validateDrawingStyle, validateFavourites, validateIndicatorInstances, validateIndicatorSettings, validateLanguage, validateWatchlist,
   catalogCacheIsFresh, formatPriceWithTick, searchCatalog, tickSizeDecimals, validateCatalogCache,
   languageDir, languageLocale, type CatalogEntry, type Language,
   type Candle, type ChartType, type Drawing, type DrawingStyle, type Favourites, type Interval, type PriceAlert,
-  type FxCache, type IndicatorInstance, type ReplayState,
+  type FxCache, type IndicatorInstance, type IndicatorSource, type ReplayState,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
@@ -57,6 +57,13 @@ const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }
     ],
   },
   {
+    label: "toolPosition",
+    tools: [
+      { id: "longposition", label: "toolLong" },
+      { id: "shortposition", label: "toolShort" },
+    ],
+  },
+  {
     label: "toolMore",
     tools: [
       { id: "fib", label: "toolFib" },
@@ -69,6 +76,7 @@ const TOOL_ICONS: Record<Tool, IconName> = {
   cursor: "cursor", trendline: "trendline", hline: "hline", vline: "vline",
   arrow: "arrow", channel: "channel", rectangle: "rectangle", ellipse: "ellipse",
   triangle: "triangle", fib: "fib", text: "text",
+  longposition: "longposition", shortposition: "shortposition",
 };
 
 const COLORS = [
@@ -214,6 +222,7 @@ export function App() {
     saveJson("chartedlife.firstRunHintSeen", true);
   }, []);
   const [indicatorQuery, setIndicatorQuery] = useState("");
+  const [indSettingsOpen, setIndSettingsOpen] = useState<string | null>(null);
   // Set when the user changes indicators/CLATS while the sign-in cloud
   // fetch is still in flight: their latest choice wins over the fetch.
   const indicatorDirtyRef = useRef(false);
@@ -1215,13 +1224,30 @@ export function App() {
     }
     // Ticker stream only: when it drops, no prices arrive and nothing
     // fires on stale data — exactly what the alerts panel copy says.
-    const result = evaluateAlerts(alerts, priceBySymbol, alertPrevPrices.current, Date.now());
+    // RSI alerts evaluate only on the open symbol's chart (honest copy
+    // in the panel): compute per distinct period from live candles.
+    const rsiByAlertId: Record<string, number | undefined> = {};
+    const rsiCache = new Map<number, number | undefined>();
+    for (const a of alerts) {
+      if (a.condition !== "rsi" || a.state !== "active" || a.symbol !== symbol) continue;
+      const period = a.rsiPeriod ?? 14;
+      if (!rsiCache.has(period)) {
+        const series = rsiSeries(candles, period);
+        rsiCache.set(period, [...series].reverse().find((v) => v != null) ?? undefined);
+      }
+      rsiByAlertId[a.id] = rsiCache.get(period);
+    }
+    const result = evaluateAlerts(alerts, priceBySymbol, alertPrevPrices.current, Date.now(),
+      { rsiByAlertId });
     alertPrevPrices.current = result.prevPrices;
     // Apply state changes even without a trigger (expiry pauses).
     if (result.alerts.some((a, i) => a !== alerts[i])) setAlerts(result.alerts);
     if (result.triggered.length === 0) return;
     const lines = result.triggered.map((a) =>
-      `${symbolInfo(a.symbol).label} ${a.condition === "touch" || a.condition === "cross" ? t("touched") : a.condition === "pct" ? t("condPct", { pct: a.pct ?? 0 }) : t("crossed", { condition: t(a.condition === "above" ? "above" : "below") })} ${formatAlertPrice(a.price)}` +
+      a.condition === "rsi"
+        ? `${symbolInfo(a.symbol).label} RSI(${a.rsiPeriod ?? 14}) ${t(a.rsiDirection === "below" ? "condBelow" : "condAbove")} ${a.rsiThreshold ?? 70}` +
+          (a.triggerPrice !== undefined ? ` · ${t("nowPrice", { price: formatAlertPrice(a.triggerPrice) })}` : "")
+        : `${symbolInfo(a.symbol).label} ${a.condition === "touch" || a.condition === "cross" || a.condition === "trendline" ? t("touched") : a.condition === "pct" ? t("condPct", { pct: a.pct ?? 0 }) : t("crossed", { condition: t(a.condition === "above" ? "above" : "below") })} ${formatAlertPrice(a.price)}` +
       (a.triggerPrice !== undefined ? ` · ${t("nowPrice", { price: formatAlertPrice(a.triggerPrice) })}` : "") +
       (a.note ? ` · ${a.note}` : ""));
     window.clearTimeout(alertToastTimer.current);
@@ -1232,18 +1258,31 @@ export function App() {
         try { new Notification("ChartedLife Charts", { body: line }); } catch { /* blocked */ }
       }
     }
-  }, [alerts, tickers, liveLast, symbol, replay, t]);
+  }, [alerts, tickers, liveLast, symbol, replay, t, candles]);
 
   const createAlert = useCallback((input: NewAlertInput) => {
     const alert: PriceAlert = {
       id: crypto.randomUUID(), symbol, condition: input.condition, price: input.price,
       ...(input.note ? { note: input.note } : {}),
       ...(input.pct !== undefined ? { pct: input.pct } : {}),
+      ...(input.condition === "rsi" ? {
+        rsiPeriod: input.rsiPeriod ?? 14,
+        rsiThreshold: input.rsiThreshold ?? 70,
+        rsiDirection: input.rsiDirection ?? "above",
+      } : {}),
       ...(input.repeat ? { repeat: true } : {}),
       ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
       state: "active", createdAt: Date.now(),
     };
     setAlerts((prev) => [alert, ...prev]);
+    if (input.condition === "rsi") {
+      showNotice(t("alertSetRsi", {
+        label: info.label, period: input.rsiPeriod ?? 14,
+        direction: t(input.rsiDirection === "below" ? "below" : "above"),
+        threshold: input.rsiThreshold ?? 70,
+      }));
+      return;
+    }
     showNotice(input.condition === "pct"
       ? t("alertSetCross", { label: info.label, condition: t("condPct", { pct: input.pct ?? 0 }), price: formatAlertPrice(input.price) })
       : t("alertSetCross", {
@@ -1252,6 +1291,23 @@ export function App() {
           price: formatAlertPrice(input.price),
         }));
   }, [symbol, info.label, showNotice, t]);
+  const createTrendlineAlert = useCallback((d: Drawing) => {
+    if (alerts.some((a) => a.symbol === symbol && a.condition === "trendline" &&
+        a.state === "active" && a.trendline?.drawingId === d.id)) {
+      showNotice(t("alertDuplicate", { label: info.label, price: formatAlertPrice(d.a.price) }));
+      return;
+    }
+    const lineNow = trendlineValueAt(d.a, d.b, Date.now());
+    const alert: PriceAlert = {
+      id: crypto.randomUUID(), symbol, condition: "trendline",
+      price: lineNow !== null && lineNow > 0 ? lineNow : d.a.price,
+      note: d.text || t("trendlineWord"), state: "active", createdAt: Date.now(),
+      fromDrawing: true,
+      trendline: { drawingId: d.id, a: { ...d.a }, b: { ...d.b } },
+    };
+    setAlerts((prev) => [alert, ...prev]);
+    showNotice(t("alertSetTrendline", { label: info.label }));
+  }, [alerts, symbol, info.label, showNotice, t]);
   const createLineAlert = useCallback((price: number) => {
     if (alerts.some((a) => a.symbol === symbol && a.condition === "touch" && a.price === price)) {
       showNotice(t("alertDuplicate", { label: info.label, price: formatAlertPrice(price) }));
@@ -1500,8 +1556,8 @@ export function App() {
   ];
   const nearest = !replay && last ? nearestLevel(last.close, levelRefs) : null;
   // "Alert me here" target for the selected drawing: hline = its price,
-  // rectangle = edge nearest current price, trendline = static snapshot
-  // of the line's price at the latest candle (disclosed, never follows).
+  // rectangle = edge nearest current price, trendline = following
+  // trendline-touch alert evaluated against the line value over time.
   const selectedAlert = (() => {
     if (!selected || !last) return null;
     if (selected.kind === "hline") {
@@ -1516,10 +1572,10 @@ export function App() {
         : t("alertEdgeNote", { edge: t(edge.edge === "top" ? "edgeTop" : "edgeBottom"), price: formatAlertPrice(price) }) };
     }
     if (selected.kind === "trendline") {
-      const raw = trendlinePriceAtTime(selected.a, selected.b, last.time);
+      const raw = trendlineValueAt(selected.a, selected.b, Date.now());
       const price = raw === null ? null : alertPriceForLevel(raw);
       return price === null ? null
-        : { price, note: t("alertTrendlineNote", { price: formatAlertPrice(price) }) };
+        : { price, note: t("trendlineAlertNote"), trendline: true as const };
     }
     return null;
   })();
@@ -1973,11 +2029,19 @@ export function App() {
                   onClick={() => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { visible: !inst.visible }))}>
                   <Icon name="eye" size={18} />
                 </button>
+                <button type="button" className={indSettingsOpen === inst.id ? "icon-btn on" : "icon-btn"}
+                  aria-label={`${t("indSettings")} ${indicatorInstanceLabel(inst)}`}
+                  aria-expanded={indSettingsOpen === inst.id}
+                  onClick={() => setIndSettingsOpen((o) => (o === inst.id ? null : inst.id))}>
+                  <Icon name="settings" size={18} />
+                </button>
                 <button type="button" className="icon-btn"
                   aria-label={t("removeIndicator", { name: indicatorInstanceLabel(inst) })}
                   onClick={() => updateIndicators((prev) => removeIndicatorInstance(prev, inst.id))}>
                   <Icon name="trash" size={18} />
                 </button>
+                {indSettingsOpen === inst.id && (
+                <div className="ind-settings">
                 {(inst.kind === "ema" || inst.kind === "sma" || inst.kind === "bollinger" ||
                   inst.kind === "rsi" || inst.kind === "atr" || inst.kind === "stochastic" ||
                   inst.kind === "adx") && (
@@ -2009,6 +2073,29 @@ export function App() {
                     value={inst.params.signal ?? 9}
                     onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { signal: Number(e.target.value) } }))} /></label>
                 </>)}
+                {(inst.kind === "ema" || inst.kind === "sma" || inst.kind === "bollinger" ||
+                  inst.kind === "rsi" || inst.kind === "macd") && (
+                  <label>{t("indSource")}
+                    <select dir="ltr" aria-label={`${indicatorInstanceLabel(inst)} ${t("indSource")}`}
+                      value={inst.params.source ?? "close"}
+                      onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id,
+                        { params: { source: e.target.value as IndicatorSource } }))}>
+                      {INDICATOR_SOURCES.map((src) => (
+                        <option key={src} value={src}>
+                          {t(src === "close" ? "srcClose" : src === "open" ? "srcOpen"
+                            : src === "high" ? "srcHigh" : src === "low" ? "srcLow"
+                            : src === "hl2" ? "srcHl2" : "srcHlc3")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <button type="button" className="mini-btn"
+                  onClick={() => updateIndicators((prev) => resetIndicatorParams(prev, inst.id))}>
+                  {t("indReset")}
+                </button>
+                </div>
+                )}
               </div>
             ))}
           </div>
@@ -2159,7 +2246,8 @@ export function App() {
                 ? t("alertMeHerePrice", { price: formatAlertPrice(selectedAlert.price) }) : undefined}
               alertHereNote={selectedAlert?.note}
               onAlertHere={selectedAlert ? () => {
-                createLevelAlert(selectedAlert.price, selected.text || t("alertFromDrawing"));
+                if ("trendline" in selectedAlert && selectedAlert.trendline) createTrendlineAlert(selected);
+                else createLevelAlert(selectedAlert.price, selected.text || t("alertFromDrawing"));
               } : undefined}
             />
           )}
@@ -2587,8 +2675,15 @@ export function App() {
               .filter((d) => d.kind === "hline" && !d.hidden)
               .map((d) => ({ id: d.id, price: d.a.price, text: d.text }))}
             notifPermission={notifPermission}
+            trendlines={drawings
+              .filter((d) => d.kind === "trendline" && !d.hidden)
+              .map((d) => ({ id: d.id, text: d.text }))}
             onCreate={createAlert}
             onCreateFromLine={createLineAlert}
+            onCreateFromTrendline={(id) => {
+              const d = drawings.find((x) => x.id === id);
+              if (d) createTrendlineAlert(d);
+            }}
             onDelete={deleteAlert}
             onTogglePause={togglePauseAlert}
             onRearm={rearm}

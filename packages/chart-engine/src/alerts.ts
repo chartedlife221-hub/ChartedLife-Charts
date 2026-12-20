@@ -8,8 +8,20 @@
 
 /** above/below: cross level that way. touch/cross: either direction
  *  (touch = from a drawing line). pct: move pct% from creation price
- *  (price holds the reference, pct the signed threshold). */
-export type AlertCondition = "above" | "below" | "touch" | "cross" | "pct";
+ *  (price holds the reference, pct the signed threshold).
+ *  trendline: price touches the (moving) trendline value at now —
+ *  follows the line, unlike the old static snapshot touch alert.
+ *  rsi: RSI(period) crosses rsiThreshold in rsiDirection; evaluated
+ *  only while that symbol's chart is open (tab-open, like all alerts). */
+export type AlertCondition = "above" | "below" | "touch" | "cross" | "pct" | "trendline" | "rsi";
+
+export interface TrendlineAlertRef {
+  /** Drawing id it was created from (informational; anchors are copied
+   *  so deleting/moving the drawing later does not silently retarget). */
+  drawingId?: string;
+  a: { time: number; price: number };
+  b: { time: number; price: number };
+}
 export type AlertState = "active" | "paused" | "triggered";
 
 export interface PriceAlert {
@@ -32,6 +44,23 @@ export interface PriceAlert {
   expiresAt?: number;
   /** True when paused by expiry (vs user pause). */
   expired?: boolean;
+  /** trendline only: copied anchors; price holds last known line value. */
+  trendline?: TrendlineAlertRef;
+  /** rsi only: RSI period (default 14), threshold 1..99, direction. */
+  rsiPeriod?: number;
+  rsiThreshold?: number;
+  rsiDirection?: "above" | "below";
+}
+
+/** Trendline value at a time: linear in time, extrapolated past both
+ *  anchors (a drawn line keeps its slope into the future). Null only
+ *  for a vertical/degenerate line. */
+export function trendlineValueAt(
+  a: { time: number; price: number }, b: { time: number; price: number }, time: number,
+): number | null {
+  if (!Number.isFinite(a.time) || !Number.isFinite(b.time) ||
+      !Number.isFinite(a.price) || !Number.isFinite(b.price) || b.time === a.time) return null;
+  return a.price + ((b.price - a.price) * (time - a.time)) / (b.time - a.time);
 }
 
 /** Level an alert fires at (pct resolves against its reference price). */
@@ -66,7 +95,18 @@ export function validateAlerts(input: unknown): PriceAlert[] {
     if (typeof id !== "string" || id.length === 0 || id.length > 80 || seen.has(id)) continue;
     if (typeof symbol !== "string" || !SYMBOL_RE.test(symbol)) continue;
     if (condition !== "above" && condition !== "below" && condition !== "touch" &&
-        condition !== "cross" && condition !== "pct") continue;
+        condition !== "cross" && condition !== "pct" &&
+        condition !== "trendline" && condition !== "rsi") continue;
+    if (condition === "trendline") {
+      const tl = isRecord(item.trendline) ? item.trendline : null;
+      const okAnchor = (v: unknown): v is { time: number; price: number } =>
+        isRecord(v) && typeof v.time === "number" && Number.isFinite(v.time) &&
+        finitePositive(v.price);
+      if (!tl || !okAnchor(tl.a) || !okAnchor(tl.b) || tl.a.time === tl.b.time) continue;
+    }
+    if (condition === "rsi" &&
+        !(typeof item.rsiThreshold === "number" && Number.isFinite(item.rsiThreshold) &&
+          item.rsiThreshold > 0 && item.rsiThreshold < 100)) continue;
     if (condition === "pct" &&
         !(typeof item.pct === "number" && Number.isFinite(item.pct) &&
           item.pct !== 0 && item.pct > -100 && item.pct <= 1000)) continue;
@@ -89,6 +129,23 @@ export function validateAlerts(input: unknown): PriceAlert[] {
     if (item.repeat === true) alert.repeat = true;
     if (finitePositive(item.expiresAt)) alert.expiresAt = item.expiresAt;
     if (item.expired === true) alert.expired = true;
+    if (condition === "trendline" && isRecord(item.trendline)) {
+      const tl = item.trendline;
+      const a = tl.a as { time: number; price: number };
+      const b = tl.b as { time: number; price: number };
+      alert.trendline = {
+        a: { time: a.time, price: a.price }, b: { time: b.time, price: b.price },
+        ...(typeof tl.drawingId === "string" && tl.drawingId.length <= 80
+          ? { drawingId: tl.drawingId } : {}),
+      };
+      alert.fromDrawing = true;
+    }
+    if (condition === "rsi") {
+      alert.rsiThreshold = item.rsiThreshold as number;
+      alert.rsiPeriod = typeof item.rsiPeriod === "number" && Number.isFinite(item.rsiPeriod)
+        ? Math.max(2, Math.min(100, Math.round(item.rsiPeriod))) : 14;
+      alert.rsiDirection = item.rsiDirection === "below" ? "below" : "above";
+    }
     out.push(alert);
     if (out.length >= MAX_ALERTS) break;
   }
@@ -117,6 +174,11 @@ export function crossed(condition: AlertCondition, level: number, prev: number, 
       // Direction comes from the sign of pct, handled by caller via
       // alertLevel + crossedDirection; bare pct here means either way.
       return (prev < level && now >= level) || (prev > level && now <= level);
+    case "trendline":
+    case "rsi":
+      // Evaluated against a moving/computed value in evaluateAlerts;
+      // as a bare level cross it is either-direction.
+      return (prev < level && now >= level) || (prev > level && now <= level);
   }
 }
 
@@ -140,11 +202,17 @@ export interface AlertEvaluation {
  * instantly. Paused/triggered alerts are left untouched and their
  * baselines are dropped so resume/re-arm starts fresh.
  */
+export interface AlertExtraValues {
+  /** Current RSI value per alert id (only for the open symbol's chart). */
+  rsiByAlertId?: Readonly<Record<string, number | undefined>>;
+}
+
 export function evaluateAlerts(
   alerts: readonly PriceAlert[],
   priceBySymbol: Readonly<Record<string, number | undefined>>,
   prevPrices: ReadonlyMap<string, number>,
   now: number,
+  extra: AlertExtraValues = {},
 ): AlertEvaluation {
   const nextPrev = new Map<string, number>();
   const triggered: PriceAlert[] = [];
@@ -161,8 +229,53 @@ export function evaluateAlerts(
       if (prev !== undefined) nextPrev.set(alert.id, prev);
       return alert;
     }
-    nextPrev.set(alert.id, price);
     const prev = prevPrices.get(alert.id);
+    // Trendline: the level moves with time, so the baseline stored is
+    // the signed distance price - lineValue; a touch is a sign change
+    // (landing exactly on the line counts, starting on it does not).
+    if (alert.condition === "trendline" && alert.trendline) {
+      const lineNow = trendlineValueAt(alert.trendline.a, alert.trendline.b, now);
+      if (lineNow === null || !(lineNow > 0)) {
+        if (prev !== undefined) nextPrev.set(alert.id, prev);
+        return alert;
+      }
+      const diff = price - lineNow;
+      nextPrev.set(alert.id, diff);
+      if (prev === undefined) return alert; // baseline tick, never fires
+      const hit = (prev < 0 && diff >= 0) || (prev > 0 && diff <= 0);
+      if (!hit) return alert;
+      changed = true;
+      const fired: PriceAlert = {
+        ...alert, price: lineNow,
+        state: alert.repeat ? "active" : "triggered",
+        triggeredAt: now, triggerPrice: price,
+      };
+      triggered.push(fired);
+      return fired;
+    }
+    // RSI: value supplied by caller for the open symbol only; absent
+    // value keeps the baseline and never fires on another symbol.
+    if (alert.condition === "rsi") {
+      const rsi = extra.rsiByAlertId?.[alert.id];
+      if (rsi === undefined || !Number.isFinite(rsi)) {
+        if (prev !== undefined) nextPrev.set(alert.id, prev);
+        return alert;
+      }
+      nextPrev.set(alert.id, rsi);
+      if (prev === undefined) return alert; // baseline tick, never fires
+      const threshold = alert.rsiThreshold ?? 70;
+      const hit = crossed(alert.rsiDirection === "below" ? "below" : "above", threshold, prev, rsi);
+      if (!hit) return alert;
+      changed = true;
+      const fired: PriceAlert = {
+        ...alert,
+        state: alert.repeat ? "active" : "triggered",
+        triggeredAt: now, triggerPrice: price,
+      };
+      triggered.push(fired);
+      return fired;
+    }
+    nextPrev.set(alert.id, price);
     if (prev === undefined) return alert; // baseline tick, never fires
     const level = alertLevel(alert);
     const hit = alert.condition === "pct"

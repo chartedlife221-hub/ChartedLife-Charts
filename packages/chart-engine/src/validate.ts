@@ -21,7 +21,7 @@ const MAX_DRAWINGS = 500;
 
 const DRAWING_KINDS: ReadonlySet<string> = new Set<DrawingKind>([
   "trendline", "hline", "vline", "rectangle", "fib", "text",
-  "ellipse", "triangle", "arrow", "channel",
+  "ellipse", "triangle", "arrow", "channel", "longposition", "shortposition",
 ]);
 const LINE_STYLES: ReadonlySet<string> = new Set<LineStyle>([
   "solid", "dashed", "dotted",
@@ -151,6 +151,12 @@ function validateDrawing(input: unknown): Drawing | null {
   if (typeof input.text === "string") drawing.text = input.text.slice(0, 500);
   const c = validAnchor(input.c);
   if (c) drawing.c = c;
+  if ((drawing.kind === "longposition" || drawing.kind === "shortposition") && !drawing.c) {
+    // Position without a stop anchor (older/hand-edited data): derive
+    // the default stop instead of dropping the user's drawing.
+    const dist = Math.abs(b.price - a.price) / 2 || Math.abs(a.price) * 0.005 || 1;
+    drawing.c = { time: a.time, price: drawing.kind === "shortposition" ? a.price + dist : a.price - dist };
+  }
   if (input.extendRight === true) drawing.extendRight = true;
   if (drawing.kind === "hline" && typeof input.hlineExtent === "string" &&
       ["both", "left", "right", "segment"].includes(input.hlineExtent)) {
@@ -169,7 +175,7 @@ function validateDrawing(input: unknown): Drawing | null {
   if (fib) drawing.fib = fib;
   // Drop invisible zero-size two-point drawings left by the old
   // tap-to-place bug; one-point kinds legitimately have a == b.
-  const twoPoint = ["trendline","rectangle","fib","ellipse","triangle","arrow","channel"].includes(drawing.kind);
+  const twoPoint = ["trendline","rectangle","fib","ellipse","triangle","arrow","channel","longposition","shortposition"].includes(drawing.kind);
   if (twoPoint && a.time === b.time && a.price === b.price) return null;
   return drawing;
 }

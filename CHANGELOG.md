@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.23.0 — "Your drawings stay" (2026-12-20)
+- Long/short position drawing tool: entry/target/stop zones with R:R
+  and % labels anchored to data; drag-draw on phone, click placement
+  on desktop; counts as one of up to 500 drawings per symbol.
+  Analysis only — no order placement, no profitability claim.
+- Trendline-touch alert now follows the line's value at the current
+  time (previously a static snapshot); RSI-cross alert (custom
+  period/threshold/direction) evaluates while that symbol's chart is
+  open. Alerts remain tab-open only — no server/push alerts.
+- Overlay discipline: quick-start hint compact + dismiss-forever,
+  expanded drawing style sheet capped (no longer ~40% of phone
+  chart), zoom controls hover-reveal on desktop and compact on phone.
+- Indicator settings depth: per-instance collapsible settings, price
+  source (close/open/high/low/hl2/hlc3) for EMA/SMA/Bollinger/RSI/
+  MACD, reset to defaults; validated, persisted and synced.
+
 ## v0.22.3 — symbol/timeframe reselect defect fix (2026-12-20)
 - Re-selecting the current symbol (or active timeframe) no longer
   blanks the chart: it is now a data no-op that just closes the
