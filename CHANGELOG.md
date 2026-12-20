@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.23.2 — R:R label at minimum width (2026-12-20)
+- Position R:R summary label flips to the side of the entry anchor
+  it fits on, so it stays visible at minimum box width on phone
+  instead of crossing the price axis and being hidden. Anchored,
+  zero displacement; genuinely off-plot labels still hide.
+- Position labels clear the selection handle; desktop accessibility
+  labels say click instead of tap on fine pointers.
+
 ## v0.23.1 — dual-surface polish (2026-12-20)
 - Position boxes get a minimum 10-bar time span (no invisible
   zero-width box); tapping position labels reselects; position

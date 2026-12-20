@@ -172,6 +172,9 @@ export function App() {
   const [lang, setLang] = useState<Language>(() =>
     validateLanguage(loadStored("chartedlife.language")));
   const t = useMemo(() => makeT(lang), [lang]);
+  // Pointer-aware a11y wording (v0.23.2): desktop says click, not tap.
+  const finePointer = typeof window !== "undefined"
+    && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   const locale = languageLocale(lang);
   const langDirtyRef = useRef(false);
   const chooseLanguage = useCallback((next: Language) => {
@@ -2384,7 +2387,7 @@ export function App() {
             <button
               className={tool === "fib" ? "rail-btn on" : "rail-btn"}
               onClick={() => chooseTool("fib")}
-              aria-label={t("tapAgainDeselect", { label: t("toolFib") })}
+              aria-label={t(finePointer ? "clickAgainDeselect" : "tapAgainDeselect", { label: t("toolFib") })}
               aria-pressed={tool === "fib"}
               title={t("toolFib")}
             >
@@ -2393,7 +2396,7 @@ export function App() {
             <button
               className={tool === "hline" ? "rail-btn on" : "rail-btn"}
               onClick={() => chooseTool("hline")}
-              aria-label={t("tapAgainDeselect", { label: t("toolHlineLong") })}
+              aria-label={t(finePointer ? "clickAgainDeselect" : "tapAgainDeselect", { label: t("toolHlineLong") })}
               aria-pressed={tool === "hline"}
               title={t("toolHlineLong")}
             >
@@ -2402,7 +2405,7 @@ export function App() {
             <button
               className={tool === "text" ? "rail-btn on" : "rail-btn"}
               onClick={() => chooseTool("text")}
-              aria-label={t("tapAgainDeselect", { label: t("toolText") })}
+              aria-label={t(finePointer ? "clickAgainDeselect" : "tapAgainDeselect", { label: t("toolText") })}
               aria-pressed={tool === "text"}
               title={t("toolText")}
             >
@@ -2412,7 +2415,7 @@ export function App() {
               className={replay || replayPicking ? "rail-btn on replay-rail-btn" : "rail-btn replay-rail-btn"}
               onClick={startReplayPicking}
               aria-pressed={replay !== null}
-              aria-label={replay ? t("exitReplay") : t("barReplayFree")}
+              aria-label={replay ? t("exitReplay") : t(finePointer ? "barReplayFreeClick" : "barReplayFree")}
               title={t("barReplayTitle")}
             >
               <Icon name="replay" />

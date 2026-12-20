@@ -112,6 +112,23 @@ export function ensurePositionSpan(a: Anchor, b: Anchor, intervalMs: number): An
   return { ...b, time: a.time + (span < 0 ? -minSpan : minSpan) };
 }
 
+/** Anchor side for the position R:R summary label (v0.23.2). The
+ *  summary is the demo label; at minimum box width on phone its long
+ *  text ran past the plot's right edge from a mid-chart entry and
+ *  the label selector excluded it entirely. Choose the side of the
+ *  entry anchor the text fits on — alignment around the anchor,
+ *  zero displacement — preferring right-of-entry, flipping to
+ *  left-of-entry only when right would cross the axis and left
+ *  clears the rail. Genuinely off-plot anchors still hide. */
+export function positionSummaryAnchor(
+  entryX: number, textWidth: number, plotW: number, visibleLeft = 54,
+): { x: number; align: "left" | "right" } {
+  const gap = 14; // clear of the selection handle at the anchor
+  if (entryX + gap + textWidth + 4 <= plotW) return { x: entryX + gap, align: "left" };
+  if (entryX - gap - textWidth - 4 >= visibleLeft) return { x: entryX - gap, align: "right" };
+  return { x: entryX + gap, align: "left" };
+}
+
 export const MIN_DRAG_PX = 12;
 /**
  * Placement decision on release. A tap (no real drag) on a two-point

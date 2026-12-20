@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   adxSeries, arrowHeadPoints, atrSeries, axisWidthPx, bollingerSeries, candleTimeRemaining, channelParallel,
   defaultVisibleBars,
-  defaultPositionStop, distanceToSegment, ensurePositionSpan, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, isPositionKind, positionMath,
+  defaultPositionStop, distanceToSegment, ensurePositionSpan, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, isPositionKind, positionMath, positionSummaryAnchor,
   formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels,
   axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, hlineExtentOf, hlineSpanPx, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
@@ -751,24 +751,36 @@ export function ChartCanvas(p: Props) {
         const m = positionMath(d.kind, d.a.price, d.b.price, stopPrice);
         const rrText = m.rr === null ? "R:R —" : `R:R ${m.rr.toFixed(2)}`;
         const side = long ? t("toolLong") : t("toolShort");
+        // Summary flips to the side of the entry anchor it fits on
+        // (v0.23.2): at minimum width on phone the long text crossed
+        // the axis and the selector excluded the R:R label entirely.
+        const summaryText = `${side} · ${rrText} · ${m.targetPct >= 0 ? "+" : ""}${m.targetPct.toFixed(2)}%`;
+        const prevFont = ctx.font;
+        ctx.font = "600 11.5px system-ui, sans-serif";
+        const summaryW = ctx.measureText(summaryText).width;
+        ctx.font = prevFont;
+        const summaryAt = positionSummaryAnchor(A.x, summaryW, g.plotW);
         queueLabel({
-          text: `${side} · ${rrText} · ${t("posTarget")} ${m.targetPct >= 0 ? "+" : ""}${m.targetPct.toFixed(2)}%`,
-          x: A.x + 6, y: A.y + (long ? 16 : -8), color: st.color,
+          text: summaryText,
+          x: summaryAt.x, y: A.y + (long ? 16 : -8), color: st.color,
           font: "600 11.5px system-ui, sans-serif", priority: 5,
+          align: summaryAt.align,
         });
+        // +12 clears the selection handle at the anchor (v0.23.2:
+        // handles covered the labels' first letter while selected).
         queueLabel({
           text: `${t("posEntry")} ${fmt(d.a.price)}`,
-          x: x1 + 4, y: A.y - 4, color: st.color,
+          x: x1 + 12, y: A.y - 4, color: st.color,
           font: "11.5px system-ui, sans-serif", priority: 4,
         });
         queueLabel({
           text: `${t("posTarget")} ${fmt(d.b.price)}`,
-          x: x1 + 4, y: B.y + (long ? -4 : 14), color: UP,
+          x: x1 + 12, y: B.y + (long ? -4 : 14), color: UP,
           font: "11.5px system-ui, sans-serif", priority: 4,
         });
         queueLabel({
           text: `${t("posStop")} ${fmt(stopPrice)} · ${m.stopPct.toFixed(2)}%`,
-          x: x1 + 4, y: stopY + (long ? 14 : -4), color: DOWN,
+          x: x1 + 12, y: stopY + (long ? 14 : -4), color: DOWN,
           font: "11.5px system-ui, sans-serif", priority: 4,
         });
       } else if (d.kind === "rectangle") {
@@ -1179,7 +1191,7 @@ export function ChartCanvas(p: Props) {
               // Label hit area (v0.23.1): entry/target/stop/R:R labels
               // extend right of the box; tapping one reselects, even
               // for a legacy zero-width box.
-              const onLabel = x >= x1 - 6 && x <= x1 + 230 &&
+              const onLabel = x >= x1 - 230 && x <= x1 + 230 &&
                 [A.y, B.y, stopY].some((ly) => Math.abs(y - ly) <= 16);
               return onLabel ? -1
                 : x >= x1 - 10 && x <= Math.max(A.x, B.x) + 10 &&
