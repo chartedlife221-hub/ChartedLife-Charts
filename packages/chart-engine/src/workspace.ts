@@ -175,11 +175,24 @@ export const SHORTCUT_HELP: readonly { keys: string; action: string }[] = [
 /* ---- Watchlist sections / sort / sparklines ------------------------ */
 export type WatchSection = "gold" | "crypto" | "other";
 const GOLD_SYMBOLS = new Set(["XAUUSDT", "PAXGUSDT", "XAUTUSDT", "DXY"]);
+/** Crypto majors (curated catalog bases + other large caps). Anything
+ *  else — fiat bases like EUR, stablecoins, unknown catalog pairs —
+ *  is honestly "Other", never silently labelled Crypto. */
+const CRYPTO_MAJOR_BASES = new Set([
+  "BTC", "ETH", "SOL", "XRP", "BNB", "DOGE", "ADA", "TRX", "LINK",
+  "AVAX", "DOT", "LTC", "BCH", "NEAR", "UNI", "ATOM", "FIL", "APT",
+  "ARB", "OP", "INJ", "SUI", "PEPE", "SHIB", "XLM", "HBAR", "ICP",
+  "ETC", "VET", "ALGO", "AAVE", "GRT", "SAND", "MANA", "AXS", "LDO",
+  "TON", "XMR", "EOS", "XTZ", "THETA", "FTM", "EGLD", "FLOW", "KAVA",
+  "CRV", "MKR", "SNX", "COMP", "ZEC", "DASH", "NEO", "IOTA", "WAVES",
+  "RENDER", "FET", "TAO", "SEI", "TIA", "ORDI", "STX", "IMX", "RUNE",
+  "BONK", "WIF", "FLOKI", "ENA", "ONDO", "JUP", "PYTH", "WLD", "STRK",
+]);
 export function watchSection(symbol: string): WatchSection {
   const s = symbol.toUpperCase();
   if (GOLD_SYMBOLS.has(s)) return "gold";
-  if (s.endsWith("USDT") || s.endsWith("USDC")) return "crypto";
-  return "other";
+  const base = s.endsWith("USDT") || s.endsWith("USDC") ? s.slice(0, -4) : s;
+  return CRYPTO_MAJOR_BASES.has(base) ? "crypto" : "other";
 }
 
 export type WatchSort = "default" | "changeDesc" | "changeAsc" | "name";

@@ -10,7 +10,7 @@ export type IconName =
   | "trash" | "clone" | "lock" | "unlock" | "eye" | "extend"
   | "play" | "pause" | "stepBack" | "stepForward" | "reset"
   | "tools" | "plus" | "minus" | "chevron" | "user" | "check" | "settings"
-  | "longposition" | "shortposition";
+  | "longposition" | "shortposition" | "layouts";
 
 const PATHS: Record<IconName, ReactNode> = {
   cursor: <path d="M5 3l14 7-6.5 1.5L9 18z" />,
@@ -50,6 +50,7 @@ const PATHS: Record<IconName, ReactNode> = {
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   longposition: <><path d="M4 12h16" /><path d="M4 5h16M4 19h16" strokeDasharray="3 3" /><path d="M12 12V6M9 9l3-3 3 3" /></>,
   shortposition: <><path d="M4 12h16" /><path d="M4 5h16M4 19h16" strokeDasharray="3 3" /><path d="M12 12v6M9 15l3 3 3-3" /></>,
+  layouts: <><rect x="3" y="5" width="8" height="14" rx="1.5" /><rect x="13" y="5" width="8" height="14" rx="1.5" /></>,
   settings: <><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="17" r="2" /></>,
 };
 

@@ -100,11 +100,25 @@ export function ChartCanvas(p: Props) {
   // older bars prepend (backfill) or new bars append while panned
   // back, shift endOffset by the same count. Key remounts on
   // symbol/interval, so refs never span series.
-  const prevSpanRef = useRef<{ first: number; last: number } | null>(null);
+  const prevSpanRef = useRef<{ first: number; last: number; interval: Interval } | null>(null);
   useEffect(() => {
     const first = p.candles[0]?.time;
     const lastT = p.candles.at(-1)?.time;
+    if (first === undefined || lastT === undefined) {
+      // Cleared series (symbol/interval switch): next history load
+      // opens at realtime, never shifted by the old series span.
+      prevSpanRef.current = null;
+      return;
+    }
     const prev = prevSpanRef.current;
+    if (prev && prev.interval !== p.interval) {
+      // Interval changed under a mounted canvas (split pane): the
+      // new history is a different series — open at realtime
+      // instead of treating it as a giant backfill prepend.
+      setView((v) => ({ ...v, endOffset: 0 }));
+      prevSpanRef.current = { first, last: lastT, interval: p.interval };
+      return;
+    }
     if (first !== undefined && lastT !== undefined) {
       if (prev) {
         const stepMs = INTERVAL_MS[p.interval];
@@ -118,7 +132,7 @@ export function ChartCanvas(p: Props) {
           }));
         }
       }
-      prevSpanRef.current = { first, last: lastT };
+      prevSpanRef.current = { first, last: lastT, interval: p.interval };
     }
   }, [p.candles, p.interval]);
   useEffect(() => {
@@ -989,6 +1003,10 @@ export function ChartCanvas(p: Props) {
     const maxLabels = Math.max(4, Math.floor(g.plotW / 56));
     const labelEvery = Math.max(1, Math.ceil(view.visible / maxLabels));
     ctx.font = "11.5px system-ui, sans-serif";
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    const tzLabel = tz === "Asia/Kuwait" ? "Kuwait GMT+3" : tz.replace("_", " ");
+    ctx.font = "10px system-ui, sans-serif";
+    const tzReserve = 50 + ctx.measureText(tzLabel).width + 10;
     const timeCandidates: { x: number; w: number; label: string; day: number }[] = [];
     let lastLabelDay = -1;
     for (let i = g.start; i < g.end; i += labelEvery) {
@@ -1002,19 +1020,18 @@ export function ChartCanvas(p: Props) {
         : (withDate ? `${d.toLocaleDateString(dateLocale(p.lang), { month: "short", day: "numeric" })} · ` : "") +
           d.toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" });
       const w = ctx.measureText(label).width;
-      const x = Math.max(54, Math.min(g.xForIndex(i) - w / 2, g.plotW - w - 4));
+      const x = Math.max(tzReserve, Math.min(g.xForIndex(i) - w / 2, g.plotW - w - 4));
       timeCandidates.push({ x, w, label, day });
       lastLabelDay = day;
     }
     ctx.fillStyle = TEXT;
     for (const t of filterSpacedLabels(timeCandidates, 8))
       ctx.fillText(t.label, t.x, timeAxisBaselineY(g.plotH));
-    // Timezone honesty: axis times are device-local; label them.
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-    const tzLabel = tz === "Asia/Kuwait" ? "Kuwait GMT+3" : tz.replace("_", " ");
+    // Timezone honesty: axis times are device-local; label them in
+    // the time-axis row itself (below volume, never over its bars).
     ctx.font = "10px system-ui, sans-serif";
     ctx.fillStyle = "rgba(159,176,194,.85)";
-    ctx.fillText(tzLabel, 54, timeAxisBaselineY(g.plotH) - 14);
+    ctx.fillText(tzLabel, 50, timeAxisBaselineY(g.plotH));
 
     // Last-price chip, countdown/time, LIVE pill: three separate
     // boxes in the axis with gaps, price centred on the last-price

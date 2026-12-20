@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.24.1 — dual-surface polish (2026-12-21)
+- Layouts/shortcuts panels contained on phone + desktop EN/AR
+  (no clipped titles, readable layout-name input); Layouts header
+  icon visible on phone; single Download button in share menu.
+- Split second pane opens at realtime with visible symbol/interval
+  label; timeframe/Indicators controls stay over the primary pane
+  and visible while the watchlist is docked.
+- Watchlist "Other" section for fiat/stable/unknown pairs (crypto
+  majors only under Crypto); % column wraps instead of truncating.
+- Arabic header/footer no truncation; timezone label in the time
+  axis row clear of volume; Esc closes search after starring.
+
 ## v0.24.0 — desktop batch: layouts, split, shortcuts, share, watchlist (2026-12-21)
 - Saved named layouts (up to 20; symbol(s), timeframe, chart type,
   indicators, CLATS, drawings visibility) persisted locally and

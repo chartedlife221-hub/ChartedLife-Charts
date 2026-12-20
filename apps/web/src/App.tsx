@@ -935,6 +935,8 @@ export function App() {
       switch (action.type) {
         case "escape":
           setHelpOpen(false); setLayoutOpen(false); setOpenPanel(null);
+          setSearchOpen(false); setSearchExpanded(false); setQuery("");
+          setSearchError(null); searchRef.current?.blur();
           setSelectedId(null); setTool("cursor");
           return;
         case "search":
@@ -1144,6 +1146,7 @@ export function App() {
     if (primary.symbol !== symbol) { setCandles([]); setStatus("loading"); setSymbol(primary.symbol); }
     if (primary.interval !== interval) { setCandles([]); setStatus("loading"); setInterval(primary.interval); }
     if (second) {
+      setCandles2([]); setStatus2("loading");
       setSymbol2(second.symbol);
       setInterval2(second.interval);
       setSplitOn(true);
@@ -1940,10 +1943,11 @@ export function App() {
         <button
           className={layoutOpen ? "watchlist-btn active layouts-btn" : "watchlist-btn layouts-btn"}
           aria-label={t("layouts")}
+          title={t("layouts")}
           aria-expanded={layoutOpen}
           onClick={() => { setLayoutOpen((o) => !o); setProfileOpen(false); }}
         >
-          <span className="watchlist-label">{activeLayout ? activeLayout.name : t("layouts")}</span>
+          <Icon name="layouts" size={18} /><span className="watchlist-label">{activeLayout ? activeLayout.name : t("layouts")}</span>
         </button>
         <button
           className="watchlist-btn shortcuts-btn"
@@ -2163,13 +2167,13 @@ export function App() {
             <div className="layout-second">
               <span>{t("secondChart")}</span>
               <select aria-label={t("secondChart")} value={symbol2}
-                onChange={(e) => { setSymbol2(e.target.value); saveJson("chartedlife.symbol2", e.target.value); }}>
+                onChange={(e) => { setCandles2([]); setStatus2("loading"); setSymbol2(e.target.value); saveJson("chartedlife.symbol2", e.target.value); }}>
                 {[...new Set([symbol2, ...watchlist, ...SYMBOLS.map((x) => x.symbol)])].map((sym) => (
                   <option key={sym} value={sym}>{symbolInfo(sym).label}</option>
                 ))}
               </select>
               <select aria-label={t("timeframe")} value={interval2}
-                onChange={(e) => setInterval2(e.target.value as Interval)}>
+                onChange={(e) => { setCandles2([]); setStatus2("loading"); setInterval2(e.target.value as Interval); }}>
                 {INTERVALS.map((i) => <option key={i} value={i}>{i}</option>)}
               </select>
             </div>
@@ -2930,9 +2934,11 @@ export function App() {
               <button className="option alerts-create" onClick={() => void shareChartImage("copy")}>
                 {t("copyImage")}
               </button>
-              <button className="option alerts-create" onClick={() => void shareChartImage("download")}>
-                {t("downloadImageBtn")}
-              </button>
+              {shareMode === "share" && (
+                <button className="option alerts-create" onClick={() => void shareChartImage("download")}>
+                  {t("downloadImageBtn")}
+                </button>
+              )}
               <button className="option alerts-create" onClick={() => void copyShareLink()}>
                 {t("copyShareLink")}
               </button>
@@ -3016,7 +3022,7 @@ export function App() {
             <div className="split-pane-head">
               <strong dir="ltr">{info2.label}</strong>
               <span dir="ltr">{interval2}</span>
-              <span className={`status status-${status2}`}><span className="dot" /> {status2}</span>
+              <span className={`status status-${status2}`}><span className="dot" /> {t(status2 === "live" ? "statusLive" : status2 === "loading" ? "statusLoading" : status2 === "reconnecting" ? "statusReconnecting" : status2 === "error" ? "statusError" : "statusNotConnected")}</span>
             </div>
             {info2.pair ? (
               <ChartCanvas
