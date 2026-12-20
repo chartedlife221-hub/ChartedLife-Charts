@@ -15,6 +15,7 @@ import {
   type Candle, type ChartType, type Drawing, type DrawingStyle, type Favourites, type Interval, type PriceAlert,
   type FxCache, type IndicatorInstance, type IndicatorSource, type ReplayState,
   MAX_LAYOUTS, createLayout, deleteLayout, groupWatchRows, renameLayout,
+  clampPaletteIndex, movePaletteIndex, paletteVenue,
   shortcutAction, sortWatchRows, sparklinePoints, splitFits, validateLayouts,
   validateWatchSort, type ChartLayout, type WatchSort,
 } from "@chartedlife/chart-engine";
@@ -474,6 +475,8 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchExpanded, setSearchExpanded] = useState(false);
   const [searchResults, setSearchResults] = useState<SymbolInfo[]>(SYMBOLS.slice(0, POPULAR_COUNT));
+  const [paletteIndex, setPaletteIndex] = useState(0);
+  const [hoverCandle, setHoverCandle] = useState<Candle | null>(null);
   // Binance spot catalog (v0.22.0): cached 6h on device, fetched
   // browser-direct on first search open. Stale cache stays usable
   // while refreshing; failure keeps builtins + typed-pair checks and
@@ -1719,6 +1722,7 @@ export function App() {
 
   // Search closes itself when nothing was typed: outside tap, blur,
   // or Escape collapses it back to the icon and stays on this page.
+  useEffect(() => { setPaletteIndex(0); }, [query, searchOpen]);
   const closeSearch = useCallback(() => {
     setSearchOpen(false);
     setSearchExpanded(false);
@@ -1853,6 +1857,11 @@ export function App() {
           <span className="brand-mark" aria-hidden="true">✦ ChartedLife</span>
           <strong dir="ltr">{info.label}{lowLiqBadge(info)}</strong>
           <span dir="ltr">{interval}{last ? ` · ${fmtTick(last.close, info.tickSize)}` : ""}</span>
+          {currentTicker && (
+            <span dir="ltr" className={`topbar-chg ${currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}`}>
+              {currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%
+            </span>
+          )}
         </button>
         <div data-search-root className={searchExpanded ? "search-box expanded" : "search-box collapsed"}>
           {!searchExpanded && (
@@ -1874,7 +1883,14 @@ export function App() {
             onChange={(e) => { setQuery(e.target.value); setSearchOpen(true); setSearchError(null); }}
             onKeyDown={(e) => {
               if (e.key === "Escape") closeSearch();
-              if (e.key === "Enter" && searchResults[0]) void switchSymbol(searchResults[0]);
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                setPaletteIndex((cur) => movePaletteIndex(cur, searchResults.length, e.key === "ArrowDown" ? 1 : -1));
+              }
+              if (e.key === "Enter") {
+                const pick = searchResults[clampPaletteIndex(paletteIndex, searchResults.length)];
+                if (pick) void switchSymbol(pick);
+              }
             }}
           />
           {searchExpanded && (
@@ -1884,6 +1900,11 @@ export function App() {
             <>
             <button className="panel-backdrop" aria-label={t("closeSearch")} onClick={closeSearch} />
             <div className="search-results" role="listbox">
+              <div className="palette-head" aria-hidden="true">
+                <span>{t("paletteSymbol")}</span><span>{t("paletteName")}</span>
+                <span>{t("paletteVenue")}</span><span className="palette-r">{t("paletteLast")}</span>
+                <span className="palette-r">24h %</span><span />
+              </div>
               {!query.trim() && recentSymbols.length > 0 && (
                 <>
                   <div className="search-note search-popular">{t("recentSearches")}</div>
@@ -1908,13 +1929,22 @@ export function App() {
               {query.trim() && searchResults.length > 0 && !searchResults.some((s) => s.verified !== false || validated.has(s.symbol)) && (
                 <div className="search-note">{t("noVerifiedMatch")}</div>
               )}
-              {searchResults.map((s) => {
+              {searchResults.map((s, idx) => {
                 const tick = !replay && s.pair ? tickers[s.pair] : undefined;
                 return (
-                  <div key={s.symbol} className="search-row">
+                  <div key={s.symbol} className={`search-row${idx === clampPaletteIndex(paletteIndex, searchResults.length) ? " palette-sel" : ""}`}
+                    onMouseEnter={() => setPaletteIndex(idx)}>
                     <button className={`search-main${s.symbol === symbol ? " current" : ""}`} aria-current={s.symbol === symbol || undefined} onClick={() => void switchSymbol(s)}>
                       <span><bdi dir="ltr">{s.label}</bdi>{s.symbol === symbol ? ` · ${t("current")}` : ""}{lowLiqBadge(s)}</span>
                       {rowSubline(s, tick)}
+                      <span className="palette-cols" aria-hidden="true">
+                        <span className="palette-name">{symbolNote(s)}</span>
+                        <span className="palette-venue" dir="ltr">{paletteVenue(s.pair, s.market)}</span>
+                        <span className="palette-r" dir="ltr">{tick ? fmtTick(tick.price, s.tickSize) : "—"}</span>
+                        <span className={`palette-r ${tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}`} dir="ltr">
+                          {tick ? `${tick.changePct >= 0 ? "+" : ""}${tick.changePct.toFixed(2)}%` : "—"}
+                        </span>
+                      </span>
                     </button>
                     <button
                       className="icon-btn"
@@ -1936,9 +1966,58 @@ export function App() {
               {searchResults.length === 0 && (
                 <div className="search-note">{t("noResults")}</div>
               )}
+              <div className="palette-foot" aria-hidden="true">{t("paletteHint")}</div>
             </div>
             </>
           )}
+        </div>
+        <div className="topbar-controls" data-panel-root>
+          <nav className="tf-seg" aria-label={t("timeframe")}>
+            {(["1m", "5m", "15m", "1h", "4h", "1d", "1w"] as const).map((i) => (
+              <button key={i} type="button" dir="ltr"
+                className={i === interval ? "tf-seg-btn active" : "tf-seg-btn"}
+                aria-pressed={i === interval}
+                onClick={() => switchInterval(i)}>{i}</button>
+            ))}
+            <button type="button" className="tf-seg-btn" aria-haspopup="true"
+              aria-expanded={openPanel === "timeframe"}
+              onClick={() => togglePanel("timeframe")}>{t("allTimeframes")} ▾</button>
+          </nav>
+          <button type="button" className="topbar-ghost" aria-haspopup="true"
+            aria-expanded={openPanel === "timeframe"} title={t("chartType")}
+            onClick={() => togglePanel("timeframe")}>
+            {t(chartType === "candles" ? "typeCandles" : chartType === "line" ? "typeLine"
+              : chartType === "area" ? "typeArea" : chartType === "bars" ? "typeBars" : "typeHeikin")}
+          </button>
+          <button type="button" className="topbar-ghost" aria-haspopup="true"
+            aria-expanded={openPanel === "indicators"}
+            onClick={() => togglePanel("indicators")}>
+            {t("indicators")}
+            <span className="topbar-count">{indicators.filter((i) => i.visible).length}</span>
+          </button>
+          <span className="topbar-spacer" />
+          <button type="button" className={splitOn ? "topbar-ghost active" : "topbar-ghost"}
+            aria-pressed={splitOn} title={t("splitView")} aria-label={t("splitView")}
+            onClick={() => {
+              const next = !splitOn;
+              setSplitOn(next);
+              saveJson("chartedlife.splitOn", next);
+              if (next && !wideViewport) showNotice(t("splitPhoneNote"));
+            }}>
+            <Icon name="layouts" size={16} />
+          </button>
+          <button type="button" className={alertsOpen ? "topbar-ghost active" : "topbar-ghost"}
+            aria-expanded={alertsOpen} title={t("freeAlerts")}
+            aria-label={t("alertsActiveAria", { n: activeAlertCount })}
+            onClick={() => { setAlertsOpen((o) => !o); setOpenPanel(null); }}>
+            <Icon name="bell" size={16} />
+            {activeAlertCount > 0 && <span className="topbar-count">{activeAlertCount}</span>}
+          </button>
+          <button type="button" className={shareOpen ? "topbar-ghost active" : "topbar-ghost"}
+            aria-expanded={shareOpen} title={t("shareTitle")} aria-label={t("shareAria")}
+            onClick={() => { setShareOpen((o) => !o); setOpenPanel(null); }}>
+            {t("shareChart")}
+          </button>
         </div>
         <button
           className={layoutOpen ? "watchlist-btn active layouts-btn" : "watchlist-btn layouts-btn"}
@@ -2262,7 +2341,7 @@ export function App() {
           </div>
           <p className="plan-note">{t("shortcutsNote")}</p>
           <dl className="shortcut-list">
-            <div><dt><kbd>/</kbd></dt><dd>{t("scSearch")}</dd></div>
+            <div><dt><kbd>Ctrl/⌘ K</kbd> <kbd>/</kbd></dt><dd>{t("scSearch")}</dd></div>
             <div><dt><kbd>1–9</kbd></dt><dd>{t("scInterval")}</dd></div>
             <div><dt><kbd>C T H V R E A F X L S</kbd></dt><dd>{t("scTool")}</dd></div>
             <div><dt><kbd>Delete</kbd></dt><dd>{t("scDelete")}</dd></div>
@@ -2589,6 +2668,7 @@ export function App() {
               priceDecimals={tickSizeDecimals(info.tickSize)}
               onVisibleStartChange={onVisibleStartChange}
               onClatsStatus={handleClatsStatus}
+              onHoverCandle={setHoverCandle}
             />
           ) : (
             <div className="empty">
@@ -3063,6 +3143,13 @@ export function App() {
               <strong>{t("watchlist")} ({watchlist.length}/50) · 24h</strong>
               <button className="icon-btn drawer-close" aria-label={t("closeWatchlist")} onClick={() => { setWatchlistOpen(false); setDockWatch(false); saveJson("chartedlife.dockWatch", false); }}><Icon name="close" size={18} /></button>
             </div>
+            <div className="watch-pulse-line">
+              {t("pulseLine", { mood: pulseMood })}
+              {pulseAvg !== null && <> · <bdi dir="ltr">{pulseAvg >= 0 ? "+" : ""}{pulseAvg.toFixed(2)}% 24h</bdi></>}
+              {pulseBest && <> · {t("strongest")} <bdi dir="ltr">{pulseBest.info.label}</bdi></>}
+              {pulseWorst && pulseWorst.sym !== pulseBest?.sym && <> · {t("weakest")} <bdi dir="ltr">{pulseWorst.info.label}</bdi></>}
+              {sessionLabel && <> · {sessionLabel}</>}
+            </div>
             <div className="watch-tools">
               <select aria-label={t("watchSort")} value={watchSort}
                 onChange={(e) => {
@@ -3169,6 +3256,40 @@ export function App() {
         )}
       </div>
 
+      <div className="status-strip" role="status">
+        <span className={`status-feed status-${replay ? "replay" : status}`}>
+          <span className="dot" />
+          {replay ? "REPLAY" : status === "live"
+            ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance"))
+            : status === "not-connected" ? t("feedNotConnected")
+            : status === "reconnecting" ? t("reconnecting") : t("loading")}
+        </span>
+        <span className="status-ohlc" dir="ltr">
+          {hoverCandle
+            ? `O ${fmtTick(hoverCandle.open, info.tickSize)}  H ${fmtTick(hoverCandle.high, info.tickSize)}  L ${fmtTick(hoverCandle.low, info.tickSize)}  C ${fmtTick(hoverCandle.close, info.tickSize)}`
+            : ""}
+        </span>
+        {nearest && nearestNear && (
+          <span className="status-nearest" title={t("nearestLevel")}>
+            {t("nearestLevel")}:{" "}
+            {nearest.direction === "at" ? t("atLevel")
+              : <bdi dir="ltr">{t("ptsAway", { pts: formatDistance(nearest.absDistance), dir: t(nearest.direction === "above" ? "above" : "below") })}</bdi>}
+          </span>
+        )}
+        <span className="status-note" title={symbolNote(info)}>{symbolNote(info)}</span>
+        {gaps.length > 0 && <span className="status-gap" role="status">⚠ {t("dataGap", { n: gaps.length })}</span>}
+        <span className="status-right">
+          <span>{t("statusDrawings", { n: drawings.length })}</span>
+          <span>{t("statusTimezone")}</span>
+          <button className="status-link" onClick={() => openLegal("privacy")}>{t("privacy")}</button>
+          <button className="status-link" onClick={() => openLegal("terms")}>{t("terms")}</button>
+          <button className="status-link" aria-label={t("language")}
+            onClick={() => chooseLanguage(lang === "ar" ? "en" : "ar")}>
+            {lang === "ar" ? t("switchToEnglish") : t("switchToArabic")}
+          </button>
+          <span dir="ltr">{t("appVersion")}</span>
+        </span>
+      </div>
       <footer title={t("footerTitle")}>
         <span className="footer-copy">{t("footerCopy")}</span>
         <button className="footer-link" onClick={() => openLegal("privacy")}>{t("privacy")}</button>

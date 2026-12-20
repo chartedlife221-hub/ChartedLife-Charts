@@ -140,8 +140,11 @@ const TOOL_KEYS: Record<string, Tool> = {
  */
 export function shortcutAction(e: ShortcutEvent): ShortcutAction | null {
   const tag = (e.targetTag ?? "").toUpperCase();
-  if (e.targetEditable || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return null;
   const key = e.key;
+  // Command palette (Ctrl/⌘+K) opens even from a field — it IS the
+  // search field switch. Every other shortcut stays typing-guarded.
+  if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === "k") return { type: "search" };
+  if (e.targetEditable || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return null;
   if (e.ctrlKey || e.metaKey) {
     const k = key.toLowerCase();
     if (k === "z") return { type: "undo" };
@@ -161,8 +164,26 @@ export function shortcutAction(e: ShortcutEvent): ShortcutAction | null {
   return tool ? { type: "tool", tool } : null;
 }
 
+/* ---- Command palette navigation (v0.25.0 D1) --------------------- */
+/** Clamp a palette selection into [0, count-1]; 0 when empty. */
+export function clampPaletteIndex(index: number, count: number): number {
+  if (!Number.isFinite(index) || count <= 0) return 0;
+  return Math.max(0, Math.min(count - 1, Math.trunc(index)));
+}
+/** Arrow-key move with wrap-around; empty list stays 0. */
+export function movePaletteIndex(current: number, count: number, delta: number): number {
+  if (count <= 0) return 0;
+  const cur = clampPaletteIndex(current, count);
+  return ((cur + delta) % count + count) % count;
+}
+/** Venue label for palette columns: honest market, never invented. */
+export function paletteVenue(pair: string | null, market?: string): string {
+  if (!pair) return "—";
+  return market === "futures" ? "Binance Futures" : "Binance Spot";
+}
+
 export const SHORTCUT_HELP: readonly { keys: string; action: string }[] = [
-  { keys: "/", action: "search" },
+  { keys: "Ctrl/⌘ K or /", action: "search" },
   { keys: "1–9", action: "interval" },
   { keys: "C T H V R E A F X L S", action: "tool" },
   { keys: "Delete", action: "delete" },

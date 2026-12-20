@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.25.0 — D1 desktop frame (2026-12-21)
+- Desktop (>=900px) becomes one continuous frame: 48px top bar
+  (brand, symbol+price+% once, segmented timeframes, chart type,
+  Indicators with count, Layouts, Split, Alerts, Share, shortcuts,
+  sign-in; 32px ghost controls, gold active only) and a 24px status
+  strip (live feed state with honest GOLD-perp wording, crosshair
+  OHLC readout blank at idle, nearest level, symbol note, drawing
+  count, timezone, quiet Privacy/Terms/language, version).
+- Pulse dissolved on desktop: mood/strongest/weakest/session move
+  to the watchlist header; footer and floating timeframe/Indicators
+  pills removed on desktop; chart bleeds to frame edges (>=90%
+  height idle at 1920x959); flat chart background (no radial glow);
+  tabular numerals.
+- Command-palette search on desktop: Ctrl/Cmd+K or / opens, column
+  results (Symbol/Name/Venue/Last/24h %), arrow-key navigation with
+  wrap, Enter opens, Esc closes; catalog/star behaviour unchanged.
+- Phone (<900px) unchanged: all desktop elements gated, existing
+  phone UI, Pulse, pills and chart ambience untouched. EN/AR RTL,
+  rail stays physical-left. Dock tabs/rail flyouts/focus mode are
+  D2; crosshair tags/context menu are D3.
+
 ## v0.24.2 — panel close-button + Arabic header fix (2026-12-21)
 - Close button sits in its own header row in every panel (layouts,
   shortcuts, share, watchlist, alerts) — never over title or

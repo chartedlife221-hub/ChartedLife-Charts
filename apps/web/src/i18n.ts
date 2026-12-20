@@ -439,7 +439,7 @@ const en = {
   noteNotVerified: "Not verified — tap to check on Binance",
   // v0.18.0
   syncErrorRetry: "Sync failed — tap to retry",
-  appVersion: "ChartedLife Charts v0.24.2 · beta",
+  appVersion: "ChartedLife Charts v0.25.0 · beta",
   hintDraw: "Draw",
   hintClats: "CLATS marks",
   hintSignIn: "Sign in to sync",
@@ -561,6 +561,15 @@ const en = {
   watchCapNote: "Up to 50 symbols. Sparklines: last 24 hourly closes from Binance.",
   dockWatchlist: "Dock watchlist column",
   undockWatchlist: "Undock watchlist",
+  paletteSymbol: "Symbol",
+  paletteName: "Name",
+  paletteVenue: "Venue",
+  paletteLast: "Last",
+  paletteHint: "↑↓ navigate · Enter open · Esc close",
+  allTimeframes: "All",
+  statusDrawings: "{n} drawings",
+  statusTimezone: "Kuwait GMT+3",
+  pulseLine: "Pulse: {mood}",
 } as const;
 
 export type StringKey = keyof typeof en;
@@ -988,7 +997,7 @@ const ar: Record<StringKey, string> = {
   noteNotVerified: "غير موثّق — اضغط للتحقق في Binance",
   // v0.18.0
   syncErrorRetry: "فشلت المزامنة — اضغط لإعادة المحاولة",
-  appVersion: "ChartedLife Charts v0.24.2 · تجريبي",
+  appVersion: "ChartedLife Charts v0.25.0 · تجريبي",
   hintDraw: "ارسم",
   hintClats: "علامات CLATS",
   hintSignIn: "سجّل الدخول للمزامنة",
@@ -1110,6 +1119,15 @@ const ar: Record<StringKey, string> = {
   watchCapNote: "حتى 50 رمزاً. الخطوط المصغرة: آخر 24 إغلاقاً ساعياً من Binance.",
   dockWatchlist: "ثبّت عمود المراقبة",
   undockWatchlist: "ألغِ تثبيت المراقبة",
+  paletteSymbol: "الرمز",
+  paletteName: "الاسم",
+  paletteVenue: "السوق",
+  paletteLast: "الأخير",
+  paletteHint: "↑↓ تنقّل · Enter فتح · Esc إغلاق",
+  allTimeframes: "الكل",
+  statusDrawings: "{n} رسم",
+  statusTimezone: "الكويت GMT+3",
+  pulseLine: "النبض: {mood}",
 };
 
 const STRINGS: Record<Language, Record<StringKey, string>> = { en, ar };

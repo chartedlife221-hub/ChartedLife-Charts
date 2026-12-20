@@ -1977,3 +1977,119 @@ header .symbol-btn strong,header .symbol-btn span{
 .watchlist-drawer.docked .watch-row .search-main small{
   display:block;max-width:100%;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
+
+/* v0.25.0 D1 desktop frame (Founder-approved mockup 2026-12-21).
+   Desktop >=900px only: 48px top bar + 24px status strip, Pulse
+   dissolved, floating pills removed, chart >=90% height idle.
+   Phone <900px: every new element display:none, no phone selector
+   changed — pixel non-regression by construction. */
+.topbar-controls,.status-strip,.palette-head,.palette-cols,.palette-foot,
+.watch-pulse-line,.topbar-chg,.ohlc-legend{display:none}
+@media(min-width:900px){
+  .app{height:100dvh;font-variant-numeric:tabular-nums}
+  .top-stack{flex:none}
+  header{display:flex;align-items:center;gap:8px;height:48px;padding:0 10px;
+    background:#10141c;border-bottom:1px solid rgba(255,255,255,.08);flex-wrap:nowrap}
+  header .symbol-btn{flex-direction:row;align-items:center;gap:8px;height:32px;min-height:32px;
+    padding:0 10px;border:0;background:transparent;border-radius:6px;white-space:nowrap}
+  header .symbol-btn:hover{background:rgba(255,255,255,.05)}
+  header .brand-mark{display:inline;font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--text)}
+  header .symbol-btn strong{font-size:15px;font-weight:650}
+  header .symbol-btn span{font-size:13px;color:var(--muted)}
+  header .topbar-chg{display:inline;font-size:12px;font-weight:600}
+  header .status{display:none}
+  /* Search trigger: compact input, results become command palette */
+  header .search-box{flex:none;width:190px;min-width:0}
+  header .search-box input{display:block;width:100%;height:32px;min-height:32px;padding:0 10px;
+    border-radius:6px;font-size:13px;background:rgba(255,255,255,.02)}
+  header .search-icon-btn,header .search-cancel{display:none}
+  header .search-results{position:fixed;top:11vh;left:50%;transform:translateX(-50%);
+    width:min(640px,92vw);max-height:70dvh;z-index:120;border-radius:12px;
+    background:#171e2a;border:1px solid rgba(255,255,255,.13);
+    box-shadow:0 24px 64px rgba(0,0,0,.55);padding:6px}
+  .palette-head{display:grid;grid-template-columns:130px 1fr 110px 84px 64px 36px;gap:10px;
+    align-items:center;padding:4px 10px;font-size:10.5px;letter-spacing:.08em;
+    text-transform:uppercase;color:#68758a}
+  [dir="rtl"] .palette-head{letter-spacing:0}
+  .palette-r{text-align:end}
+  header .search-row{display:grid;grid-template-columns:1fr 36px;align-items:center;
+    padding:0 4px;border-radius:6px}
+  header .search-row.palette-sel{background:rgba(255,255,255,.045)}
+  header .search-main{display:grid;grid-template-columns:130px 1fr 110px 84px 64px;gap:10px;
+    align-items:center;min-height:36px;padding:0 6px;font-size:13px}
+  header .search-main>small{display:none}
+  .palette-cols{display:contents}
+  .palette-name{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .palette-venue{color:#68758a;font-size:12px}
+  .palette-foot{display:block;padding:8px 10px 4px;border-top:1px solid rgba(255,255,255,.08);
+    font-size:11px;color:#68758a}
+  /* Top-bar controls: 32px ghost, gold active only */
+  .topbar-controls{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+  .topbar-spacer{flex:1}
+  .tf-seg{display:flex;align-items:center;gap:2px;background:rgba(255,255,255,.03);
+    border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:2px}
+  .tf-seg-btn{height:26px;min-height:26px;min-width:34px;padding:0 8px;border:0;border-radius:6px;
+    background:transparent;color:var(--muted);font-size:12.5px;position:relative}
+  .tf-seg-btn:hover{color:var(--text);background:rgba(255,255,255,.05)}
+  .tf-seg-btn.active{color:var(--accent);font-weight:650;background:rgba(240,185,11,.09)}
+  .tf-seg-btn.active::after{content:"";position:absolute;left:8px;right:8px;bottom:2px;
+    height:2px;border-radius:2px;background:var(--accent)}
+  .topbar-ghost{display:inline-flex;align-items:center;gap:6px;height:32px;min-height:32px;
+    padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:13px}
+  .topbar-ghost:hover{color:var(--text);background:rgba(255,255,255,.05)}
+  .topbar-ghost.active{color:var(--accent)}
+  .topbar-count{font-size:11px;color:var(--accent);font-weight:650}
+  header .watchlist-btn,header .profile-btn{height:32px;min-height:32px;border:0;
+    background:transparent;color:var(--muted);border-radius:6px;padding:0 10px;font-size:13px}
+  header .watchlist-btn:hover,header .profile-btn:hover{color:var(--text);background:rgba(255,255,255,.05)}
+  header .watchlist-btn.active{color:var(--accent);background:rgba(240,185,11,.09)}
+  /* Pulse dissolved + footer/symbol-line/floating pills removed */
+  .pulse-strip:not(.pulse-replay){display:none}
+  .pulse-strip.pulse-replay{min-height:36px;margin:0;border-radius:0}
+  footer,.symbol-line{display:none}
+  .control-bar{top:56px;right:14px}
+  .control-bar .pill{display:none}
+  .control-bar .panel{top:0}
+  /* Chart bleeds to frame edges */
+  .content{flex:1;min-height:0}
+  main{margin:0;border:0;border-radius:0;min-height:0}
+  .chart-split.split-on{gap:1px}
+  .tool-rail{width:48px}
+  .rail-btn{width:32px;height:32px;min-height:32px}
+  .ohlc{display:none}
+  .ohlc-legend{display:block;position:absolute;top:10px;left:58px;z-index:5;
+    font-size:12px;color:var(--muted);pointer-events:none;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 160px)}
+  /* Watchlist header carries the Pulse mood line */
+  .watch-pulse-line{display:block;padding:8px 12px;font-size:11.5px;color:#68758a;
+    border-bottom:1px solid rgba(255,255,255,.08);line-height:1.5}
+  /* 24px status strip */
+  .status-strip{display:flex;align-items:center;gap:16px;height:24px;flex:none;padding:0 12px;
+    background:#10141c;border-top:1px solid rgba(255,255,255,.08);
+    font-size:11.5px;color:#68758a;white-space:nowrap;overflow:clip}
+  .status-feed{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+  .status-feed .dot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+  .status-feed.status-live .dot{background:var(--up)}
+  .status-ohlc{color:var(--muted);min-width:300px}
+  .status-note{overflow:hidden;text-overflow:ellipsis;max-width:340px}
+  .status-gap{color:var(--down);font-weight:600}
+  .status-right{margin-inline-start:auto;display:inline-flex;gap:16px;align-items:center}
+  .status-link{height:24px;min-height:24px;padding:0;border:0;background:transparent;
+    color:#68758a;font-size:11.5px}
+  .status-link:hover{color:var(--muted)}
+}
+@media(min-width:900px) and (max-width:1279px){
+  header .brand-mark{display:none}
+  header .search-box{width:120px}
+  header .watchlist-label{display:none}
+  .tf-seg-btn{min-width:28px;padding:0 5px}
+  .status-ohlc{min-width:0}
+  .status-note{display:none}
+}
+@media(min-width:900px) and (pointer:coarse){
+  .topbar-ghost,header .watchlist-btn,header .profile-btn{height:40px;min-height:40px}
+  .rail-btn{width:40px;height:40px;min-height:40px}
+}
+@media(min-width:900px) and (prefers-reduced-motion:reduce){
+  .tf-seg-btn,.topbar-ghost{transition:none}
+}

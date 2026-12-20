@@ -56,6 +56,8 @@ interface Props {
   onClatsStatus?: (s: { offscreen: number; hidden: number }) => void;
   /** Decimals from the pair's Binance tickSize (catalog); axis/OHLC/tag. */
   priceDecimals?: number | undefined;
+  /** Crosshair candle for the desktop status strip (null at idle). */
+  onHoverCandle?: (c: Candle | null) => void;
 }
 
 const UP = "#26a69a";
@@ -283,23 +285,32 @@ export function ChartCanvas(p: Props) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.direction = "ltr";
     ctx.textAlign = "left";
-    // Lively premium chart background: deep navy with gold/teal/blue ambience.
-    const bg = ctx.createLinearGradient(0, 0, size.w, size.h);
-    bg.addColorStop(0, "#14202f");
-    bg.addColorStop(0.52, "#080c12");
-    bg.addColorStop(1, "#0d1828");
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, size.w, size.h);
-    const glow = (x: number, y: number, r: number, color: string) => {
-      const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
-      rg.addColorStop(0, color);
-      rg.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = rg;
+    // v0.25.0 D1: desktop chart background is flat (audit: radial
+    // glow unevenly dims candles at the extremes and fights data
+    // legibility). Phone keeps its ambience — pixel non-regression.
+    const desktopFrame = typeof window !== "undefined"
+      && window.matchMedia("(min-width: 900px)").matches;
+    if (desktopFrame) {
+      ctx.fillStyle = "#0a0d12";
       ctx.fillRect(0, 0, size.w, size.h);
-    };
-    glow(size.w * 0.08, 0, size.w * 0.75, "rgba(232,200,119,0.10)");
-    glow(size.w * 0.98, size.h * 0.06, size.w * 0.72, "rgba(38,190,170,0.10)");
-    glow(size.w * 0.9, size.h * 1.02, size.w * 0.68, "rgba(90,140,235,0.08)");
+    } else {
+      const bg = ctx.createLinearGradient(0, 0, size.w, size.h);
+      bg.addColorStop(0, "#14202f");
+      bg.addColorStop(0.52, "#080c12");
+      bg.addColorStop(1, "#0d1828");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, size.w, size.h);
+      const glow = (x: number, y: number, r: number, color: string) => {
+        const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+        rg.addColorStop(0, color);
+        rg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = rg;
+        ctx.fillRect(0, 0, size.w, size.h);
+      };
+      glow(size.w * 0.08, 0, size.w * 0.75, "rgba(232,200,119,0.10)");
+      glow(size.w * 0.98, size.h * 0.06, size.w * 0.72, "rgba(38,190,170,0.10)");
+      glow(size.w * 0.9, size.h * 1.02, size.w * 0.68, "rgba(90,140,235,0.08)");
+    }
     const g = geom();
     const last = p.candles.at(-1)!;
     const chartType = p.chartType ?? "candles";
@@ -1623,6 +1634,10 @@ export function ChartCanvas(p: Props) {
   }, [onClatsStatus, offscreenMarks, hiddenLabels]);
 
   const hoverCandle = hover ? p.candles[hover.index] : undefined;
+  const onHoverCandle = p.onHoverCandle;
+  useEffect(() => {
+    onHoverCandle?.(hover && p.tool === "cursor" ? (p.candles[hover.index] ?? null) : null);
+  }, [onHoverCandle, hover, p.candles, p.tool]);
   const atr = atrSeries(p.candles, 14).at(-1);
   const overlayLabels = p.indicators.filter((i) => i.visible && !isPaneKind(i.kind))
     .map((i) => i.kind === "vwap"
@@ -1673,6 +1688,9 @@ export function ChartCanvas(p: Props) {
             : overlayLabels.join("  ·  ")}
         </div>
       ) : null}
+      {overlayLabels.length > 0 && !p.replayMode && (
+        <div className="ohlc-legend" aria-hidden="true">{overlayLabels.join("  ·  ")}</div>
+      )}
       {textEdit && (
         <form
           className="text-editor"
