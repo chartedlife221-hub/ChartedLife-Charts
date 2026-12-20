@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.23.1 — dual-surface polish (2026-12-20)
+- Position boxes get a minimum 10-bar time span (no invisible
+  zero-width box); tapping position labels reselects; position
+  labels hide instead of sliding under the tool rail.
+- One-tap drawing alerts (trendline/horizontal line) now offer an
+  Undo toast, same pattern as deletion. Alerts remain tab-open only.
+- Drawing style toolbar: primary actions fit without horizontal
+  scroll on phone, alert note fully visible, desktop sheet
+  width-constrained instead of full-width bottom sheet.
+- Zoom controls anchor to the main pane (never over RSI pane);
+  Go-to-realtime sits above them, never covering.
+- Tool tile labels no longer wrap mid-word; Arabic expiry label and
+  footer clipping fixed; toasts stack cleanly; desktop OHLC pill
+  shows full text; pointer-aware click/tap hint wording EN/AR.
+
 ## v0.23.0 — "Your drawings stay" (2026-12-20)
 - Long/short position drawing tool: entry/target/stop zones with R:R
   and % labels anchored to data; drag-draw on phone, click placement

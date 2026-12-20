@@ -595,6 +595,15 @@ export function App() {
   }, []);
   const [watchUndo, setWatchUndo] = useState<{ sym: string; index: number } | null>(null);
   const [alertUndo, setAlertUndo] = useState<PriceAlert | null>(null);
+  // v0.23.1: one-tap drawing alerts offer Undo (same pattern as
+  // deletion) instead of silently creating with no way back.
+  const [alertCreated, setAlertCreated] = useState<{ id: string; label: string } | null>(null);
+  const alertCreatedTimer = useRef<number | undefined>(undefined);
+  const offerAlertUndo = useCallback((id: string, label: string) => {
+    window.clearTimeout(alertCreatedTimer.current);
+    setAlertCreated({ id, label });
+    alertCreatedTimer.current = window.setTimeout(() => setAlertCreated(null), 6000);
+  }, []);
   const syncReadyRef = useRef<string | null>(null);
   // User id whose initial sign-in sync already ran (or is running).
   // Supabase emits a fresh user object on TOKEN_REFRESHED (~hourly);
@@ -1306,8 +1315,8 @@ export function App() {
       trendline: { drawingId: d.id, a: { ...d.a }, b: { ...d.b } },
     };
     setAlerts((prev) => [alert, ...prev]);
-    showNotice(t("alertSetTrendline", { label: info.label }));
-  }, [alerts, symbol, info.label, showNotice, t]);
+    offerAlertUndo(alert.id, t("alertSetTrendline", { label: info.label }));
+  }, [alerts, symbol, info.label, showNotice, offerAlertUndo, t]);
   const createLineAlert = useCallback((price: number) => {
     if (alerts.some((a) => a.symbol === symbol && a.condition === "touch" && a.price === price)) {
       showNotice(t("alertDuplicate", { label: info.label, price: formatAlertPrice(price) }));
@@ -1318,8 +1327,8 @@ export function App() {
       note: t("horizontalLine"), state: "active", createdAt: Date.now(), fromDrawing: true,
     };
     setAlerts((prev) => [alert, ...prev]);
-    showNotice(t("alertSetTouch", { label: info.label, price: formatAlertPrice(price) }));
-  }, [alerts, symbol, info.label, showNotice, t]);
+    offerAlertUndo(alert.id, t("alertSetTouch", { label: info.label, price: formatAlertPrice(price) }));
+  }, [alerts, symbol, info.label, showNotice, offerAlertUndo, t]);
   const createLevelAlert = useCallback((price: number, note: string) => {
     const p = alertPriceForLevel(price);
     if (p === null) return;
@@ -1332,8 +1341,8 @@ export function App() {
       note, state: "active", createdAt: Date.now(), fromDrawing: true,
     };
     setAlerts((prev) => [alert, ...prev]);
-    showNotice(t("alertSetTouch", { label: info.label, price: formatAlertPrice(p) }));
-  }, [alerts, symbol, info.label, showNotice, t]);
+    offerAlertUndo(alert.id, t("alertSetTouch", { label: info.label, price: formatAlertPrice(p) }));
+  }, [alerts, symbol, info.label, showNotice, offerAlertUndo, t]);
   const deleteAlert = useCallback((id: string) => {
     alertPrevPrices.current.delete(id);
     setAlerts((prev) => {
@@ -2041,7 +2050,11 @@ export function App() {
                   <Icon name="trash" size={18} />
                 </button>
                 {indSettingsOpen === inst.id && (
-                <div className="ind-settings">
+                <div className="ind-settings" ref={(el) => {
+                  // v0.23.1: settings opened below the panel fold on
+                  // desktop — scroll them into view on open.
+                  el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+                }}>
                 {(inst.kind === "ema" || inst.kind === "sma" || inst.kind === "bollinger" ||
                   inst.kind === "rsi" || inst.kind === "atr" || inst.kind === "stochastic" ||
                   inst.kind === "adx") && (
@@ -2251,6 +2264,7 @@ export function App() {
               } : undefined}
             />
           )}
+          <div className="toast-stack">
           {undo && (
             <div className="undo-toast" role="status">
               <span>{undo.label}</span>
@@ -2291,6 +2305,18 @@ export function App() {
               <button aria-label={t("dismiss")} onClick={() => setAlertUndo(null)}><Icon name="close" size={16} /></button>
             </div>
           )}
+          {alertCreated && (
+            <div className="undo-toast" role="status">
+              <span>{alertCreated.label}</span>
+              <button onClick={() => {
+                window.clearTimeout(alertCreatedTimer.current);
+                alertPrevPrices.current.delete(alertCreated.id);
+                setAlerts((prev) => prev.filter((a) => a.id !== alertCreated.id));
+                setAlertCreated(null);
+              }}>{t("undo")}</button>
+              <button aria-label={t("dismiss")} onClick={() => setAlertCreated(null)}><Icon name="close" size={16} /></button>
+            </div>
+          )}
           {alertToast && (
             <div className="undo-toast alert-toast" role="alert">
               <span>{alertToast}</span>
@@ -2298,6 +2324,7 @@ export function App() {
               <button aria-label={t("dismissAlert")} onClick={() => setAlertToast(null)}><Icon name="close" size={18} /></button>
             </div>
           )}
+          </div>
           {askOpen && (
             <AskPanel
               lang={lang}

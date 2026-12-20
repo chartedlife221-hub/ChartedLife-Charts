@@ -45,6 +45,12 @@ export interface AnchoredLabelOptions {
   obstacles?: readonly AnchoredLabelBox[];
   visibleTop?: number;
   visibleBottom?: number;
+  /** Plot area clear of the tool rail (v0.23.1): a non-alwaysShow
+   *  label whose box starts left of this is excluded (hidden), never
+   *  painted sliding under the rail unreadable. Zero displacement:
+   *  hide, do not move. */
+  visibleLeft?: number;
+  visibleRight?: number;
 }
 export function anchoredLabelBox(
   r: Pick<AnchoredLabelRequest, "x" | "y" | "width" | "height" | "align">,
@@ -73,7 +79,15 @@ export function selectAnchoredLabels(
       || !Number.isFinite(r.width) || !Number.isFinite(r.height)
       || r.width <= 0 || r.height <= 0) { invalidIds.push(r.id); return; }
     if (r.y < visibleTop || r.y > visibleBottom) { excludedIds.push(r.id); return; }
-    candidates.push({ r, i, box: anchoredLabelBox(r) });
+    const box = anchoredLabelBox(r);
+    // Off-plot horizontally (under the rail / past the axis): system
+    // labels hide instead of clipping unreadable. alwaysShow user
+    // labels keep their v0.20.4 never-hide guarantee.
+    if (!r.alwaysShow && ((opts.visibleLeft !== undefined && box.left < opts.visibleLeft)
+      || (opts.visibleRight !== undefined && box.right > opts.visibleRight))) {
+      excludedIds.push(r.id); return;
+    }
+    candidates.push({ r, i, box });
   });
   const byPriority = [...candidates].sort((a, b) =>
     (b.r.priority ?? 0) - (a.r.priority ?? 0) || a.i - b.i);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   adxSeries, arrowHeadPoints, atrSeries, axisWidthPx, bollingerSeries, candleTimeRemaining, channelParallel,
   defaultVisibleBars,
-  defaultPositionStop, distanceToSegment, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, isPositionKind, positionMath,
+  defaultPositionStop, distanceToSegment, ensurePositionSpan, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, isPositionKind, positionMath,
   formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels,
   axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, hlineExtentOf, hlineSpanPx, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
@@ -754,7 +754,7 @@ export function ChartCanvas(p: Props) {
         queueLabel({
           text: `${side} · ${rrText} · ${t("posTarget")} ${m.targetPct >= 0 ? "+" : ""}${m.targetPct.toFixed(2)}%`,
           x: A.x + 6, y: A.y + (long ? 16 : -8), color: st.color,
-          font: "600 11.5px system-ui, sans-serif", priority: 5, alwaysShow: true,
+          font: "600 11.5px system-ui, sans-serif", priority: 5,
         });
         queueLabel({
           text: `${t("posEntry")} ${fmt(d.a.price)}`,
@@ -889,6 +889,9 @@ export function ChartCanvas(p: Props) {
     // alwaysShow user labels are never hidden (v0.20.4).
     const selection = selectAnchoredLabels(labelQueue, {
       visibleTop: 0, visibleBottom: g.priceH,
+      // Clear of the tool rail (48-52px) and price axis: system
+      // labels hide rather than slide under the rail unreadable.
+      visibleLeft: 54, visibleRight: g.plotW,
     });
     const byId = new Map(labelQueue.map((l) => [l.id, l]));
     const paintLabel = (placed: (typeof selection.placed)[number]) => {
@@ -1172,7 +1175,14 @@ export function ChartCanvas(p: Props) {
           ? (() => { const stopY = d.c ? xyOf(g, d.c).y
                 : priceToY(g.scale, defaultPositionStop(d.kind, d.a.price, d.b.price));
               const top = Math.min(A.y, B.y, stopY); const bot = Math.max(A.y, B.y, stopY);
-              return x >= Math.min(A.x, B.x) - 10 && x <= Math.max(A.x, B.x) + 10 &&
+              const x1 = Math.min(A.x, B.x);
+              // Label hit area (v0.23.1): entry/target/stop/R:R labels
+              // extend right of the box; tapping one reselects, even
+              // for a legacy zero-width box.
+              const onLabel = x >= x1 - 6 && x <= x1 + 230 &&
+                [A.y, B.y, stopY].some((ly) => Math.abs(y - ly) <= 16);
+              return onLabel ? -1
+                : x >= x1 - 10 && x <= Math.max(A.x, B.x) + 10 &&
                 y >= top - 10 && y <= bot + 10 ? 12 : Infinity; })()
         : d.kind === "rectangle"
           ? (x >= Math.min(A.x, B.x) - 10 && x <= Math.max(A.x, B.x) + 10 &&
@@ -1235,7 +1245,11 @@ export function ChartCanvas(p: Props) {
     const g = geom();
     const d: Drawing = {
       id: crypto.randomUUID(), kind: dft.kind, a: dft.a,
-      b: dft.kind === "hline" || dft.kind === "vline" ? dft.a : dft.b,
+      // v0.23.1: position boxes get a minimum time span so entry/
+      // target at the same x never makes an invisible zero-width box.
+      b: dft.kind === "hline" || dft.kind === "vline" ? dft.a
+        : isPositionKind(dft.kind) ? ensurePositionSpan(dft.a, dft.b, INTERVAL_MS[p.interval])
+        : dft.b,
       color: p.style.color, width: p.style.width, lineStyle: p.style.lineStyle,
       ...(p.style.fillColor ? { fillColor: p.style.fillColor } : {}),
       ...(p.style.fillOpacity !== undefined ? { fillOpacity: p.style.fillOpacity } : {}),
@@ -1574,6 +1588,19 @@ export function ChartCanvas(p: Props) {
       ? `VWAP (UTC day)${(() => { const v = [...vwapSeries(p.candles)].reverse().find((x) => x != null); return v != null ? ` · ${fmt(v)}` : ""; })()}`
       : indicatorInstanceLabel(i));
   const last = p.candles.at(-1);
+  // Zoom controls anchor to the MAIN pane bottom (v0.23.1), above the
+  // volume/indicator panes — never over the RSI pane's right end.
+  const mainPaneBottomPx = (() => {
+    const paneCount = Math.min(MAX_INDICATOR_PANES,
+      p.indicators.filter((i) => i.visible && isPaneKind(i.kind)).length);
+    const paneH = paneCount
+      ? Math.min(Math.floor(plotH * 0.2), Math.max(52, Math.floor(plotH * (paneCount === 1 ? 0.16 : paneCount === 2 ? 0.135 : 0.11))))
+      : 0;
+    return plotH - paneH * paneCount - Math.floor(plotH * 0.06) - 22;
+  })();
+  const controlsBottom = Math.max(8, size.h - mainPaneBottomPx + 8);
+  const finePointer = typeof window !== "undefined"
+    && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   const awayFromRealtime = !p.replayMode && (view.endOffset > 0.5 || manualRange !== null);
 
   return (
@@ -1635,24 +1662,24 @@ export function ChartCanvas(p: Props) {
       )}
       {p.tool !== "cursor" && !textEdit && (
         <div className="draw-hint">
-          {draft?.awaiting ? t("hintAwaiting")
+          {draft?.awaiting ? t(finePointer ? "hintAwaitingClick" : "hintAwaiting")
             : draft ? t("hintDragEnd")
             : p.tool === "hline" || p.tool === "vline" || p.tool === "text"
-              ? t("hintTapPlace")
+              ? t(finePointer ? "hintClickPlace" : "hintTapPlace")
               : p.tool === "fib"
                 ? t("hintFib")
                 : isPositionKind(p.tool)
-                  ? t("hintPosition")
-                  : t("hintPressDrag")}
+                  ? t(finePointer ? "hintPositionClick" : "hintPosition")
+                  : t(finePointer ? "hintClickDrag" : "hintPressDrag")}
         </div>
       )}
-      <div className="chart-controls">
+      <div className="chart-controls" style={{ bottom: controlsBottom }}>
         <button aria-label={t("zoomIn")} onClick={() => zoomBy(0.7)}><Icon name="plus" /></button>
         <button aria-label={t("zoomOut")} onClick={() => zoomBy(1.43)}><Icon name="minus" /></button>
         <button aria-label={t("resetView")} onClick={resetView}><Icon name="reset" /></button>
       </div>
       {awayFromRealtime && (
-        <button className="realtime-btn" onClick={() => {
+        <button className="realtime-btn" style={{ bottom: controlsBottom + 48 }} onClick={() => {
           stopInertia();
           setView((v) => ({ ...v, endOffset: 0 }));
           setManualRange(null);

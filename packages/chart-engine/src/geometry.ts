@@ -96,6 +96,22 @@ export function positionMath(
     valid: reward > 0 && risk > 0,
   };
 }
+/** Minimum time span for a position box, in bars (v0.23.1). Entry and
+ *  target at the same x made an invisible zero-width box whose labels
+ *  clipped and could not be tapped to reselect (desktop audit). */
+export const MIN_POSITION_BARS = 10;
+
+/** Extend a position's target anchor in time so the box spans at
+ *  least MIN_POSITION_BARS bars. Direction follows the drawn span
+ *  (target left of entry extends left); a zero span extends right.
+ *  Price is never touched — R:R geometry stays exactly as drawn. */
+export function ensurePositionSpan(a: Anchor, b: Anchor, intervalMs: number): Anchor {
+  const minSpan = MIN_POSITION_BARS * Math.max(1, intervalMs);
+  const span = b.time - a.time;
+  if (Math.abs(span) >= minSpan) return b;
+  return { ...b, time: a.time + (span < 0 ? -minSpan : minSpan) };
+}
+
 export const MIN_DRAG_PX = 12;
 /**
  * Placement decision on release. A tap (no real drag) on a two-point
