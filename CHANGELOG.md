@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.24.0 — desktop batch: layouts, split, shortcuts, share, watchlist (2026-12-21)
+- Saved named layouts (up to 20; symbol(s), timeframe, chart type,
+  indicators, CLATS, drawings visibility) persisted locally and
+  synced additively; rename/delete/switch; export includes layouts.
+  2-chart split side-by-side on desktop/landscape with independent
+  symbol/timeframe per pane and per-symbol drawings; phone shows
+  the first chart with the layout switcher. Drawings are never
+  deleted or paywalled by layouts.
+- Desktop keyboard shortcuts (/ search, 1-9 timeframes, tool keys,
+  Delete, Ctrl/Cmd+Z undo, Ctrl/Cmd+D duplicate, Esc, ? help
+  overlay EN/AR); never fire while typing in a field.
+- Snapshot share: copy image, download PNG, or OS share sheet;
+  footer stamps symbol/timeframe/capture time/URL, layout name and
+  honest GOLD-perp/token labels; share link carries split panes +
+  layout name (view only, no account data).
+- Watchlist: Gold & dollar / Crypto / Other sections, sort by
+  % change or name, sparklines from real last-24 hourly closes,
+  docked column option at wide widths; cap stays 50, stated.
+
 ## v0.23.3 — R:R summary always visible on phone (2026-12-20)
 - Root cause of the v0.23.2 live-audit FAIL: real phone plot is
   ~296px CSS, where the full R:R summary fits neither side of a

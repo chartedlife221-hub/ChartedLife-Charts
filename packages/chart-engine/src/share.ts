@@ -14,6 +14,11 @@ export interface ShareView {
   symbol: string;
   interval: Interval;
   clats: boolean;
+  /** v0.24 split second pane (view only, same honesty rules). */
+  symbol2?: string;
+  interval2?: Interval;
+  /** Layout name only — never layout contents/account data. */
+  layoutName?: string;
 }
 
 import { INTERVALS } from "./types.js";
@@ -27,6 +32,11 @@ export function encodeShareHash(view: ShareView): string {
     tf: view.interval,
     clats: view.clats ? "1" : "0",
   });
+  if (view.symbol2 && SYMBOL_RE.test(view.symbol2.toUpperCase())) {
+    params.set("s2", view.symbol2.toUpperCase());
+    if (view.interval2) params.set("tf2", view.interval2);
+  }
+  if (view.layoutName?.trim()) params.set("layout", view.layoutName.trim().slice(0, 40));
   return `#${params.toString()}`;
 }
 
@@ -46,7 +56,7 @@ export function decodeShareHash(
   if (body === "privacy" || body === "terms") return null;
   if (body.includes("access_token") || body.includes("refresh_token")) return null;
   const params = new URLSearchParams(body);
-  if (!params.has("s") && !params.has("tf") && !params.has("clats")) return null;
+  if (!params.has("s") && !params.has("tf") && !params.has("clats") && !params.has("s2")) return null;
 
   const rawSymbol = (params.get("s") ?? "").toUpperCase();
   const symbol = SYMBOL_RE.test(rawSymbol) ? rawSymbol : defaults?.symbol;
@@ -61,7 +71,18 @@ export function decodeShareHash(
   const rawClats = params.get("clats");
   const clats = rawClats === "1" ? true : rawClats === "0" ? false : (defaults?.clats ?? false);
 
-  return { symbol, interval, clats };
+  const raw2 = (params.get("s2") ?? "").toUpperCase();
+  const symbol2 = SYMBOL_RE.test(raw2) ? raw2 : undefined;
+  const rawTf2 = params.get("tf2") ?? "";
+  const interval2 = symbol2 && (INTERVALS as readonly string[]).includes(rawTf2)
+    ? (rawTf2 as Interval) : undefined;
+  const layoutName = (params.get("layout") ?? "").trim().slice(0, 40) || undefined;
+  return {
+    symbol, interval, clats,
+    ...(symbol2 ? { symbol2 } : {}),
+    ...(interval2 ? { interval2 } : {}),
+    ...(layoutName ? { layoutName } : {}),
+  };
 }
 
 export interface ShareFooterInput {
@@ -75,6 +96,8 @@ export interface ShareFooterInput {
   capturedAt: number;
   /** Bar Replay active: stamp REPLAY + bar date, never pass off as live. */
   replay?: { barTime: number } | null;
+  /** Active layout name, stamped when sharing from a saved layout. */
+  layoutName?: string;
   siteUrl: string;
 }
 
@@ -112,6 +135,7 @@ export function shareFooterLines(input: ShareFooterInput): string[] {
   } else if (input.symbol.toUpperCase() === "XAUTUSDT") {
     lines.push("XAUT token — not spot XAUUSD");
   }
+  if (input.layoutName?.trim()) lines.push(`Layout: ${input.layoutName.trim().slice(0, 40)}`);
   lines.push("ChartedLife Charts — free drawings, alerts & replay");
   lines.push(input.siteUrl);
   return lines;

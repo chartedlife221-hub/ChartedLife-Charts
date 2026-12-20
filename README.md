@@ -12,7 +12,7 @@ a better charting experience for an international trading audience.
 Arabic and English are supported today; more languages are planned.
 It is not yet a complete TradingView replacement.
 
-## What works today (v0.23.3 beta)
+## What works today (v0.24.0 beta)
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
   DOGE, ADA and other majors, Binance public feed) plus the **full
@@ -33,6 +33,11 @@ It is not yet a complete TradingView replacement.
   **DXY** in the watchlist with an honest "feed not connected" state.
   Prices format at each pair's Binance tickSize precision once the
   catalog has loaded (magnitude fallback before that).
+- Saved layouts (up to 20) with 2-chart split on desktop/landscape
+  (phone shows the first chart + layout switcher), desktop keyboard
+  shortcuts with ? help, branded snapshot share (share sheet / copy /
+  download PNG + link with split/layout name), watchlist sections,
+  % sort, 24h hourly sparklines and a docked column on wide screens.
 - Timeframes 1m-1w (12 intervals), 1,000 candles + pan-left backfill to 5,000 + live updates,
   reconnect with backoff, connection status, visible error states.
 - Own canvas chart engine: smooth pan, cursor-anchored wheel zoom,

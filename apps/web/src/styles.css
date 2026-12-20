@@ -1842,3 +1842,35 @@ footer{flex-wrap:wrap;overflow:visible}
 .footer-copy{flex:1 1 auto;min-width:0}
 [dir="rtl"] footer .footer-copy{white-space:normal;overflow:visible;text-overflow:clip}
 footer .footer-link{flex:none;white-space:nowrap}
+
+/* v0.24.0 desktop batch: layouts, split, docked watchlist, shortcuts.
+   Phone portrait unchanged: split/dock only apply >=900px. */
+.chart-split{display:flex;flex:1;min-width:0;min-height:0}
+.chart-split>main{flex:1;min-width:0}
+.chart-split.split-on{gap:8px}
+.chart-split.split-on>main{margin:0}
+.split-pane{display:flex;flex-direction:column}
+.split-pane-head{display:flex;gap:10px;align-items:center;padding:6px 12px;font-size:13px;color:var(--muted,#a7b4c4)}
+.split-pane .chart-wrap{flex:1;min-height:0}
+.layout-panel,.help-panel{max-height:min(82dvh,720px);overflow-y:auto}
+.layout-save{display:flex;gap:8px;margin:10px 0}
+.layout-save input{flex:1;min-width:0}
+.layout-second{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.layout-second select{flex:1;min-width:120px}
+.shortcut-list{display:grid;gap:8px;margin:10px 0}
+.shortcut-list>div{display:flex;gap:12px;align-items:baseline}
+.shortcut-list dt{min-width:150px}
+.shortcut-list dd{margin:0}
+.shortcut-list kbd{font-family:ui-monospace,Menlo,monospace;font-size:12px;border:1px solid rgba(255,255,255,.22);border-bottom-width:2px;border-radius:6px;padding:2px 7px;white-space:nowrap}
+.watch-tools{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.watch-tools select{flex:1;min-width:140px}
+.sparkline{flex:none;align-self:center}
+@media (min-width:1280px){
+  .content.docked .watchlist-drawer.docked{position:relative;flex:none;width:320px;max-height:none}
+  header{gap:12px}
+  .layouts-btn .watchlist-label{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+@media (max-width:899px){
+  .chart-split.split-on>main.split-pane{display:none}
+  .shortcuts-btn{display:none}
+}

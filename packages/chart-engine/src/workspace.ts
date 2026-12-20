@@ -1,0 +1,238 @@
+/**
+ * v0.24.0 workspace logic: saved layouts, keyboard shortcuts,
+ * watchlist sections/sort/sparklines. Pure + validated: stored and
+ * synced values are untrusted, every validator falls back per item.
+ */
+import { validateIndicatorInstances, type IndicatorInstance } from "./indicators.js";
+import {
+  INTERVALS, validateChartType,
+  type ChartType, type Interval, type Tool,
+} from "./types.js";
+
+export interface LayoutPane { symbol: string; interval: Interval }
+export interface ChartLayout {
+  id: string;
+  name: string;
+  /** 1 pane = single chart, 2 panes = split (desktop/landscape). */
+  panes: LayoutPane[];
+  chartType: ChartType;
+  indicators: IndicatorInstance[];
+  showClats: boolean;
+  /** Drawings are per-symbol and always kept; this only toggles
+   *  whether they render (never deletes, never a paywall). */
+  drawingsVisible: boolean;
+  updatedAt: number;
+}
+/** Generous vs Basic's 1 layout; a sane storage cap, stated honestly. */
+export const MAX_LAYOUTS = 20;
+export const MAX_LAYOUT_NAME = 40;
+const SYMBOL_RE = /^[A-Z0-9]{2,20}$/;
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function validPane(v: unknown): LayoutPane | null {
+  if (!isRecord(v)) return null;
+  const symbol = typeof v.symbol === "string" ? v.symbol.trim().toUpperCase() : "";
+  if (!SYMBOL_RE.test(symbol)) return null;
+  const interval = (INTERVALS as readonly string[]).includes(v.interval as string)
+    ? (v.interval as Interval) : "15m";
+  return { symbol, interval };
+}
+
+export function validateLayouts(value: unknown): ChartLayout[] {
+  if (!Array.isArray(value)) return [];
+  const out: ChartLayout[] = [];
+  const seen = new Set<string>();
+  for (const raw of value) {
+    if (out.length >= MAX_LAYOUTS) break;
+    if (!isRecord(raw)) continue;
+    const panesRaw = Array.isArray(raw.panes) ? raw.panes : [];
+    const panes = panesRaw.map(validPane).filter((p): p is LayoutPane => p !== null).slice(0, 2);
+    if (panes.length === 0) continue;
+    const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.slice(0, 80) : `layout-${out.length + 1}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const name = typeof raw.name === "string" && raw.name.trim()
+      ? raw.name.trim().slice(0, MAX_LAYOUT_NAME) : panes.map((p) => p.symbol).join(" + ");
+    out.push({
+      id, name, panes,
+      chartType: validateChartType(raw.chartType),
+      indicators: validateIndicatorInstances(raw.indicators) ?? [],
+      showClats: raw.showClats === true,
+      drawingsVisible: raw.drawingsVisible !== false,
+      updatedAt: typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
+    });
+  }
+  return out;
+}
+
+export interface LayoutCapture {
+  name: string;
+  panes: LayoutPane[];
+  chartType: ChartType;
+  indicators: IndicatorInstance[];
+  showClats: boolean;
+  drawingsVisible: boolean;
+}
+
+/** Build a layout from current state; null when the cap is reached
+ *  (UI surfaces the cap instead of silently dropping). */
+export function createLayout(
+  existing: readonly ChartLayout[], capture: LayoutCapture, id: string, now: number,
+): ChartLayout[] | null {
+  if (existing.length >= MAX_LAYOUTS) return null;
+  const panes = capture.panes.map(validPane).filter((p): p is LayoutPane => p !== null).slice(0, 2);
+  if (panes.length === 0) return null;
+  const name = capture.name.trim().slice(0, MAX_LAYOUT_NAME) ||
+    panes.map((p) => p.symbol).join(" + ");
+  return [...existing, {
+    id, name, panes,
+    chartType: capture.chartType,
+    indicators: validateIndicatorInstances(capture.indicators) ?? [],
+    showClats: capture.showClats,
+    drawingsVisible: capture.drawingsVisible,
+    updatedAt: now,
+  }];
+}
+
+export function renameLayout(
+  layouts: readonly ChartLayout[], id: string, name: string, now: number,
+): ChartLayout[] {
+  const clean = name.trim().slice(0, MAX_LAYOUT_NAME);
+  if (!clean) return [...layouts];
+  return layouts.map((l) => (l.id === id ? { ...l, name: clean, updatedAt: now } : l));
+}
+
+export function deleteLayout(layouts: readonly ChartLayout[], id: string): ChartLayout[] {
+  return layouts.filter((l) => l.id !== id);
+}
+
+/** Split only renders side-by-side where it fits; phone portrait
+ *  shows the primary pane (layout still applies). */
+export const splitFits = (widthPx: number): boolean => widthPx >= 900;
+
+/* ---- Keyboard shortcuts (desktop) ---------------------------------- */
+export type ShortcutAction =
+  | { type: "search" } | { type: "help" } | { type: "escape" }
+  | { type: "interval"; interval: Interval }
+  | { type: "tool"; tool: Tool }
+  | { type: "delete" } | { type: "undo" } | { type: "duplicate" };
+
+export interface ShortcutEvent {
+  key: string;
+  ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean;
+  /** Tag name of the event target, e.g. INPUT/TEXTAREA/SELECT. */
+  targetTag?: string | null;
+  targetEditable?: boolean;
+}
+
+const TOOL_KEYS: Record<string, Tool> = {
+  c: "cursor", t: "trendline", h: "hline", v: "vline", r: "rectangle",
+  e: "ellipse", a: "arrow", f: "fib", x: "text",
+  l: "longposition", s: "shortposition",
+};
+
+/**
+ * Map a keydown to an action, or null. Never fires while typing in
+ * an input/textarea/select/contentEditable. Ctrl/Cmd combos are only
+ * undo/duplicate; other modified keys pass through to the browser.
+ */
+export function shortcutAction(e: ShortcutEvent): ShortcutAction | null {
+  const tag = (e.targetTag ?? "").toUpperCase();
+  if (e.targetEditable || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return null;
+  const key = e.key;
+  if (e.ctrlKey || e.metaKey) {
+    const k = key.toLowerCase();
+    if (k === "z") return { type: "undo" };
+    if (k === "d") return { type: "duplicate" };
+    return null;
+  }
+  if (e.altKey) return null;
+  if (key === "Escape") return { type: "escape" };
+  if (key === "/") return { type: "search" };
+  if (key === "?") return { type: "help" };
+  if (key === "Delete" || key === "Backspace") return { type: "delete" };
+  if (/^[1-9]$/.test(key)) {
+    const interval = INTERVALS[Number(key) - 1];
+    return interval ? { type: "interval", interval } : null;
+  }
+  const tool = TOOL_KEYS[key.toLowerCase()];
+  return tool ? { type: "tool", tool } : null;
+}
+
+export const SHORTCUT_HELP: readonly { keys: string; action: string }[] = [
+  { keys: "/", action: "search" },
+  { keys: "1–9", action: "interval" },
+  { keys: "C T H V R E A F X L S", action: "tool" },
+  { keys: "Delete", action: "delete" },
+  { keys: "Ctrl/⌘ Z", action: "undo" },
+  { keys: "Ctrl/⌘ D", action: "duplicate" },
+  { keys: "Esc", action: "escape" },
+  { keys: "?", action: "help" },
+];
+
+/* ---- Watchlist sections / sort / sparklines ------------------------ */
+export type WatchSection = "gold" | "crypto" | "other";
+const GOLD_SYMBOLS = new Set(["XAUUSDT", "PAXGUSDT", "XAUTUSDT", "DXY"]);
+export function watchSection(symbol: string): WatchSection {
+  const s = symbol.toUpperCase();
+  if (GOLD_SYMBOLS.has(s)) return "gold";
+  if (s.endsWith("USDT") || s.endsWith("USDC")) return "crypto";
+  return "other";
+}
+
+export type WatchSort = "default" | "changeDesc" | "changeAsc" | "name";
+export const WATCH_SORTS: readonly WatchSort[] = ["default", "changeDesc", "changeAsc", "name"];
+export const validateWatchSort = (v: unknown): WatchSort =>
+  (WATCH_SORTS as readonly string[]).includes(v as string) ? (v as WatchSort) : "default";
+
+export interface WatchRow { symbol: string; changePct?: number | undefined }
+
+/** Stable sort; rows without a ticker keep relative order at the end
+ *  of change sorts (never invented values). */
+export function sortWatchRows<T extends WatchRow>(rows: readonly T[], sort: WatchSort): T[] {
+  const out = [...rows];
+  if (sort === "name") out.sort((a, b) => a.symbol.localeCompare(b.symbol));
+  else if (sort === "changeDesc" || sort === "changeAsc") {
+    const dir = sort === "changeDesc" ? -1 : 1;
+    out.sort((a, b) => {
+      if (a.changePct === undefined && b.changePct === undefined) return 0;
+      if (a.changePct === undefined) return 1;
+      if (b.changePct === undefined) return -1;
+      return dir * (a.changePct - b.changePct);
+    });
+  }
+  return out;
+}
+
+/** Group sorted rows into sections, preserving section order. */
+export function groupWatchRows<T extends WatchRow>(
+  rows: readonly T[],
+): { section: WatchSection; rows: T[] }[] {
+  const order: WatchSection[] = ["gold", "crypto", "other"];
+  return order
+    .map((section) => ({ section, rows: rows.filter((r) => watchSection(r.symbol) === section) }))
+    .filter((g) => g.rows.length > 0);
+}
+
+/**
+ * Sparkline polyline points from real closes. Flat/short series stay
+ * honest: <2 finite points returns "" (UI shows nothing, never a
+ * fabricated line).
+ */
+export function sparklinePoints(
+  closes: readonly number[], width = 56, height = 18, pad = 1.5,
+): string {
+  const pts = closes.filter((v) => Number.isFinite(v));
+  if (pts.length < 2) return "";
+  const min = Math.min(...pts);
+  const max = Math.max(...pts);
+  const span = max - min;
+  const stepX = (width - pad * 2) / (pts.length - 1);
+  return pts.map((v, i) => {
+    const x = pad + i * stepX;
+    const y = span === 0 ? height / 2 : pad + (1 - (v - min) / span) * (height - pad * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+}
