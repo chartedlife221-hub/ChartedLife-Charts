@@ -1,0 +1,257 @@
+/**
+ * v0.29 import/export: own Charts export round-trip + TradingView
+ * watchlist symbols. Pure parsing/validation — the UI previews the
+ * result and only applies on explicit confirm; drawings are merged
+ * by default and replaced only after a separate confirmation.
+ * Unmapped symbols are reported, never silently dropped or guessed
+ * (e.g. spot XAUUSD is NOT mapped to the gold perpetual).
+ */
+import { validateAlerts, type PriceAlert } from "./alerts.js";
+import {
+  validateIndicatorInstances, type IndicatorInstance,
+} from "./indicators.js";
+import { validateChartType, type ChartType, type Drawing } from "./types.js";
+import { validateDrawings, validateWatchlist } from "./validate.js";
+import { validateLayouts, type ChartLayout } from "./workspace.js";
+
+const SYMBOL_RE = /^[A-Z0-9]{2,20}$/;
+export const MAX_IMPORT_WATCHLIST = 50;
+
+export interface ChartsImportPreview {
+  kind: "charts-export";
+  drawingsBySymbol: Record<string, Drawing[]>;
+  drawingCount: number;
+  watchlist: string[];
+  layouts: ChartLayout[];
+  alerts: PriceAlert[];
+  indicators: IndicatorInstance[] | null;
+  chartType: ChartType | null;
+}
+export interface DrawingsImportPreview {
+  kind: "drawings";
+  symbol: string;
+  drawingsBySymbol: Record<string, Drawing[]>;
+  drawingCount: number;
+}
+export interface WatchlistImportPreview {
+  kind: "watchlist";
+  mapped: { raw: string; symbol: string }[];
+  unmapped: string[];
+}
+export type ImportPreview =
+  | ChartsImportPreview | DrawingsImportPreview | WatchlistImportPreview;
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Per-symbol drawings export (round-trips through parseImportText). */
+export function buildDrawingsExport(
+  symbol: string, drawings: readonly Drawing[], exportedAt: string,
+): { app: string; kind: string; version: number; symbol: string;
+  exportedAt: string; drawings: Drawing[] } {
+  return {
+    app: "ChartedLife Charts", kind: "drawings", version: 1,
+    symbol: symbol.toUpperCase(), exportedAt,
+    drawings: validateDrawings(drawings),
+  };
+}
+
+function drawingsRecord(raw: unknown): Record<string, Drawing[]> {
+  const out: Record<string, Drawing[]> = {};
+  if (!isRecord(raw)) return out;
+  for (const [key, value] of Object.entries(raw)) {
+    const symbol = key.replace(/^chartedlife\.drawings\./, "").toUpperCase();
+    if (!SYMBOL_RE.test(symbol)) continue;
+    const drawings = validateDrawings(value);
+    if (drawings.length > 0) out[symbol] = drawings;
+  }
+  return out;
+}
+
+function parseJsonImport(parsed: unknown): ImportPreview | null {
+  if (Array.isArray(parsed)) {
+    // Bare symbol list JSON: treat as watchlist text.
+    const strings = parsed.filter((x): x is string => typeof x === "string");
+    return strings.length > 0
+      ? { kind: "watchlist", mapped: [], unmapped: strings } : null;
+  }
+  if (!isRecord(parsed)) return null;
+  if (parsed.kind === "drawings" && typeof parsed.symbol === "string") {
+    const symbol = parsed.symbol.trim().toUpperCase();
+    if (!SYMBOL_RE.test(symbol)) return null;
+    const drawings = validateDrawings(parsed.drawings);
+    return {
+      kind: "drawings", symbol,
+      drawingsBySymbol: drawings.length ? { [symbol]: drawings } : {},
+      drawingCount: drawings.length,
+    };
+  }
+  const looksOurs = parsed.app === "ChartedLife Charts"
+    || isRecord(parsed.drawings) || Array.isArray(parsed.watchlist)
+    || Array.isArray(parsed.layouts);
+  if (!looksOurs) return null;
+  const bySymbol = drawingsRecord(parsed.drawings);
+  const settings = isRecord(parsed.settings) ? parsed.settings : {};
+  return {
+    kind: "charts-export",
+    drawingsBySymbol: bySymbol,
+    drawingCount: Object.values(bySymbol)
+      .reduce((n, d) => n + d.length, 0),
+    watchlist: validateWatchlist(parsed.watchlist, []),
+    layouts: validateLayouts(parsed.layouts),
+    alerts: validateAlerts(parsed.alerts),
+    indicators: validateIndicatorInstances(settings.indicatorInstances),
+    chartType: settings.chartType !== undefined
+      ? validateChartType(settings.chartType) : null,
+  };
+}
+
+/** One raw token -> catalog symbol, or null (honest unmapped). */
+export function mapImportedSymbol(
+  rawToken: string, knownSymbols: ReadonlySet<string>,
+): string | null {
+  let token = rawToken.trim().toUpperCase()
+    .replace(/^["']|["']$/g, "").replace(/\s+/g, "");
+  if (!token || token.startsWith("#")) return null;
+  // EXCHANGE:SYMBOL (BINANCE:BTCUSDT, NASDAQ:AAPL, FX:EURUSD)
+  const colon = token.lastIndexOf(":");
+  if (colon >= 0) token = token.slice(colon + 1);
+  // Perpetual/contract suffixes TradingView appends.
+  token = token.replace(/\.P$/, "").replace(/_PERP$/, "");
+  if (token.endsWith("PERP") && token.length > 10) token = token.slice(0, -4);
+  // BTC/USDT, BTC-USDT, BTC_USDT forms.
+  token = token.replace(/[/_-]/g, "");
+  if (!SYMBOL_RE.test(token)) return null;
+  if (knownSymbols.has(token)) return token;
+  // Quote variants: BTCUSD -> BTCUSDT/BTCUSDC only when the catalog
+  // really lists that pair. Spot gold (XAUUSD) never maps to the
+  // perpetual — it stays unmapped and is reported as such.
+  if (token.endsWith("USD") && !token.endsWith("USDT")
+      && !token.endsWith("USDC")) {
+    const base = token.slice(0, -3);
+    if (base !== "XAU" && base !== "XAG") {
+      if (knownSymbols.has(`${base}USDT`)) return `${base}USDT`;
+      if (knownSymbols.has(`${base}USDC`)) return `${base}USDC`;
+    }
+  }
+  // Bare base (BTC) -> USDT pair when catalogued.
+  if (knownSymbols.has(`${token}USDT`)) return `${token}USDT`;
+  return null;
+}
+
+const HEADER_WORDS = new Set([
+  "SYMBOL", "TICKER", "NAME", "DESCRIPTION", "EXCHANGE", "PRICE",
+  "CHANGE", "SECTION", "WATCHLIST",
+]);
+const CANDIDATE_RE = /^[A-Za-z0-9._:\/-]+$/;
+
+/** Candidate symbol tokens from CSV/text. TradingView exports are
+ *  comma lists (BINANCE:BTCUSDT,...) with ###Section lines; CSV
+ *  exports carry a Symbol header + description columns — only the
+ *  first column is a symbol there, descriptions never become
+ *  fake unmapped entries. */
+export function watchlistTokens(text: string): string[] {
+  const out: string[] = [];
+  const lines = text.split(/\r?\n/);
+  const firstData = lines.find((l) => l.trim().length > 0) ?? "";
+  const csvWithHeader = /(^|,)\s*"?symbol"?\s*(,|$)/i.test(firstData)
+    && firstData.includes(",");
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("###")) continue;
+    const cells = csvWithHeader
+      ? [trimmed.split(",")[0] ?? ""]
+      : trimmed.split(/[,;\t]+/);
+    for (const cell of cells) {
+      for (const token of cell.trim().split(/\s+/)) {
+        const clean = token.replace(/^["']|["']$/g, "");
+        if (!clean || HEADER_WORDS.has(clean.toUpperCase())) continue;
+        if (!CANDIDATE_RE.test(clean)) continue;
+        // Plain words (descriptions) are not symbol candidates
+        // unless they look like a pair/exchange form or a ticker.
+        const upper = clean.toUpperCase();
+        const looksSymbol = upper.includes(":") || upper.includes("/")
+          || /(USDT|USDC|USD)$/.test(upper) || /^[A-Z]{1,6}$/.test(upper);
+        if (looksSymbol) out.push(clean);
+      }
+    }
+  }
+  return out;
+}
+
+export function parseWatchlistImport(
+  text: string, knownSymbols: ReadonlySet<string>,
+): WatchlistImportPreview {
+  const mapped: { raw: string; symbol: string }[] = [];
+  const unmapped: string[] = [];
+  const seenMapped = new Set<string>();
+  const seenUnmapped = new Set<string>();
+  for (const raw of watchlistTokens(text)) {
+    const symbol = mapImportedSymbol(raw, knownSymbols);
+    if (symbol) {
+      if (!seenMapped.has(symbol)) {
+        seenMapped.add(symbol);
+        mapped.push({ raw, symbol });
+      }
+    } else if (!seenUnmapped.has(raw.toUpperCase())) {
+      seenUnmapped.add(raw.toUpperCase());
+      unmapped.push(raw);
+    }
+  }
+  return { kind: "watchlist", mapped, unmapped };
+}
+
+/**
+ * Parse any import payload. JSON first (own export / drawings /
+ * symbol list), else TradingView-style watchlist text/CSV.
+ * Returns null when nothing recognisable is present.
+ */
+export function parseImportText(
+  text: string, knownSymbols: ReadonlySet<string>,
+): ImportPreview | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const preview = parseJsonImport(JSON.parse(trimmed) as unknown);
+      if (preview?.kind === "watchlist") {
+        // Bare JSON symbol list: still map against the catalog.
+        return parseWatchlistImport(preview.unmapped.join(","), knownSymbols);
+      }
+      if (preview) return preview;
+    } catch { /* not JSON: fall through to text parsing */ }
+  }
+  const watch = parseWatchlistImport(trimmed, knownSymbols);
+  return watch.mapped.length > 0 || watch.unmapped.length > 0
+    ? watch : null;
+}
+
+/** Merge imported drawings into existing (default, non-destructive):
+ *  existing ids win, cap 500/symbol honoured, counts reported. */
+export function mergeImportedDrawings(
+  existing: readonly Drawing[], imported: readonly Drawing[],
+): { drawings: Drawing[]; added: number; skipped: number } {
+  const seen = new Set(existing.map((d) => d.id));
+  const out = [...existing];
+  let added = 0; let skipped = 0;
+  for (const d of imported) {
+    if (seen.has(d.id) || out.length >= 500) { skipped += 1; continue; }
+    seen.add(d.id); out.push(d); added += 1;
+  }
+  return { drawings: out, added, skipped };
+}
+
+/** Merge mapped symbols into the watchlist (cap 50, deduped). */
+export function mergeWatchlistSymbols(
+  existing: readonly string[], symbols: readonly string[],
+): { watchlist: string[]; added: number; skipped: number } {
+  const out = [...existing];
+  let added = 0; let skipped = 0;
+  for (const s of symbols) {
+    if (out.includes(s) || out.length >= MAX_IMPORT_WATCHLIST) {
+      skipped += 1; continue;
+    }
+    out.push(s); added += 1;
+  }
+  return { watchlist: out, added, skipped };
+}

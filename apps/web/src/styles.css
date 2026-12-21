@@ -2547,3 +2547,31 @@ header{overflow:visible}
   .drawing-toolbar.docked .dt-btn{flex:0 0 52px;width:52px}
   .drawing-toolbar.docked .dt-alert{flex:0 0 132px}
 }
+
+/* v0.29.0 gap batch 2: 4-pane grid + import */
+@media(min-width:900px){
+  .chart-split.grid-4{display:grid;grid-template-columns:1fr 1fr;
+    grid-template-rows:1fr 1fr;gap:1px;background:rgba(255,255,255,.08)}
+  .chart-split.grid-4>main{min-width:0;min-height:0;margin:0}
+  /* Control bar stays over the top-left (primary) pane in grid-4 */
+  .app:has(.chart-split.grid-4) .control-bar{right:calc(50% + 14px)}
+  .app:has(.content.docked .chart-split.grid-4) .control-bar{
+    right:calc(300px + (100% - 300px) / 2 + 14px)}
+}
+@media(max-width:899px){
+  /* Phone stays single honestly: extra panes never render */
+  .chart-split.split-on>main.split-pane{display:none}
+}
+.grid-count-row{display:flex;gap:8px;margin:6px 0 10px;flex-wrap:wrap}
+.grid-count-row .option{flex:1 1 0;width:auto;margin-top:0;white-space:nowrap}
+.import-panel{max-height:min(86dvh,760px);overflow-y:auto}
+.import-panel .drawer-head{position:static;padding:0 0 8px;min-width:0}
+.import-text{width:100%;box-sizing:border-box;margin:8px 0;padding:10px;
+  border-radius:10px;border:1px solid var(--border);
+  background:rgba(255,255,255,.04);color:inherit;font:inherit;
+  font-size:13px;resize:vertical}
+.import-file{display:block;cursor:pointer;text-align:center}
+.import-file input{display:block;margin:8px auto 0;max-width:100%}
+.import-preview{margin-top:10px;padding:10px;border-radius:10px;
+  border:1px solid var(--border);background:rgba(255,255,255,.03)}
+.import-preview p{margin:4px 0;overflow-wrap:anywhere}

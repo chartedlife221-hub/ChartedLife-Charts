@@ -9,7 +9,7 @@ import {
   extendedLineSegmentPx, fibExtensionLines, measureReadout,
   ichimokuSeries, supertrendSeries, williamsRSeries, obvSeries,
   visibleBarsForRange, endOffsetForTime, type RangePresetId,
-  timeAxisLabelKind, measureLabelLayout,
+  timeAxisLabelKind, measureLabelLayout, measurePillHitBox,
   chartContextActions, contextMenuPlacement, crosshairPriceTagY,
   crosshairTimeTagX, priceGridLines, alertRenderLines,
   alertLevelVisibility, alertTagTops, alignedTimeLabelIndices,
@@ -79,6 +79,10 @@ interface Props {
   onAlertLineClick?: () => void;
   /** Desktop range preset / go-to-date signal (v0.28). */
   rangeSignal?: { preset?: RangePresetId; dateMs?: number; nonce: number };
+  /** Synced crosshair (v0.29 grid): time mirrored from another pane. */
+  syncCrosshairTime?: number | null;
+  /** Report this pane's crosshair candle time (null on leave). */
+  onCrosshairTime?: (time: number | null) => void;
 }
 
 const UP = "#26a69a";
@@ -1215,6 +1219,20 @@ export function ChartCanvas(p: Props) {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    // Synced crosshair from another grid pane (v0.29): vertical
+    // time line only — price is this pane's own scale, never faked.
+    if (p.syncCrosshairTime != null && p.tool === "cursor") {
+      const sx = g.xForIndex(
+        timeToIndex(p.candles, p.interval, p.syncCrosshairTime));
+      if (sx >= 0 && sx <= g.plotW) {
+        ctx.strokeStyle = "rgba(240,185,11,.65)";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(sx, 0); ctx.lineTo(sx, g.plotH - TIME_AXIS_H);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
     ctx.restore();
 
     // Price axis labels, skipping any that would sit under the price
@@ -1493,7 +1511,7 @@ export function ChartCanvas(p: Props) {
         handle(C.x, C.y, true);
       }
     }
-  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, p.showSessions, p.priceDecimals, p.alerts, p.symbol, size, view.visible, xyOf]);
+  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, p.showSessions, p.priceDecimals, p.alerts, p.symbol, p.syncCrosshairTime, size, view.visible, xyOf]);
 
   // ---- interaction -----------------------------------------------------
   const localPos = (e: React.PointerEvent) => {
@@ -1646,8 +1664,18 @@ export function ChartCanvas(p: Props) {
                   return distanceToSegment(x, y, seg.p1.x, seg.p1.y, seg.p2.x, seg.p2.y); })()
             : d.kind === "measure"
               ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
-                  x >= Math.min(A.x, B.x) - 10 && x <= Math.max(A.x, B.x) + 230 &&
-                  Math.abs(y - B.y) <= 18 ? -1 : Infinity)
+                  // Pill tap reselects reliably (v0.29): hit box is
+                  // the clamped pill itself, incl. flipped-left pills
+                  // a short measure near the right edge produces.
+                  (() => {
+                    const m = measureReadout(d.a, d.b, INTERVAL_MS[p.interval]);
+                    const sign = m.deltaPrice >= 0 ? "+" : "";
+                    const text = `${sign}${fmt(m.deltaPrice)} (${sign}${m.deltaPct.toFixed(2)}%) · ${t("measureBars", { n: m.bars })}`;
+                    const box = measurePillHitBox(
+                      B.x, B.y, text.length * 7.2, g.plotW);
+                    return x >= box.left && x <= box.right
+                      && y >= box.top && y <= box.bottom ? -1 : Infinity;
+                  })())
             : d.kind === "fibext"
               ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
                   ...fibExtensionLines(d.a, d.b, d.c ?? d.b).map(({ price }) =>
@@ -2158,6 +2186,11 @@ export function ChartCanvas(p: Props) {
   useEffect(() => {
     onHoverCandle?.(hover && p.tool === "cursor" ? (p.candles[hover.index] ?? null) : null);
   }, [onHoverCandle, hover, p.candles, p.tool]);
+  const onCrosshairTime = p.onCrosshairTime;
+  useEffect(() => {
+    onCrosshairTime?.(hover && p.tool === "cursor"
+      ? (p.candles[hover.index]?.time ?? null) : null);
+  }, [onCrosshairTime, hover, p.candles, p.tool]);
   const atr = atrSeries(p.candles, 14).at(-1);
   const overlayLabels = p.indicators.filter((i) => i.visible && !isPaneKind(i.kind))
     .map((i) => i.kind === "ichimoku"

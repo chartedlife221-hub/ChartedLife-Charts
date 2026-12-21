@@ -12,7 +12,7 @@ a better charting experience for an international trading audience.
 Arabic and English are supported today; more languages are planned.
 It is not yet a complete TradingView replacement.
 
-## What works today (v0.28.1 beta)
+## What works today (v0.29.0 beta)
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
   DOGE, ADA and other majors, Binance public feed) plus the **full
@@ -33,11 +33,20 @@ It is not yet a complete TradingView replacement.
   **DXY** in the watchlist with an honest "feed not connected" state.
   Prices format at each pair's Binance tickSize precision once the
   catalog has loaded (magnitude fallback before that).
-- Saved layouts (up to 20) with 2-chart split on desktop/landscape
-  (phone shows the first chart + layout switcher), desktop keyboard
+- Saved layouts (up to 20) with 1/2/4-chart grid on desktop
+  (>=900px; phone stays single-chart honestly and remembers the
+  grid), each pane its own symbol/timeframe + per-symbol drawings,
+  optional synced crosshair time, desktop keyboard
   shortcuts with ? help, branded snapshot share (share sheet / copy /
   download PNG + link with split/layout name), watchlist sections,
   % sort, 24h hourly sparklines and a docked column on wide screens.
+- Import/export: own data export (JSON) re-imports round-trip
+  (drawings/watchlist/layouts/alerts, preview first, drawings merge
+  by default — replace only after separate confirmation),
+  per-symbol drawings JSON export, and TradingView watchlist
+  CSV/text import (e.g. `BINANCE:BTCUSDT`) mapped against the
+  Binance catalog with unmapped symbols reported, never guessed
+  (spot XAUUSD does not silently become the gold perpetual).
 - Timeframes 1m-1M (13 intervals incl. monthly), desktop range
   presets (1D/5D/1M/3M/1Y/All visible range) + go-to-date, 1,000 candles + pan-left backfill to 5,000 + live updates,
   reconnect with backoff, connection status, visible error states.
@@ -155,12 +164,24 @@ DXY has no connected feed yet and the
 UI says so instead of faking data. Feeds may be delayed or interrupted
 (e.g. regional HTTP 451); the UI surfaces that.
 
+## Bundle size (measured, v0.29.0 production build)
+
+Honest numbers from `npm run build` (vite) on 2026-12-21:
+JS 814.65 kB minified / 241.44 kB gzip, CSS 111.84 kB / 20.25 kB
+gzip, HTML 2.57 kB / 0.93 kB gzip — about 263 kB gzip total.
+It is a single JS chunk (vite warns >500 kB); code-splitting is
+roadmap work, not done. No runtime FPS/memory claim is made here —
+bundle size is what was measured. Grid panes with identical
+symbol+interval share one REST request and one WebSocket
+(feed dedupe), so a 4-pane grid does not open four duplicate
+streams for the same series.
+
 ## Roadmap
 
 1. Spot XAUUSD + DXY through the API gateway (provider key server-side).
    Free provider tiers do not allow public display; this needs a paid
    display licence (owner decision).
-2. Multi-chart grid (1/2/4) reusing the chart engine.
+2. Code-split the web bundle (single JS chunk today, see below).
 3. Port CLATS engines into `packages/clats-core` in stages (S0-S2 marks
    done in v0.7.0), journaling
    Stage 3 hypothetical plans from day one; Shadow validation on 5m/15m

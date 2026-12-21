@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.29.0 — gap batch 2: 4-pane grid + import (2026-12-21)
+- 4-pane grid desktop >=900px (1/2/4 layouts, 2x2): each pane own
+  symbol/timeframe, active pane clear and owns search/timeframe
+  controls, drawings per pane symbol, optional synced crosshair
+  time, layout + current grid persist and sync (additive settings).
+  Phone stays single-chart honestly; the grid is remembered.
+  Identical symbol+interval panes share one REST request and one
+  WebSocket (feed dedupe).
+- Import path: own Charts export JSON round-trip
+  (drawings/watchlist/layouts/alerts/indicators/chart type) and
+  TradingView watchlist CSV/text symbols (BINANCE:BTCUSDT etc.)
+  mapped against the Binance catalog, unmapped reported honestly
+  (spot XAUUSD never maps to the perpetual). File picker + paste,
+  preview before apply, drawings merge by default and replace only
+  after a separate confirmation. Per-symbol drawings JSON export.
+- Measure pill clamped fully inside the plot on both surfaces
+  (right-edge clipping when B released over the price axis), pill
+  tap reselects reliably incl. flipped-left pills.
+- Performance proof (bundle, measured): JS 814.65 kB minified /
+  241.44 kB gzip, CSS 111.84 kB / 20.25 kB gzip, HTML 2.57 kB /
+  0.93 kB gzip (~263 kB gzip total, single JS chunk — code-split
+  deferred, no runtime FPS claim).
+
 ## v0.28.1 — monthly/range polish (2026-12-21)
 - Monthly/weekly/daily axis + crosshair labels read as months/dates
   (never a repeated clock time); candle countdown carries a day

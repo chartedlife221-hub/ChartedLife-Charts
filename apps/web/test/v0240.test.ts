@@ -22,7 +22,7 @@ describe("v0.24.0 desktop batch wiring", () => {
     expect(app).toContain("splitActive");
     expect(app).toContain("fetchKlines(info2.pair, interval2)");
     expect(app).toContain("loadDrawings(symbol2)");
-    expect(app).toContain('key={`split-${symbol2}-${interval2}`}');
+    expect(app).toContain('key={`split-${symbol2}-${interval2}-${importNonce}`}');
     expect(css).toContain(".chart-split.split-on");
     expect(css).toContain("@media (max-width:899px)");
   });
@@ -49,9 +49,9 @@ describe("v0.24.0 desktop batch wiring", () => {
     expect(makeT("en")("watchCapNote")).toContain("hourly closes");
   });
   it("version v0.24.0 EN/AR + docs, no unlimited claim", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.28.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.28.1");
-    expect(readme).toContain("v0.28.1 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.29.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.29.0");
+    expect(readme).toContain("v0.29.0 beta");
     expect(changelog).toContain("## v0.24.0");
     expect(makeT("en")("layoutsNote").toLowerCase()).not.toContain("unlimited");
   });

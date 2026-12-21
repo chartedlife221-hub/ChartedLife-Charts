@@ -13,8 +13,10 @@ export interface LayoutPane { symbol: string; interval: Interval }
 export interface ChartLayout {
   id: string;
   name: string;
-  /** 1 pane = single chart, 2 panes = split (desktop/landscape). */
+  /** 1 pane = single, 2 = split, 4 = 2x2 grid (desktop >=900px). */
   panes: LayoutPane[];
+  /** Crosshair time mirrored across panes (v0.29, additive). */
+  syncCrosshair?: boolean;
   chartType: ChartType;
   indicators: IndicatorInstance[];
   showClats: boolean;
@@ -48,7 +50,7 @@ export function validateLayouts(value: unknown): ChartLayout[] {
     if (out.length >= MAX_LAYOUTS) break;
     if (!isRecord(raw)) continue;
     const panesRaw = Array.isArray(raw.panes) ? raw.panes : [];
-    const panes = panesRaw.map(validPane).filter((p): p is LayoutPane => p !== null).slice(0, 2);
+    const panes = panesRaw.map(validPane).filter((p): p is LayoutPane => p !== null).slice(0, 4);
     if (panes.length === 0) continue;
     const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.slice(0, 80) : `layout-${out.length + 1}`;
     if (seen.has(id)) continue;
@@ -61,6 +63,7 @@ export function validateLayouts(value: unknown): ChartLayout[] {
       indicators: validateIndicatorInstances(raw.indicators) ?? [],
       showClats: raw.showClats === true,
       drawingsVisible: raw.drawingsVisible !== false,
+      ...(raw.syncCrosshair === true ? { syncCrosshair: true } : {}),
       updatedAt: typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
     });
   }
@@ -74,6 +77,7 @@ export interface LayoutCapture {
   indicators: IndicatorInstance[];
   showClats: boolean;
   drawingsVisible: boolean;
+  syncCrosshair?: boolean;
 }
 
 /** Build a layout from current state; null when the cap is reached
@@ -82,7 +86,7 @@ export function createLayout(
   existing: readonly ChartLayout[], capture: LayoutCapture, id: string, now: number,
 ): ChartLayout[] | null {
   if (existing.length >= MAX_LAYOUTS) return null;
-  const panes = capture.panes.map(validPane).filter((p): p is LayoutPane => p !== null).slice(0, 2);
+  const panes = capture.panes.map(validPane).filter((p): p is LayoutPane => p !== null).slice(0, 4);
   if (panes.length === 0) return null;
   const name = capture.name.trim().slice(0, MAX_LAYOUT_NAME) ||
     panes.map((p) => p.symbol).join(" + ");
@@ -92,6 +96,7 @@ export function createLayout(
     indicators: validateIndicatorInstances(capture.indicators) ?? [],
     showClats: capture.showClats,
     drawingsVisible: capture.drawingsVisible,
+    ...(capture.syncCrosshair ? { syncCrosshair: true } : {}),
     updatedAt: now,
   }];
 }
@@ -548,13 +553,91 @@ export function rangePresetState(
 }
 
 /** Measure readout placement: full delta/%/bars text anchored at B,
- *  flipping to the fitting side so phone never truncates it. */
+ *  flipping to the fitting side, then clamped so the whole pill
+ *  (text + 5px padding each side + border) stays inside the plot —
+ *  v0.29 right-edge defect: B itself can sit past the plot edge
+ *  (drag released over the price axis), which the flip alone missed. */
+export const MEASURE_PILL_PAD = 6;
+export const MEASURE_PILL_MARGIN = 4;
 export function measureLabelLayout(
   bx: number, textWidth: number, plotW: number, visibleLeft = 54,
 ): { x: number; align: "left" | "right" | "center" } {
-  if (bx + 8 + textWidth <= plotW) return { x: bx + 8, align: "left" };
-  if (bx - 8 - textWidth >= visibleLeft) return { x: bx - 8, align: "right" };
-  const cx = Math.max(visibleLeft + textWidth / 2,
-    Math.min(plotW - textWidth / 2, bx));
+  const pad = MEASURE_PILL_PAD;
+  const rightLimit = plotW - MEASURE_PILL_MARGIN - pad;
+  const leftLimit = visibleLeft + pad;
+  if (bx + 8 + textWidth <= rightLimit) {
+    return { x: Math.max(leftLimit, bx + 8), align: "left" };
+  }
+  if (bx - 8 - textWidth >= leftLimit) {
+    return { x: Math.min(rightLimit, bx - 8), align: "right" };
+  }
+  const cx = Math.max(leftLimit + textWidth / 2,
+    Math.min(rightLimit - textWidth / 2, bx));
   return { x: cx, align: "center" };
+}
+/** Pill hit box (expanded for touch) matching measureLabelLayout:
+ *  tapping the readout itself reselects reliably on both surfaces,
+ *  even when the pill flipped left of a short measure. */
+export function measurePillHitBox(
+  bx: number, by: number, textWidth: number, plotW: number,
+  visibleLeft = 54, expand = 10,
+): { left: number; right: number; top: number; bottom: number } {
+  const at = measureLabelLayout(bx, textWidth, plotW, visibleLeft);
+  const textLeft = at.align === "right" ? at.x - textWidth
+    : at.align === "center" ? at.x - textWidth / 2 : at.x;
+  // Baseline sits at by-6; pill spans roughly by-23..by-2.
+  return {
+    left: textLeft - MEASURE_PILL_PAD - expand,
+    right: textLeft + textWidth + MEASURE_PILL_PAD + expand,
+    top: by - 23 - expand,
+    bottom: by - 2 + expand,
+  };
+}
+
+/* ---- v0.29 4-pane grid ------------------------------------------- */
+export type PaneCount = 1 | 2 | 4;
+export const PANE_COUNTS: readonly PaneCount[] = [1, 2, 4];
+export function validatePaneCount(v: unknown, legacySplitOn?: unknown): PaneCount {
+  if (v === 1 || v === 2 || v === 4) return v;
+  return legacySplitOn === true ? 2 : 1;
+}
+/** Grid renders only where it fits (>=900px); phone stays single
+ *  honestly — the chosen count is remembered, never faked. */
+export function visiblePaneCount(count: PaneCount, widthPx: number): PaneCount {
+  return splitFits(widthPx) ? count : 1;
+}
+export const DEFAULT_GRID_PANES: readonly LayoutPane[] = [
+  { symbol: "BTCUSDT", interval: "15m" },
+  { symbol: "ETHUSDT", interval: "1h" },
+  { symbol: "XAUUSDT", interval: "15m" },
+  { symbol: "SOLUSDT", interval: "1h" },
+];
+/** Normalise stored panes to exactly 4 slots (valid kept in order,
+ *  missing/invalid filled from defaults) so grid state never holes. */
+export function normalizeGridPanes(value: unknown): LayoutPane[] {
+  const raw = Array.isArray(value) ? value : [];
+  return DEFAULT_GRID_PANES.map((def, i) => validPane(raw[i]) ?? { ...def });
+}
+export function setGridPane(
+  panes: readonly LayoutPane[], index: number, patch: Partial<LayoutPane>,
+): LayoutPane[] {
+  const base = normalizeGridPanes(panes);
+  if (index < 0 || index > 3) return base;
+  const next = validPane({ ...base[index], ...patch });
+  if (next) base[index] = next;
+  return base;
+}
+/** Unique feed subscriptions for a pane set: identical
+ *  symbol+interval panes share one stream (performance dedupe). */
+export function gridFeedKeys(panes: readonly LayoutPane[]): string[] {
+  return [...new Set(panes.map((p) => `${p.symbol}|${p.interval}`))];
+}
+/** Crosshair times per pane: source pane owns the time; others
+ *  mirror it only when sync is on (null = no synced line). */
+export function paneCrosshairTimes(
+  paneCount: PaneCount, sourceIndex: number, time: number | null,
+  sync: boolean,
+): (number | null)[] {
+  return Array.from({ length: paneCount }, (_, i) =>
+    i === sourceIndex ? time : sync ? time : null);
 }

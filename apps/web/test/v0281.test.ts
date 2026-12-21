@@ -12,11 +12,11 @@ const changelog = readFileSync(
 const v0281 = css.slice(css.indexOf("v0.28.1 monthly/range polish"));
 
 describe("v0.28.1 monthly/range polish wiring", () => {
-  it("version v0.28.1 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.28.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.28.1");
-    expect(readme).toContain("v0.28.1 beta");
-    expect(changelog).toContain("## v0.28.1");
+  it("version v0.29.0 EN/AR + docs", () => {
+    expect(makeT("en")("appVersion")).toContain("v0.29.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.29.0");
+    expect(readme).toContain("v0.29.0 beta");
+    expect(changelog).toContain("## v0.29.0");
   });
 
   it("axis/crosshair labels format by timeframe kind", () => {

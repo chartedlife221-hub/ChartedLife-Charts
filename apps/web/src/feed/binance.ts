@@ -177,7 +177,24 @@ export function marketOf(pair: string): Market {
 
 export interface KlineWindow { startTime?: number; endTime?: number; limit?: number }
 
-export async function fetchKlines(
+/** In-flight REST dedupe (v0.29 grid): panes asking for the same
+ *  pair+interval+window share one request instead of four. */
+const klinesInFlight = new Map<string, Promise<Candle[]>>();
+export function fetchKlines(
+  pair: string,
+  interval: Interval,
+  window: number | KlineWindow = {},
+): Promise<Candle[]> {
+  const key = `${pair}|${interval}|${JSON.stringify(window)}`;
+  const existing = klinesInFlight.get(key);
+  if (existing) return existing;
+  const request = fetchKlinesOnce(pair, interval, window)
+    .finally(() => { klinesInFlight.delete(key); });
+  klinesInFlight.set(key, request);
+  return request;
+}
+
+async function fetchKlinesOnce(
   pair: string,
   interval: Interval,
   window: number | KlineWindow = {},
@@ -223,8 +240,60 @@ export function isTickStale(lastTickAt: number, now: number): boolean {
   return lastTickAt > 0 && now - lastTickAt > TICK_STALE_MS;
 }
 
-/** Live kline stream with exponential-backoff reconnect. Returns a closer. */
+interface KlineSubscriber {
+  onCandle: (c: Candle) => void;
+  onStatus: (s: FeedStatus) => void;
+  onReconnect?: (() => void) | undefined;
+}
+interface SharedKlineStream {
+  subscribers: Set<KlineSubscriber>;
+  close: () => void;
+  lastStatus: FeedStatus;
+}
+/** Shared live streams (v0.29 grid): identical pair+interval panes
+ *  subscribe to ONE WebSocket; the socket closes with its last
+ *  subscriber. Status/reconnect fan out to every subscriber. */
+const sharedKlineStreams = new Map<string, SharedKlineStream>();
 export function connectKlines(
+  pair: string,
+  interval: Interval,
+  onCandle: (c: Candle) => void,
+  onStatus: (s: FeedStatus) => void,
+  onReconnect?: () => void,
+): () => void {
+  const key = `${pair}|${interval}`;
+  const subscriber: KlineSubscriber = { onCandle, onStatus, onReconnect };
+  let shared = sharedKlineStreams.get(key);
+  if (!shared) {
+    const entry: SharedKlineStream = {
+      subscribers: new Set(), close: () => undefined, lastStatus: "loading",
+    };
+    entry.close = connectKlinesOnce(pair, interval,
+      (c) => { for (const sub of entry.subscribers) sub.onCandle(c); },
+      (st) => {
+        entry.lastStatus = st;
+        for (const sub of entry.subscribers) sub.onStatus(st);
+      },
+      () => { for (const sub of entry.subscribers) sub.onReconnect?.(); });
+    sharedKlineStreams.set(key, entry);
+    shared = entry;
+  }
+  shared.subscribers.add(subscriber);
+  if (shared.subscribers.size > 1) onStatus(shared.lastStatus);
+  let closed = false;
+  return () => {
+    if (closed) return;
+    closed = true;
+    shared.subscribers.delete(subscriber);
+    if (shared.subscribers.size === 0) {
+      sharedKlineStreams.delete(key);
+      shared.close();
+    }
+  };
+}
+
+/** Live kline stream with exponential-backoff reconnect. Returns a closer. */
+function connectKlinesOnce(
   pair: string,
   interval: Interval,
   onCandle: (c: Candle) => void,

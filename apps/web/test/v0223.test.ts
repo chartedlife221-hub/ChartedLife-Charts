@@ -11,7 +11,7 @@ const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url)
 // a mismatched axis. Same class for the active timeframe.
 describe("v0.22.3 reselect no-op guards", () => {
   it("switchSymbol returns early for the current symbol, before clearing candles", () => {
-    const guard = app.indexOf("if (target.symbol === symbol)");
+    const guard = app.indexOf("if (target.symbol === symbol &&");
     const clear = app.indexOf("setCandles([]); setStatus(\"loading\"); // no stale-candle flash");
     expect(guard).toBeGreaterThan(-1);
     expect(clear).toBeGreaterThan(guard);
@@ -29,16 +29,16 @@ describe("v0.22.3 reselect no-op guards", () => {
     const clear = app.indexOf("setCandles([]);", guard);
     expect(guard).toBeGreaterThan(-1);
     expect(clear).toBeGreaterThan(guard);
-    // Favourites row + full grid + v0.28.1 segmented top bar all
+    // Favourites row + full grid + v0.29.0 segmented top bar all
     // route through the guard; no inline clear-and-setInterval remains.
-    expect(app.match(/onClick=\{\(\) => switchInterval\(i\)\}/g)).toHaveLength(2);
-    expect(app).toContain("if (i !== interval2)");
+    expect(app.match(/onClick=\{\(\) => switchInterval\(i\)\}/g)).toHaveLength(3);
+    expect(app).toContain("if (next !== interval2)");
     expect(app).not.toContain('setInterval(i); setOpenPanel(null)');
   });
 
   it("version v0.22.3 in EN/AR + changelog entry", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.28.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.28.1");
+    expect(makeT("en")("appVersion")).toContain("v0.29.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.29.0");
     expect(changelog).toContain("## v0.22.3");
     expect(changelog).toContain("reselect");
   });

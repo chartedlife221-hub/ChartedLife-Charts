@@ -19,6 +19,10 @@ import {
   RANGE_PRESETS, rangeBarsNeeded, rangeIntervalForPreset, rangePresetState, type RangePresetId,
   shortcutAction, sortWatchRows, sparklinePoints, splitFits, validateLayouts,
   validateWatchSort, type ChartLayout, type WatchSort,
+  buildDrawingsExport, mergeImportedDrawings, mergeWatchlistSymbols,
+  normalizeGridPanes, paneCrosshairTimes, parseImportText, setGridPane,
+  validatePaneCount, visiblePaneCount,
+  type ImportPreview, type LayoutPane, type PaneCount,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
@@ -95,6 +99,9 @@ const COLORS = [
 ];
 const DEFAULT_WATCHLIST = ["BTCUSDT", "ETHUSDT", "XAUUSDT", "DXY"];
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
 function loadStored(key: string): unknown {
   try {
     const raw = localStorage.getItem(key);
@@ -163,7 +170,7 @@ function syncedStateSignature(parts: {
   watchlist: unknown; alerts: unknown; style: unknown;
   indicators: unknown; showClats: unknown; lang: unknown;
   chartType?: unknown; favourites?: unknown;
-  layouts?: unknown; activeLayoutId?: unknown;
+  layouts?: unknown; activeLayoutId?: unknown; grid?: unknown;
 }): string {
   return JSON.stringify({ ...parts, drawings: collectDrawings() });
 }
@@ -172,6 +179,99 @@ function syncedStateSignature(parts: {
 function localDateTimeValue(time: number): string {
   const d = new Date(time - new Date(time).getTimezoneOffset() * 60000);
   return d.toISOString().slice(0, 16);
+}
+
+
+/** Grid panes 3/4 (v0.29): own symbol/timeframe feed + per-symbol
+ *  drawings, same honesty rules as pane 2. Identical symbol+interval
+ *  panes share one stream via the feed dedupe registry. */
+function ExtraPane(props: {
+  index: number; pane: LayoutPane; active: boolean;
+  onActivate: () => void; lang: Language;
+  tool: Tool; onToolChange: (t: Tool) => void;
+  indicators: IndicatorInstance[]; style: DrawingStyle;
+  chartType: ChartType; showSessions: boolean; drawingsVisible: boolean;
+  alerts: PriceAlert[]; onAlertLineClick: () => void;
+  catalogEntry?: CatalogEntry | undefined;
+  syncCrosshairTime: number | null;
+  onCrosshairTime: (time: number | null) => void;
+  headLabel: string;
+}) {
+  const t = makeT(props.lang);
+  const info = symbolInfo(props.pane.symbol, props.catalogEntry);
+  const [candles, setCandles] = useState<Candle[]>([]);
+  const [status, setStatus] = useState<FeedStatus>("loading");
+  const [drawings, setDrawings] = useState<Drawing[]>(() =>
+    loadDrawings(props.pane.symbol));
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  useEffect(() => {
+    setDrawings(loadDrawings(props.pane.symbol));
+    setSelectedId(null);
+  }, [props.pane.symbol]);
+  useEffect(() => {
+    if (!info.pair) { setCandles([]); setStatus("not-connected"); return; }
+    let live = true;
+    let closeWs: (() => void) | undefined;
+    setStatus("loading");
+    setCandles([]);
+    fetchKlines(info.pair, props.pane.interval)
+      .then((history) => {
+        if (!live) return;
+        setCandles(history);
+        closeWs = connectKlines(info.pair!, props.pane.interval, (c) => {
+          if (live) setCandles((prev) =>
+            mergeHistory(prev, [c], INTERVAL_MS[props.pane.interval]).candles);
+        }, (st) => { if (live) setStatus(st); }, () => { /* gap visible */ });
+      })
+      .catch(() => { if (live) setStatus("error"); });
+    return () => { live = false; closeWs?.(); };
+    // info identity changes with catalog; pair+interval are the feed key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info.pair, props.pane.interval]);
+  return (
+    <main className={`split-pane pane${props.active ? " pane-active" : ""}`}
+      onPointerDownCapture={props.onActivate}
+      aria-label={`${props.headLabel} ${info.label} ${props.pane.interval}`}>
+      <div className={`split-pane-head${props.active ? " pane-head-active" : ""}`}>
+        <strong dir="ltr">{info.label}</strong>
+        <span dir="ltr">{props.pane.interval}</span>
+        <span className={`status status-${status}`}><span className="dot" /> {t(status === "live" ? "statusLive" : status === "loading" ? "statusLoading" : status === "reconnecting" ? "statusReconnecting" : status === "error" ? "statusError" : "statusNotConnected")}</span>
+      </div>
+      {info.pair ? (
+        <ChartCanvas
+          lang={props.lang}
+          key={`grid-${props.index}-${props.pane.symbol}-${props.pane.interval}`}
+          candles={candles}
+          interval={props.pane.interval}
+          tool={props.tool}
+          onToolChange={props.onToolChange}
+          drawings={props.drawingsVisible ? drawings : []}
+          onDrawingsChange={(d) => {
+            setDrawings(d);
+            saveJson(`chartedlife.drawings.${props.pane.symbol}`, d);
+          }}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          indicators={props.indicators}
+          style={props.style}
+          feedStatus={status}
+          chartType={props.chartType}
+          showSessions={props.showSessions}
+          priceDecimals={tickSizeDecimals(info.tickSize)}
+          symbol={props.pane.symbol}
+          alerts={props.alerts}
+          onAlertLineClick={props.onAlertLineClick}
+          syncCrosshairTime={props.syncCrosshairTime}
+          onCrosshairTime={props.onCrosshairTime}
+        />
+      ) : (
+        <div className="empty">
+          <h2>{t("feedNotConnectedYet", { label: info.label })}</h2>
+          <p>{t("noFakeData")}</p>
+        </div>
+      )}
+    </main>
+  );
 }
 
 export function App() {
@@ -234,10 +334,26 @@ export function App() {
     return typeof v === "string" ? v : null;
   });
   const [layoutOpen, setLayoutOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+  const [importReplaceArmed, setImportReplaceArmed] = useState(false);
+  const [importNonce, setImportNonce] = useState(0);
   const [layoutNameDraft, setLayoutNameDraft] = useState("");
   const [renameDraft, setRenameDraft] = useState<{ id: string; name: string } | null>(null);
-  const [splitOn, setSplitOn] = useState<boolean>(() =>
-    INITIAL_SHARE?.symbol2 !== undefined || loadStored("chartedlife.splitOn") === true);
+  // v0.29 grid: 1/2/4 panes (desktop >=900px; phone single).
+  // Migrates the legacy splitOn boolean; layouts carry panes+sync.
+  const [paneCount, setPaneCount] = useState<PaneCount>(() =>
+    INITIAL_SHARE?.symbol2 !== undefined ? 2
+      : validatePaneCount(loadStored("chartedlife.paneCount"),
+        loadStored("chartedlife.splitOn")));
+  const splitOn = paneCount > 1;
+  const [syncCrosshair, setSyncCrosshair] = useState<boolean>(() =>
+    loadStored("chartedlife.syncCrosshair") === true);
+  const [crosshairSync, setCrosshairSync] = useState<
+    { time: number | null; source: number }>({ time: null, source: 0 });
+  const [extraPanes, setExtraPanes] = useState<LayoutPane[]>(() =>
+    normalizeGridPanes(loadStored("chartedlife.gridPanes")).slice(2));
   const [symbol2, setSymbol2] = useState<string>(() =>
     INITIAL_SHARE?.symbol2 ?? (typeof loadStored("chartedlife.symbol2") === "string"
       ? (loadStored("chartedlife.symbol2") as string) : "ETHUSDT"));
@@ -265,7 +381,7 @@ export function App() {
     defaultDockTab(typeof window !== "undefined" ? window.innerWidth : 0,
       validateDockTab(loadStored("chartedlife.dockTab"))));
   const [focusMode, setFocusMode] = useState(false);
-  const [activePane, setActivePane] = useState<1 | 2>(1);
+  const [activePane, setActivePane] = useState(1);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [sparks, setSparks] = useState<Record<string, number[]>>({});
   const [wideViewport, setWideViewport] = useState<boolean>(() =>
@@ -278,6 +394,30 @@ export function App() {
   const updateLayouts = useCallback((next: ChartLayout[]) => {
     setLayouts(next);
     saveJson("chartedlife.layouts", next);
+  }, []);
+  const choosePaneCount = useCallback((next: PaneCount) => {
+    setPaneCount(next);
+    saveJson("chartedlife.paneCount", next);
+    saveJson("chartedlife.splitOn", next > 1);
+    if (next === 1) setActivePane(1);
+  }, []);
+  const updateExtraPane = useCallback((index: number, patch: Partial<LayoutPane>) => {
+    setExtraPanes((prev) => {
+      const all = setGridPane(
+        [{ symbol: "BTCUSDT", interval: "15m" },
+         { symbol: "ETHUSDT", interval: "1h" }, ...prev], index, patch);
+      const next = all.slice(2);
+      saveJson("chartedlife.gridPanes",
+        [{ symbol: "BTCUSDT", interval: "15m" },
+         { symbol: "ETHUSDT", interval: "1h" }, ...next]);
+      return next;
+    });
+  }, []);
+  const reportCrosshair = useCallback((source: number, time: number | null) => {
+    setCrosshairSync((prev) =>
+      time === null && prev.source !== source ? prev
+        : prev.time === time && prev.source === source ? prev
+        : { time, source });
   }, []);
   // Visible sync state (outside profile) + ticker-stream honesty.
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced" | "error" | "paused">("idle");
@@ -530,6 +670,27 @@ export function App() {
   const info = useMemo(() => symbolInfo(symbol, catalogBySymbol.get(symbol)), [symbol, catalogBySymbol]);
   const info2 = useMemo(() => symbolInfo(symbol2, catalogBySymbol.get(symbol2)), [symbol2, catalogBySymbol]);
   const splitActive = splitOn && wideViewport;
+  const gridPanesAll: LayoutPane[] = [
+    { symbol, interval }, { symbol: symbol2, interval: interval2 },
+    ...extraPanes,
+  ];
+  const gridVisible = visiblePaneCount(paneCount,
+    wideViewport ? 900 : 0);
+  const gridState = useMemo(() => ({
+    paneCount,
+    panes: [{ symbol, interval }, { symbol: symbol2, interval: interval2 },
+      ...extraPanes],
+    syncCrosshair,
+  }), [paneCount, symbol, interval, symbol2, interval2, extraPanes,
+    syncCrosshair]);
+  const crosshairTimes = paneCrosshairTimes(
+    gridVisible, crosshairSync.source, crosshairSync.time, syncCrosshair);
+  const activePaneInfo = splitActive && activePane > 1
+    ? symbolInfo(gridPanesAll[activePane - 1]?.symbol ?? symbol,
+        catalogBySymbol.get(gridPanesAll[activePane - 1]?.symbol ?? symbol))
+    : info;
+  const activePaneInterval = splitActive && activePane > 1
+    ? (gridPanesAll[activePane - 1]?.interval ?? interval) : interval;
   // Second pane drawings: same per-symbol storage as the primary.
   useEffect(() => {
     setDrawings2(loadDrawings(symbol2));
@@ -541,7 +702,7 @@ export function App() {
   }, [symbol2]);
   // Second pane feed: independent symbol/interval, same honesty rules.
   useEffect(() => {
-    if (!splitOn) return;
+    if (!splitActive) return;
     if (!info2.pair) { setCandles2([]); setStatus2("not-connected"); return; }
     let live = true;
     let closeWs: (() => void) | undefined;
@@ -557,7 +718,7 @@ export function App() {
       })
       .catch(() => { if (live) setStatus2("error"); });
     return () => { live = false; closeWs?.(); };
-  }, [splitOn, info2, interval2]);
+  }, [splitActive, info2, interval2]);
   const activeLayout = layouts.find((l) => l.id === activeLayoutId) ?? null;
   // Bar Replay: snapshot of candles taken on entry. The chart, EMA/RSI/
   // ATR and CLATS marks all read only the visible slice of this snapshot,
@@ -716,8 +877,8 @@ export function App() {
   // unchanged, debounced pushes are suppressed (see signature helper).
   const pushHoldRef = useRef<{ userId: string; signature: string } | null>(null);
   const cloudRevRef = useRef<number | undefined>(undefined);
-  const stateRef = useRef({ watchlist, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId });
-  stateRef.current = { watchlist, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId };
+  const stateRef = useRef({ watchlist, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState });
+  stateRef.current = { watchlist, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState };
   // L2: on sign-in, cloud wins if present; first time, import this
   // device — unless this account deleted its cloud data on this
   // device (tombstone), in which case import is suppressed.
@@ -771,6 +932,18 @@ export function App() {
               setActiveLayoutId(aid && cloudLayouts.some((l) => l.id === aid) ? aid : null);
               saveJson("chartedlife.activeLayoutId", aid);
             }
+            if (isRecord(st.grid)) {
+              const cloudPanes = normalizeGridPanes(st.grid.panes);
+              choosePaneCount(validatePaneCount(st.grid.paneCount));
+              setSymbol2(cloudPanes[1]!.symbol);
+              setInterval2(cloudPanes[1]!.interval);
+              saveJson("chartedlife.symbol2", cloudPanes[1]!.symbol);
+              setExtraPanes(cloudPanes.slice(2));
+              saveJson("chartedlife.gridPanes", cloudPanes);
+              const sync = st.grid.syncCrosshair === true;
+              setSyncCrosshair(sync);
+              saveJson("chartedlife.syncCrosshair", sync);
+            }
             if (st.language !== undefined && !langDirtyRef.current) {
               const cloudLang = validateLanguage(st.language);
               setLang(cloudLang);
@@ -795,7 +968,7 @@ export function App() {
           const cur = stateRef.current;
           cloudRevRef.current = await pushCloudState(cloudUser.id, {
             watchlist: cur.watchlist, drawings: collectDrawings(), alerts: cur.alerts,
-            settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang, chartType: cur.chartType, favourites: cur.favourites, layouts: cur.layouts, activeLayoutId: cur.activeLayoutId },
+            settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang, chartType: cur.chartType, favourites: cur.favourites, layouts: cur.layouts, activeLayoutId: cur.activeLayoutId, grid: cur.grid },
           }, cloudRevRef.current);
           clearCloudDeletedFor(cloudUser.id);
           if (!cancelled) { setSyncStatus("synced"); setSyncMsg(t("importedDevice")); }
@@ -825,7 +998,7 @@ export function App() {
   useEffect(() => {
     if (!cloudUser || syncReadyRef.current !== cloudUser.id) return;
     const signature = syncedStateSignature(
-      { watchlist, alerts, style, indicators, showClats, lang, chartType, favourites, layouts, activeLayoutId });
+      { watchlist, alerts, style, indicators, showClats, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState });
     const hold = pushHoldRef.current;
     if (hold?.userId === cloudUser.id && hold.signature === signature) return;
     const timer = setTimeout(() => {
@@ -838,7 +1011,7 @@ export function App() {
       setSyncStatus("syncing");
       void pushCloudState(cloudUser.id, {
         watchlist, drawings: collectDrawings(), alerts,
-        settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, layouts, activeLayoutId },
+        settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, layouts, activeLayoutId, grid: gridState },
       }, cloudRevRef.current).then((rev) => {
         cloudRevRef.current = rev;
         if (pushHoldRef.current?.userId === cloudUser.id) {
@@ -850,7 +1023,7 @@ export function App() {
       }).catch((e: unknown) => { setSyncStatus("error"); setSyncMsg(e instanceof SyncConflictError ? t("syncConflict") : t("syncFailed")); });
     }, 1200);
     return () => clearTimeout(timer);
-  }, [cloudUser, watchlist, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, syncRetryNonce, t]);
+  }, [cloudUser, watchlist, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, gridState, syncRetryNonce, t]);
 
   const retrySync = useCallback(() => {
     // Initial sync failed: allow it to run again. Push failed: the
@@ -1100,6 +1273,10 @@ export function App() {
             }
             return;
           }
+          if (splitActive && activePane > 2) {
+            updateExtraPane(activePane - 1, { interval: action.interval });
+            return;
+          }
           if (action.interval !== interval) {
             exitReplay();
             setCandles([]); setStatus("loading"); setInterval(action.interval);
@@ -1145,7 +1322,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, dockTab, closeDock, sortMenuOpen]);
+  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, updateExtraPane, dockTab, closeDock, sortMenuOpen]);
 
   // Fetch/refresh the spot catalog when search opens (or landing on a
   // catalog-only pair) and the cache is stale/absent. The ref is an
@@ -1153,7 +1330,8 @@ export function App() {
   // search retries; after success the fresh 6h cache gates refetch.
   // No fetch on plain chart view of a builtin.
   useEffect(() => {
-    const needsCatalog = searchOpen || !SYMBOLS.some((s) => s.symbol === symbol);
+    const needsCatalog = searchOpen || importOpen
+      || !SYMBOLS.some((s) => s.symbol === symbol);
     if (!needsCatalog || catalogFetchRef.current) return;
     const cached = validateCatalogCache(loadStored("chartedlife.catalog.v1"));
     if (catalogCacheIsFresh(cached, Date.now())) return;
@@ -1169,7 +1347,7 @@ export function App() {
       })
       .catch(() => setCatalogFailed(true))
       .finally(() => { catalogFetchRef.current = false; });
-  }, [searchOpen, symbol]);
+  }, [searchOpen, importOpen, symbol]);
 
   // Share-link landing (initial hash or pasted hash) on an unverified
   // symbol — typed pair or XAUT — validates it against Binance right
@@ -1238,7 +1416,7 @@ export function App() {
 
   const switchSymbol = useCallback(async (target: SymbolInfo) => {
     setSearchError(null);
-    if (target.symbol === symbol) {
+    if (target.symbol === symbol && !(splitActive && activePane > 1)) {
       // Re-selecting the current symbol must be a no-op for data:
       // clearing candles here would never reload, because the feed
       // effect is keyed on symbol/interval and neither changes —
@@ -1269,6 +1447,20 @@ export function App() {
       saveJson("chartedlife.recentSymbols", next);
       return next;
     });
+    // Active grid pane owns search: panes 2-4 change in place,
+    // primary (and replay) untouched.
+    if (splitActive && activePane > 1) {
+      if (activePane === 2) {
+        setCandles2([]); setStatus2("loading");
+        setSymbol2(target.symbol);
+        saveJson("chartedlife.symbol2", target.symbol);
+      } else {
+        updateExtraPane(activePane - 1, { symbol: target.symbol });
+      }
+      setSearchOpen(false); setSearchExpanded(false); setQuery("");
+      setWatchlistOpen(false);
+      return;
+    }
     exitReplay(); // symbol switch always returns to live first
     setCandles([]); setStatus("loading"); // no stale-candle flash under new label
     setSymbol(target.symbol);
@@ -1276,10 +1468,20 @@ export function App() {
     setSearchExpanded(false);
     setQuery("");
     setWatchlistOpen(false);
-  }, [exitReplay, validated, markValidated, t, symbol]);
+  }, [exitReplay, validated, markValidated, t, symbol, splitActive, activePane, updateExtraPane]);
 
   const switchInterval = useCallback((next: Interval) => {
     setOpenPanel(null);
+    if (splitActive && activePane === 2) {
+      if (next !== interval2) {
+        setCandles2([]); setStatus2("loading"); setInterval2(next);
+      }
+      return;
+    }
+    if (splitActive && activePane > 2) {
+      updateExtraPane(activePane - 1, { interval: next });
+      return;
+    }
     if (!pendingRangeRef.current) { setActiveRange(null); setRangeNote(null); }
     exitReplay();
     // Same no-op guard as switchSymbol: clearing candles for the
@@ -1289,7 +1491,7 @@ export function App() {
     setCandles([]);
     setStatus("loading");
     setInterval(next);
-  }, [exitReplay, interval]);
+  }, [exitReplay, interval, splitActive, activePane, interval2, updateExtraPane]);
 
   const applyLayout = useCallback((layout: ChartLayout) => {
     exitReplay();
@@ -1297,17 +1499,23 @@ export function App() {
     if (!primary) return;
     if (primary.symbol !== symbol) { setCandles([]); setStatus("loading"); setSymbol(primary.symbol); }
     if (primary.interval !== interval) { setCandles([]); setStatus("loading"); setInterval(primary.interval); }
+    const count: PaneCount = layout.panes.length >= 4 ? 4
+      : layout.panes.length === 2 ? 2 : 1;
     if (second) {
       setCandles2([]); setStatus2("loading");
       setSymbol2(second.symbol);
       setInterval2(second.interval);
-      setSplitOn(true);
-      saveJson("chartedlife.splitOn", true);
       saveJson("chartedlife.symbol2", second.symbol);
-    } else {
-      setSplitOn(false);
-      saveJson("chartedlife.splitOn", false);
     }
+    if (count === 4) {
+      const all = normalizeGridPanes(layout.panes);
+      setExtraPanes(all.slice(2));
+      saveJson("chartedlife.gridPanes", all);
+    }
+    choosePaneCount(count);
+    const sync = layout.syncCrosshair === true;
+    setSyncCrosshair(sync);
+    saveJson("chartedlife.syncCrosshair", sync);
     chooseChartType(layout.chartType);
     updateIndicators(() => layout.indicators);
     setShowClats(layout.showClats);
@@ -1316,16 +1524,14 @@ export function App() {
     setActiveLayoutId(layout.id);
     saveJson("chartedlife.activeLayoutId", layout.id);
     setLayoutOpen(false);
-    if (second && !splitFits(window.innerWidth)) showNotice(t("splitPhoneNote"));
-  }, [exitReplay, symbol, interval, chooseChartType, updateIndicators, showNotice, t]);
+    if (second && !splitFits(window.innerWidth)) showNotice(t("gridPhoneNote"));
+  }, [exitReplay, symbol, interval, chooseChartType, updateIndicators, choosePaneCount, showNotice, t]);
 
   const saveCurrentLayout = useCallback(() => {
-    const panes = splitOn
-      ? [{ symbol, interval }, { symbol: symbol2, interval: interval2 }]
-      : [{ symbol, interval }];
+    const panes = gridPanesAll.slice(0, paneCount);
     const next = createLayout(layouts, {
       name: layoutNameDraft, panes, chartType, indicators,
-      showClats, drawingsVisible,
+      showClats, drawingsVisible, syncCrosshair,
     }, crypto.randomUUID(), Date.now());
     if (!next) { showNotice(t("layoutLimit")); return; }
     updateLayouts(next);
@@ -1334,7 +1540,7 @@ export function App() {
     saveJson("chartedlife.activeLayoutId", saved.id);
     setLayoutNameDraft("");
     showNotice(t("layoutSaved", { name: saved.name }));
-  }, [layouts, layoutNameDraft, splitOn, symbol, interval, symbol2, interval2,
+  }, [layouts, layoutNameDraft, gridPanesAll, paneCount, syncCrosshair,
     chartType, indicators, showClats, drawingsVisible, updateLayouts, showNotice, t]);
 
   const toggleWatchlist = useCallback((sym: string) => {
@@ -1368,13 +1574,84 @@ export function App() {
       app: "ChartedLife Charts", exportedAt: new Date().toISOString(),
       account: cloudUser?.email ?? null, localProfile: profile || null,
       watchlist, drawings: collectDrawings(), alerts, layouts, activeLayoutId,
-      settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites },
+      settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, grid: gridState },
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url; a.download = "chartedlife-my-data.json"; a.click();
     URL.revokeObjectURL(url);
-  }, [cloudUser, profile, watchlist, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId]);
+  }, [cloudUser, profile, watchlist, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, gridState]);
+  const knownImportSymbols = useCallback(() => new Set([
+    ...SYMBOLS.map((x) => x.symbol), ...catalog.map((e) => e.symbol),
+  ]), [catalog]);
+  const previewImport = useCallback((text: string) => {
+    setImportReplaceArmed(false);
+    setImportPreview(parseImportText(text, knownImportSymbols()));
+  }, [knownImportSymbols]);
+  const exportDrawingsJson = useCallback(() => {
+    const data = buildDrawingsExport(symbol, drawings, new Date().toISOString());
+    const url = URL.createObjectURL(new Blob(
+      [JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `chartedlife-drawings-${symbol}.json`; a.click();
+    URL.revokeObjectURL(url);
+  }, [symbol, drawings]);
+  /** Apply a previewed import. Drawings merge unless mode=replace,
+   *  which the UI only reaches after a separate confirmation. */
+  const applyImport = useCallback((mode: "merge" | "replace") => {
+    const preview = importPreview;
+    if (!preview) return;
+    const parts: string[] = [];
+    if (preview.kind === "watchlist") {
+      const merged = mergeWatchlistSymbols(
+        watchlist, preview.mapped.map((m) => m.symbol));
+      setWatchlist(merged.watchlist);
+      parts.push(`${merged.added} watchlist`);
+    } else {
+      let added = 0;
+      for (const [sym, imported] of Object.entries(preview.drawingsBySymbol)) {
+        const existing = loadDrawings(sym);
+        const next = mode === "replace" ? imported
+          : mergeImportedDrawings(existing, imported).drawings;
+        added += mode === "replace" ? imported.length
+          : next.length - existing.length;
+        saveJson(`chartedlife.drawings.${sym}`, next);
+        if (sym === symbol) { setDrawings(next); setSelectedId(null); }
+        if (sym === symbol2) { setDrawings2(next); setSelected2Id(null); }
+      }
+      setImportNonce((n) => n + 1);
+      parts.push(`${added} drawings (${mode})`);
+      if (preview.kind === "charts-export") {
+        if (preview.watchlist.length > 0) {
+          const merged = mergeWatchlistSymbols(watchlist, preview.watchlist);
+          setWatchlist(merged.watchlist);
+          parts.push(`${merged.added} watchlist`);
+        }
+        if (preview.layouts.length > 0) {
+          const ids = new Set(layouts.map((l) => l.id));
+          const fresh = preview.layouts.filter((l) => !ids.has(l.id));
+          const nextLayouts = [...layouts, ...fresh].slice(0, MAX_LAYOUTS);
+          updateLayouts(nextLayouts);
+          parts.push(`${nextLayouts.length - layouts.length} layouts`);
+        }
+        if (preview.alerts.length > 0) {
+          const ids = new Set(alerts.map((a) => a.id));
+          const fresh = preview.alerts.filter((a) => !ids.has(a.id));
+          if (fresh.length > 0) setAlerts((prev) => [...prev, ...fresh]);
+          parts.push(`${fresh.length} alerts`);
+        }
+        if (preview.indicators) updateIndicators(() => preview.indicators!);
+        if (preview.chartType) chooseChartType(preview.chartType);
+      }
+    }
+    setImportPreview(null);
+    setImportText("");
+    setImportReplaceArmed(false);
+    setImportOpen(false);
+    showNotice(t("importDone", { summary: parts.join(" · ") }));
+  }, [importPreview, watchlist, symbol, symbol2, layouts, alerts,
+    updateLayouts, updateIndicators, chooseChartType, showNotice, t]);
+
   const deleteMyCloudData = useCallback(async () => {
     if (!cloudUser) return;
     try {
@@ -2110,9 +2387,9 @@ export function App() {
           title={t("searchSymbol")}
         >
           <span className="brand-mark" aria-hidden="true">✦ ChartedLife</span>
-          <strong dir="ltr">{(splitActive && activePane === 2 ? info2 : info).label}{lowLiqBadge(splitActive && activePane === 2 ? info2 : info)}</strong>
-          <span dir="ltr">{splitActive && activePane === 2 ? interval2 : interval}{splitActive && activePane === 2
-            ? (info2.pair && tickers[info2.pair] ? ` · ${fmtTick(tickers[info2.pair]!.price, info2.tickSize)}` : "")
+          <strong dir="ltr">{activePaneInfo.label}{lowLiqBadge(activePaneInfo)}</strong>
+          <span dir="ltr">{activePaneInterval}{splitActive && activePane > 1
+            ? (activePaneInfo.pair && tickers[activePaneInfo.pair] ? ` · ${fmtTick(tickers[activePaneInfo.pair]!.price, activePaneInfo.tickSize)}` : "")
             : (last ? ` · ${fmtTick(last.close, info.tickSize)}` : "")}</span>
           {currentTicker && (
             <span dir="ltr" className={`topbar-chg ${currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}`}>
@@ -2247,13 +2524,9 @@ export function App() {
           <nav className="tf-seg" aria-label={t("timeframe")}>
             {(["1m", "5m", "15m", "1h", "4h", "1d", "1w", "1M"] as const).map((i) => (
               <button key={i} type="button" dir="ltr"
-                className={i === (splitActive && activePane === 2 ? interval2 : interval) ? "tf-seg-btn active" : "tf-seg-btn"}
-                aria-pressed={i === (splitActive && activePane === 2 ? interval2 : interval)}
-                onClick={() => {
-                  if (splitActive && activePane === 2) {
-                    if (i !== interval2) { setCandles2([]); setStatus2("loading"); setInterval2(i); }
-                  } else switchInterval(i);
-                }}>{i}</button>
+                className={i === activePaneInterval ? "tf-seg-btn active" : "tf-seg-btn"}
+                aria-pressed={i === activePaneInterval}
+                onClick={() => switchInterval(i)}>{i}</button>
             ))}
             <button type="button" className="tf-seg-btn" aria-haspopup="true"
               aria-expanded={openPanel === "timeframe"}
@@ -2273,14 +2546,15 @@ export function App() {
           </button>
           <span className="topbar-spacer" />
           <button type="button" className={splitOn ? "topbar-ghost active" : "topbar-ghost"}
-            aria-pressed={splitOn} title={t("splitView")} aria-label={t("splitView")}
+            aria-pressed={splitOn} title={t("gridView")} aria-label={t("gridView")}
             onClick={() => {
-              const next = !splitOn;
-              setSplitOn(next);
-              saveJson("chartedlife.splitOn", next);
-              if (next && !wideViewport) showNotice(t("splitPhoneNote"));
+              const next: PaneCount = paneCount === 1 ? 2
+                : paneCount === 2 ? 4 : 1;
+              choosePaneCount(next);
+              if (next > 1 && !wideViewport) showNotice(t("gridPhoneNote"));
             }}>
             <Icon name="layouts" size={16} />
+            <span className="topbar-count" dir="ltr">{paneCount}</span>
           </button>
           <button type="button" className={alertsOpen || dockTab === "alerts" ? "topbar-ghost active" : "topbar-ghost"}
             aria-expanded={alertsOpen} title={t("freeAlerts")}
@@ -2436,6 +2710,8 @@ export function App() {
               <p>{t("signedInBody")}</p>
               {syncMsg && <p role="status">{syncMsg.replace(/\.$/, "")}{syncAt ? ` ${new Date(syncAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}` : ""}</p>}
               <button className="option" onClick={exportMyData}>{t("exportData")}</button>
+              <button className="option" onClick={() => { setProfileOpen(false); setImportOpen(true); }}>{t("importData")}</button>
+              <button className="option" onClick={exportDrawingsJson}>{t("exportDrawings", { label: info.label })}</button>
               <button className="option" onClick={() => { void signOutCloud(); setProfileOpen(false); }}>{t("signOut")}</button>
               {!confirmDelete ? (
                 <button className="danger-link" onClick={() => setConfirmDelete(true)}>{t("deleteCloud")}</button>
@@ -2481,7 +2757,11 @@ export function App() {
               {profile && <button className="option" onClick={signOutLocal}>{t("signOutLocal", { name: profile })}</button>}
             </>
           )}
-          {!cloudUser && <button className="option" onClick={exportMyData}>{t("exportData")}</button>}
+          {!cloudUser && (<>
+            <button className="option" onClick={exportMyData}>{t("exportData")}</button>
+            <button className="option" onClick={() => { setProfileOpen(false); setImportOpen(true); }}>{t("importData")}</button>
+            <button className="option" onClick={exportDrawingsJson}>{t("exportDrawings", { label: info.label })}</button>
+          </>)}
           <a className="option beta-feedback-link" href="https://docs.google.com/forms/d/e/1FAIpQLScgv9u2osU2Feco8KGE_eftrNQ2nWiD78P1Qs9sJ8r3DbP2Hg/viewform" target="_blank" rel="noreferrer">
             {t("betaFeedback")}
           </a>
@@ -2499,6 +2779,101 @@ export function App() {
         </div>
       )}
 
+
+      {importOpen && (
+        <div className="profile-panel import-panel" role="dialog" aria-label={t("importTitle")}>
+          <div className="drawer-head">
+            <strong>{t("importTitle")}</strong>
+            <button className="icon-btn drawer-close" aria-label={t("closePanel")}
+              onClick={() => setImportOpen(false)}><Icon name="close" size={18} /></button>
+          </div>
+          <p className="plan-note">{t("importNote")}</p>
+          <p className="plan-note">{t("importCatalogNote")}</p>
+          <label className="option import-file">
+            {t("importFile")}
+            <input type="file" accept=".json,.csv,.txt,application/json,text/csv,text/plain"
+              aria-label={t("importFile")}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                void file.text().then((text) => {
+                  setImportText(text);
+                  previewImport(text);
+                });
+              }} />
+          </label>
+          <textarea className="import-text" dir="ltr" rows={6}
+            value={importText}
+            placeholder={t("importPastePlaceholder")}
+            aria-label={t("importTitle")}
+            onChange={(e) => {
+              setImportText(e.target.value);
+              setImportPreview(null);
+              setImportReplaceArmed(false);
+            }} />
+          <button className="option selected" disabled={!importText.trim()}
+            onClick={() => previewImport(importText)}>
+            {t("importPreviewBtn")}
+          </button>
+          {importText.trim() && importPreview === null && (
+            <p className="plan-note" role="status">{t("importNothing")}</p>
+          )}
+          {importPreview?.kind === "watchlist" && (
+            <div className="import-preview" role="status">
+              <p>{t("importMapped", { n: importPreview.mapped.length })}</p>
+              <p dir="ltr">{importPreview.mapped.map((m) => m.symbol).join(", ")}</p>
+              {importPreview.unmapped.length > 0 && (
+                <p>{t("importUnmapped",
+                  { list: importPreview.unmapped.join(", ") })}</p>
+              )}
+              <button className="option selected"
+                disabled={importPreview.mapped.length === 0}
+                onClick={() => applyImport("merge")}>
+                {t("importApplyMerge")}
+              </button>
+            </div>
+          )}
+          {importPreview && importPreview.kind !== "watchlist" && (
+            <div className="import-preview" role="status">
+              <p>{t("importDrawingsSummary", {
+                n: importPreview.drawingCount,
+                s: Object.keys(importPreview.drawingsBySymbol).length,
+              })}</p>
+              {importPreview.kind === "charts-export" && (
+                <p>{t("importLayoutsAlerts", {
+                  l: importPreview.layouts.length,
+                  a: importPreview.alerts.length,
+                  w: importPreview.watchlist.length,
+                })}</p>
+              )}
+              {(() => {
+                const conflicts = Object.keys(importPreview.drawingsBySymbol)
+                  .filter((sym) => loadDrawings(sym).length > 0);
+                return conflicts.length > 0 ? (
+                  <p>{t("importExistingNote",
+                    { list: conflicts.join(", ") })}</p>
+                ) : null;
+              })()}
+              <button className="option selected"
+                onClick={() => applyImport("merge")}>
+                {t("importApplyMerge")}
+              </button>
+              {!importReplaceArmed ? (
+                <button className="option"
+                  onClick={() => setImportReplaceArmed(true)}>
+                  {t("importReplaceDrawings")}
+                </button>
+              ) : (
+                <button className="option danger"
+                  onClick={() => applyImport("replace")}>
+                  {t("importReplaceConfirm")}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       {layoutOpen && (
         <div className="profile-panel layout-panel" role="dialog" aria-label={t("layouts")}>
           <div className="drawer-head">
@@ -2506,32 +2881,70 @@ export function App() {
             <button className="icon-btn drawer-close" aria-label={t("closePanelNamed", { name: t("layouts") })} onClick={() => { if (wideViewport) closeDock(); else setLayoutOpen(false); }}><Icon name="close" size={18} /></button>
           </div>
           <p className="plan-note">{t("layoutsNote")}</p>
-          <button
-            className={splitOn ? "option on" : "option"}
-            aria-pressed={splitOn}
-            onClick={() => {
-              const next = !splitOn;
-              setSplitOn(next);
-              saveJson("chartedlife.splitOn", next);
-              if (next && !wideViewport) showNotice(t("splitPhoneNote"));
-            }}
-          >
-            {t("splitView")}{splitOn ? ` ✓ · ${info2.label} ${interval2}` : ""}
-          </button>
-          {splitOn && (
-            <div className="layout-second">
-              <span>{t("secondChart")}</span>
-              <select aria-label={t("secondChart")} value={symbol2}
-                onChange={(e) => { setCandles2([]); setStatus2("loading"); setSymbol2(e.target.value); saveJson("chartedlife.symbol2", e.target.value); }}>
-                {[...new Set([symbol2, ...watchlist, ...SYMBOLS.map((x) => x.symbol)])].map((sym) => (
+          <div className="panel-group-label">{t("gridView")}</div>
+          <div className="grid-count-row" role="group" aria-label={t("gridView")}>
+            {([1, 2, 4] as const).map((count) => (
+              <button key={count} type="button"
+                className={paneCount === count ? "option selected" : "option"}
+                aria-pressed={paneCount === count}
+                onClick={() => {
+                  choosePaneCount(count);
+                  if (count > 1 && !wideViewport) {
+                    showNotice(t("gridPhoneNote"));
+                  }
+                }}>
+                {t(count === 1 ? "gridSingle" : count === 2 ? "gridSplit" : "gridFour")}
+              </button>
+            ))}
+          </div>
+          {paneCount > 1 && !wideViewport && (
+            <p className="plan-note">{t("gridPhoneNote")}</p>
+          )}
+          {gridPanesAll.slice(1, paneCount).map((pane, i) => (
+            <div className="layout-second" key={i + 2}>
+              <span>{t("paneChart", { n: i + 2 })}</span>
+              <select aria-label={t("paneChart", { n: i + 2 })} value={pane.symbol}
+                onChange={(e) => {
+                  if (i === 0) {
+                    setCandles2([]); setStatus2("loading");
+                    setSymbol2(e.target.value);
+                    saveJson("chartedlife.symbol2", e.target.value);
+                  } else {
+                    updateExtraPane(i + 1, { symbol: e.target.value });
+                  }
+                }}>
+                {[...new Set([pane.symbol, ...watchlist,
+                  ...SYMBOLS.map((x) => x.symbol)])].map((sym) => (
                   <option key={sym} value={sym}>{symbolInfo(sym).label}</option>
                 ))}
               </select>
-              <select aria-label={t("timeframe")} value={interval2}
-                onChange={(e) => { setCandles2([]); setStatus2("loading"); setInterval2(e.target.value as Interval); }}>
-                {INTERVALS.map((i) => <option key={i} value={i}>{i}</option>)}
+              <select aria-label={t("timeframe")} value={pane.interval}
+                onChange={(e) => {
+                  if (i === 0) {
+                    setCandles2([]); setStatus2("loading");
+                    setInterval2(e.target.value as Interval);
+                  } else {
+                    updateExtraPane(i + 1,
+                      { interval: e.target.value as Interval });
+                  }
+                }}>
+                {INTERVALS.map((iv) => <option key={iv} value={iv}>{iv}</option>)}
               </select>
             </div>
+          ))}
+          {paneCount > 1 && (
+            <button
+              className={syncCrosshair ? "option on" : "option"}
+              aria-pressed={syncCrosshair}
+              onClick={() => {
+                const next = !syncCrosshair;
+                setSyncCrosshair(next);
+                saveJson("chartedlife.syncCrosshair", next);
+              }}
+            >
+              {t("syncCrosshair")}{syncCrosshair ? " ✓" : ""}
+              <small className="option-sub">{t("syncCrosshairNote")}</small>
+            </button>
           )}
           <button
             className={drawingsVisible ? "option on" : "option"}
@@ -2658,7 +3071,7 @@ export function App() {
                 <div className="panel-group-label">{t("favourites")}</div>
                 <div className="panel-grid">
                   {favourites.intervals.map((i) => (
-                    <button key={i} className={i === interval ? "option selected" : "option"}
+                    <button key={i} className={i === activePaneInterval ? "option selected" : "option"}
                       onClick={() => switchInterval(i)}>
                       ★ {i}
                     </button>
@@ -2670,7 +3083,7 @@ export function App() {
               {INTERVALS.map((i) => (
                 <span key={i} className="fav-cell">
                   <button
-                    className={i === interval ? "option selected" : "option"}
+                    className={i === activePaneInterval ? "option selected" : "option"}
                     onClick={() => switchInterval(i)}
                   >
                     {i}
@@ -2932,7 +3345,9 @@ export function App() {
         </div>
       )}
       <div className="content">
-        <div className={splitActive ? "chart-split split-on" : "chart-split"}>
+        <div className={splitActive
+          ? `chart-split split-on${gridVisible === 4 ? " grid-4" : ""}`
+          : "chart-split"}>
         <main
           onPointerDownCapture={(e) => {
             if (splitActive) setActivePane(1);
@@ -2994,6 +3409,9 @@ export function App() {
                 if (wideViewport) openDock("alerts");
                 else { setAlertsOpen(true); setOpenPanel(null); }
               }}
+              syncCrosshairTime={crosshairSync.source === 0
+                ? null : crosshairTimes[0] ?? null}
+              onCrosshairTime={(time) => reportCrosshair(0, time)}
             />
           ) : (
             <div className="empty">
@@ -3382,7 +3800,7 @@ export function App() {
             {info2.pair ? (
               <ChartCanvas
                 lang={lang}
-                key={`split-${symbol2}-${interval2}`}
+                key={`split-${symbol2}-${interval2}-${importNonce}`}
                 candles={candles2}
                 interval={interval2}
                 tool={tool}
@@ -3400,6 +3818,9 @@ export function App() {
                 symbol={symbol2}
                 alerts={alerts}
                 onAlertLineClick={() => openDock("alerts")}
+                syncCrosshairTime={crosshairSync.source === 1
+                  ? null : crosshairTimes[1] ?? null}
+                onCrosshairTime={(time) => reportCrosshair(1, time)}
               />
             ) : (
               <div className="empty">
@@ -3409,6 +3830,30 @@ export function App() {
             )}
           </main>
         )}
+        {splitActive && gridVisible === 4 && extraPanes.map((pane, i) => (
+          <ExtraPane
+            key={`extra-${i + 3}-${importNonce}`}
+            index={i + 2}
+            pane={pane}
+            active={activePane === i + 3}
+            onActivate={() => setActivePane(i + 3)}
+            lang={lang}
+            tool={tool}
+            onToolChange={setTool}
+            indicators={indicators}
+            style={style}
+            chartType={chartType}
+            showSessions={showSessions}
+            drawingsVisible={drawingsVisible}
+            alerts={alerts}
+            onAlertLineClick={() => openDock("alerts")}
+            catalogEntry={catalogBySymbol.get(pane.symbol)}
+            syncCrosshairTime={crosshairSync.source === i + 2
+              ? null : crosshairTimes[i + 2] ?? null}
+            onCrosshairTime={(time) => reportCrosshair(i + 2, time)}
+            headLabel={t("paneChart", { n: i + 3 })}
+          />
+        ))}
         </div>
 
         {((wideViewport && dockTab === "watch") || (!wideViewport && watchlistOpen)) && (

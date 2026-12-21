@@ -28,7 +28,7 @@ describe("v0.24.2 dual-surface polish wiring", () => {
   it("split pane label in flow, stale candles cleared, realtime open", () => {
     expect(css).toContain(".split-pane .chart-wrap{position:relative");
     expect(app).toContain("split-pane-head");
-    expect(app).toContain('setCandles2([]); setStatus2("loading"); setSymbol2');
+    expect(app).toContain('setCandles2([]); setStatus2("loading");');
     expect(canvas).toContain("prev.interval !== p.interval");
     expect(canvas).toContain("endOffset: 0");
   });
@@ -43,9 +43,9 @@ describe("v0.24.2 dual-surface polish wiring", () => {
     expect(canvas).not.toContain("timeAxisBaselineY(g.plotH) - 14");
   });
   it("version v0.24.2 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.28.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.28.1");
-    expect(readme).toContain("v0.28.1 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.29.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.29.0");
+    expect(readme).toContain("v0.29.0 beta");
     expect(changelog).toContain("## v0.24.2");
   });
 });

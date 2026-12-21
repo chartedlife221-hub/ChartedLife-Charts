@@ -38,6 +38,7 @@ describe("v0.24 layouts", () => {
     expect(out[0]!.panes).toEqual([
       { symbol: "BTCUSDT", interval: "15m" },
       { symbol: "ETHUSDT", interval: "4h" },
+      { symbol: "SOLUSDT", interval: "1d" },
     ]);
     expect(out[0]!.chartType).toBe("candles");
     expect(out[0]!.showClats).toBe(false);
