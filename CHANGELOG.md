@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.30.4 — comparison + trust (2026-12-22)
+- In-app Trust & data sources page (footer/profile/status entry,
+  `#trust`, EN/AR interface; legal/CLATS text stays English,
+  disclosed): Binance spot/perp sources, GOLD perpetual not spot,
+  DXY not connected, tab-open alerts (no server push yet), drawings
+  up to 500/symbol never the paywall, export/delete, beta terms
+  (free during beta, no card, not free-forever).
+- Honest comparison vs TradingView Basic (free), figures checked
+  Dec 2026 (plans change): drawings stay (500 vs 30), 16 drawing
+  tools vs ~87, up to 12 indicator instances from 16 kinds vs 2,
+  free Volume Profile + Anchored VWAP, no ads on Charts,
+  phone/Arabic RTL; TradingView ahead on data breadth (spot
+  XAUUSD/DXY/forex/indices/stocks), Pine/community, server alerts.
+  Not a complete TradingView replacement.
+- STALE anti-flicker: stale label only after a sustained disconnect
+  (8s); brief drops keep the live label, alert pausing stays
+  immediate.
+- Label lanes: compare top tick below the EMA/overlay legend;
+  Baseline % label right of the 0% pill (no overlap).
+
 ## v0.30.3 — persona repair batch (2026-12-21)
 - Single-active phone panels (Profile/Layouts/Watchlist/Alerts swap,
   never stack); toast lane above selected-drawing toolbar.

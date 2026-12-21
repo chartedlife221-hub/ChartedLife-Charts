@@ -14,9 +14,9 @@ const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url)
 
 describe("v0.30.3 persona repair", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.3");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.3");
-    expect(readme).toContain("v0.30.3 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.30.4");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.4");
+    expect(readme).toContain("v0.30.4 beta");
     expect(changelog).toContain("## v0.30.3");
     expect(changelog).toContain("## v0.30.2");
   });
@@ -63,7 +63,7 @@ describe("v0.30.3 persona repair", () => {
     expect(feedStatusView("loading", false)).toBe("loading");
     expect(priceIsStale("live", false)).toBe(true);
     expect(priceIsStale("live", true)).toBe(false);
-    expect(app).toContain("const statusView = feedStatusView(status, tickerLive)");
+    expect(app).toContain("const rawStatusView = feedStatusView(status, tickerLive)"); // v0.30.4 display grace wraps it
     expect(app).toContain("streamDown={priceIsStale(status, tickerLive)");
     expect(app).toContain('"price-stale"');
   });

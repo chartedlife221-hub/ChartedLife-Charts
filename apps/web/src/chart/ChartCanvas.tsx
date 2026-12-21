@@ -21,7 +21,7 @@ import {
 import type { LayerDrawing } from "./clatsLayer.js";
 import type { SelectedBounds } from "./DrawingToolbar.js";
 import { Icon } from "../ui/icons.js";
-import { formatBidiDateTime } from "../ui/personaFixes.js";
+import { BASELINE_LABEL_X, BASELINE_ZERO_PILL, compareScaleY, formatBidiDateTime } from "../ui/personaFixes.js";
 import { makeT, type Language } from "../i18n.js";
 
 export type { Tool } from "@chartedlife/chart-engine";
@@ -564,12 +564,12 @@ export function ChartCanvas(p: Props) {
         }
         ctx.strokeStyle = "rgba(185,198,214,.85)"; ctx.lineWidth = 1.2; ctx.setLineDash([6, 4]);
         ctx.beginPath(); ctx.moveTo(54, yOf(0)); ctx.lineTo(g.plotW, yOf(0)); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
-        ctx.fillStyle = "rgba(11,14,19,.88)"; ctx.fillRect(56, yOf(0) - 8, 30, 15);
-        ctx.fillStyle = "#e6edf5"; ctx.fillText("0%", 61, yOf(0) + 3);
+        ctx.fillStyle = "rgba(11,14,19,.88)"; ctx.fillRect(BASELINE_ZERO_PILL.x, yOf(0) - 8, BASELINE_ZERO_PILL.w, 15);
+        ctx.fillStyle = "#e6edf5"; ctx.fillText("0%", BASELINE_ZERO_PILL.x + 5, yOf(0) + 3);
         ctx.strokeStyle = "#26c6da"; ctx.lineWidth = 1.8; ctx.beginPath();
         vals.forEach((v, i) => { if (v === null) return; const x = g.xForIndex(g.start + i); if (i === 0) ctx.moveTo(x, yOf(v)); else ctx.lineTo(x, yOf(v)); });
         ctx.stroke(); ctx.lineWidth = 1;
-        ctx.fillStyle = "#26c6da"; ctx.fillText(`Baseline ${nums[nums.length - 1]!.toFixed(2)}%`, 58, 86); // lane below pills
+        ctx.fillStyle = "#26c6da"; ctx.fillText(`Baseline ${nums[nums.length - 1]!.toFixed(2)}%`, BASELINE_LABEL_X, 86); // v0.30.4 lane right of 0% pill, never overlaps it
       }
     }
     // v0.30 compare overlay (percent: both normalized; ratio: main/other).
@@ -577,8 +577,8 @@ export function ChartCanvas(p: Props) {
       const cmp = compareSeries(p.candles, p.compareCandles, p.compareMode ?? "percent");
       const all = compareVisibleValues(cmp, g.start, g.end);
       if (all.length) {
-        const mn = Math.min(...all); const mx = Math.max(...all); const span = mx - mn || 1;
-        const yOf = (v: number) => g.priceH - ((v - mn) / span) * (g.priceH - 24) - 12;
+        const mn = Math.min(...all); const mx = Math.max(...all);
+        const yOf = (v: number) => compareScaleY(v, mn, mx, g.priceH); // v0.30.4 top lane below legend
         const drawLine = (series: (number | null)[], color: string) => {
           ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.beginPath(); let started = false;
           for (let i = g.start; i < g.end; i++) {

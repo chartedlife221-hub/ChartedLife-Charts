@@ -2654,3 +2654,11 @@ footer,.plan-note,.alerts-note,.dt-alert-note{color:#b3c1d1}
 .price-stale{opacity:.55;text-decoration:line-through dotted}
 /* Drawing-tools section headings findable (Clara). */
 .tools-sheet .panel-group-label{margin-top:14px;padding-top:10px;border-top:1px solid rgba(148,163,184,.18);font-weight:750;color:#c9d6e4}
+/* v0.30.4 Trust page: interface-translated body (not forced LTR like
+   legal text), honest comparison table scrolls inside the panel. */
+.legal-body.trust-body p{direction:inherit;text-align:start;unicode-bidi:normal}
+.trust-table-wrap{overflow-x:auto;margin:8px 0 4px}
+.trust-table{border-collapse:collapse;width:100%;font-size:13px;color:#c3cedb}
+.trust-table th,.trust-table td{border:1px solid rgba(255,255,255,.12);padding:6px 8px;text-align:start;vertical-align:top;line-height:1.45}
+.trust-table thead th{color:#e8c877}
+.trust-table tbody th{color:#e6edf5;font-weight:650;white-space:nowrap}

@@ -12,7 +12,17 @@ a better charting experience for an international trading audience.
 Arabic and English are supported today; more languages are planned.
 It is not yet a complete TradingView replacement.
 
-## What works today (v0.30.3 beta)
+In-app **Trust & data sources** page (footer/profile, `#trust`,
+English/Arabic interface): honest data sources (Binance spot/perp,
+GOLD perpetual not spot, DXY not connected, tab-open alerts,
+drawings up to 500/symbol never the paywall, export/delete, beta
+terms) plus an honest comparison vs TradingView Basic (free) —
+drawings stay, free Volume Profile/Anchored VWAP, phone/Arabic;
+TradingView ahead on data breadth, Pine/community and server
+alerts. Basic figures checked Dec 2026; plans change. No ads on
+Charts; not a complete TradingView replacement.
+
+## What works today (v0.30.4 beta)
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
   DOGE, ADA and other majors, Binance public feed) plus the **full

@@ -51,7 +51,7 @@ import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
 import { AlertsPanel, formatAlertPrice, type NewAlertInput } from "./alerts/AlertsPanel.js";
 import { Icon, type IconName } from "./ui/icons.js";
 import { makeT, type StringKey } from "./i18n.js";
-import { compareHelperKey, feedStatusView, formatBidiDateTime, nextPhonePanels, priceIsStale, type PhonePanel } from "./ui/personaFixes.js";
+import { compareHelperKey, displayStatusView, feedStatusView, formatBidiDateTime, nextPhonePanels, priceIsStale, STALE_SHOW_AFTER_MS, type PhonePanel } from "./ui/personaFixes.js";
 
 const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }[] = [
   {
@@ -578,7 +578,7 @@ export function App() {
   const [profileDraft, setProfileDraft] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
   const legalDocFromHash = useCallback((): LegalDoc | null =>
-    window.location.hash === "#privacy" ? "privacy" : window.location.hash === "#terms" ? "terms" : null, []);
+    window.location.hash === "#privacy" ? "privacy" : window.location.hash === "#terms" ? "terms" : window.location.hash === "#trust" ? "trust" : null, []);
   const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(() => legalDocFromHash());
   const [confirmDelete, setConfirmDelete] = useState(false);
   const openLegal = useCallback((d: LegalDoc) => { setProfileOpen(false); setLegalDoc(d); window.location.hash = d; }, []);
@@ -586,7 +586,7 @@ export function App() {
     setLegalDoc(null);
     // Only clear our own legal hash; never touch Supabase auth hashes
     // (#access_token=... etc.) that may still be processing.
-    if (window.location.hash === "#privacy" || window.location.hash === "#terms") {
+    if (window.location.hash === "#privacy" || window.location.hash === "#terms" || window.location.hash === "#trust") {
       history.replaceState(null, "", window.location.pathname + window.location.search);
     }
   }, []);
@@ -2371,7 +2371,24 @@ export function App() {
     return true;
   };
   // v0.30.3: one status source for pill, pulse, strip and alerts.
-  const statusView = feedStatusView(status, tickerLive);
+  const rawStatusView = feedStatusView(status, tickerLive);
+  // v0.30.4 STALE anti-flicker: brief drops keep the live label; the
+  // stale label appears only after a sustained disconnect. Alert
+  // pausing (priceIsStale) stays immediate — grace is display-only.
+  const [disconnectedSince, setDisconnectedSince] = useState<number | null>(null);
+  const [, setStaleTick] = useState(0);
+  const prevRawStatusRef = useRef(rawStatusView);
+  useEffect(() => {
+    const prev = prevRawStatusRef.current;
+    prevRawStatusRef.current = rawStatusView;
+    if (rawStatusView !== "reconnecting") { setDisconnectedSince(null); return; }
+    // Grace only after a drop from live (or an ongoing disconnect).
+    if (prev === "live" || prev === "reconnecting")
+      setDisconnectedSince((since) => since ?? Date.now());
+    const timer = window.setTimeout(() => setStaleTick((n) => n + 1), STALE_SHOW_AFTER_MS + 50);
+    return () => window.clearTimeout(timer);
+  }, [rawStatusView]);
+  const statusView = displayStatusView(status, tickerLive, disconnectedSince, Date.now());
   const togglePanel = (panel: NonNullable<typeof openPanel>) => {
     if (!wideViewport && openPanel !== panel) applyPhonePanels(new Set(["panel"]));
     setOpenPanel((prev) => (prev === panel ? null : panel));
@@ -3040,7 +3057,7 @@ export function App() {
       ) : (
       <section className={pulseExpanded ? "pulse-strip expanded" : "pulse-strip collapsed"} aria-label={t("pulse")}>
         <span className="pulse-tag">{t("pulse")}</span>
-        <strong dir="ltr" className={priceIsStale(status, tickerLive) ? "price-stale" : undefined}>{last ? fmtTick(last.close, info.tickSize) : "—"}</strong>{lowLiqBadge(info)}
+        <strong dir="ltr" className={statusView === "reconnecting" ? "price-stale" : undefined} /* v0.30.4 sustained-only */>{last ? fmtTick(last.close, info.tickSize) : "—"}</strong>{lowLiqBadge(info)}
         {currentTicker && <span dir="ltr" className={currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}>{currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%</span>}
         <button type="button" className="pulse-toggle" aria-expanded={pulseExpanded} aria-label={t(pulseExpanded ? "pulseCollapse" : "pulseExpand")} onClick={() => setPulseExpanded((v) => !v)}>{pulseExpanded ? "▴" : "▾"}</button>
         <span className="pulse-live">{statusView === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance")) : statusView === "not-connected" ? t("feedNotConnected") : statusView === "reconnecting" ? t("staleFeed") : t("loading")}</span>
@@ -3191,6 +3208,7 @@ export function App() {
             <button className={lang === "ar" ? "option selected" : "option"} aria-pressed={lang === "ar"} onClick={() => chooseLanguage("ar")}>العربية</button>
           </div>
           <p>
+            <button className="footer-link" onClick={() => openLegal("trust")}>{t("trustTitle")}</button>
             <button className="footer-link" onClick={() => openLegal("privacy")}>{t("privacyPolicy")}</button>
             <button className="footer-link" onClick={() => openLegal("terms")}>{t("termsOfUse")}</button>
           </p>
@@ -4562,6 +4580,7 @@ export function App() {
         {rangeNote && <span className="status-range-note" role="status">{rangeNote}</span>}
         <span className="status-right">
           <span>{drawings.length === 1 ? t("statusDrawingOne") : t("statusDrawings", { n: drawings.length })}</span>
+          <button className="status-link" onClick={() => openLegal("trust")}>{t("trustShort")}</button>
           <button className="status-link" onClick={() => openLegal("privacy")}>{t("privacy")}</button>
           <button className="status-link" onClick={() => openLegal("terms")}>{t("terms")}</button>
           <button className="status-link" aria-label={t("language")}
@@ -4573,6 +4592,7 @@ export function App() {
       </div>
       <footer title={t("footerTitle")}>
         <span className="footer-copy">{t("footerCopy")}</span>
+        <button className="footer-link" onClick={() => openLegal("trust")}>{t("trustShort")}</button>
         <button className="footer-link" onClick={() => openLegal("privacy")}>{t("privacy")}</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>{t("terms")}</button>
         <button

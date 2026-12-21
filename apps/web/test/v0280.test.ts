@@ -48,9 +48,9 @@ describe("v0.28.0 competitor-gap batch 1 wiring", () => {
   });
 
   it("version v0.29.0 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.3");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.3");
-    expect(readme).toContain("v0.30.3 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.30.4");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.4");
+    expect(readme).toContain("v0.30.4 beta");
     expect(changelog).toContain("## v0.29.0");
   });
 });

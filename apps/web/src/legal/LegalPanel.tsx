@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { makeT, type Language, type TFunc } from "../i18n.js";
 
-export type LegalDoc = "privacy" | "terms";
+export type LegalDoc = "privacy" | "terms" | "trust";
 
 const CONTACT = "chartedlife221@gmail.com";
 
@@ -17,18 +17,24 @@ export function LegalPanel({ doc, lang, onClose, onSwitch }: {
   // the previous document's scroll position (audit defect).
   useEffect(() => { panelRef.current?.scrollTo({ top: 0 }); }, [doc]);
   return (
-    <div className="legal-backdrop" role="dialog" aria-modal="true" aria-label={doc === "privacy" ? t("privacyPolicy") : t("termsOfUse")}>
+    <div className="legal-backdrop" role="dialog" aria-modal="true" aria-label={doc === "privacy" ? t("privacyPolicy") : doc === "terms" ? t("termsOfUse") : t("trustTitle")}>
       <div className="legal-panel" ref={panelRef}>
         <div className="panel-head">
-          <h3>{doc === "privacy" ? t("privacyPolicy") : t("termsOfUse")}</h3>
+          <h3>{doc === "privacy" ? t("privacyPolicy") : doc === "terms" ? t("termsOfUse") : t("trustTitle")}</h3>
           <button className="panel-close" aria-label={t("close")} onClick={onClose}>✕</button>
         </div>
         <p className="legal-updated" dir="auto"><bdi>{t("legalUpdated")}</bdi></p>
-        {doc === "privacy" ? <Privacy t={t} /> : <Terms t={t} />}
+        {doc === "privacy" ? <Privacy t={t} /> : doc === "terms" ? <Terms t={t} /> : <Trust t={t} />}
         <div className="legal-actions">
+          {doc !== "trust" && (
+            <button className="option" onClick={() => onSwitch("trust")}>{t("readTrust")}</button>
+          )}
           <button className="option" onClick={() => onSwitch(doc === "privacy" ? "terms" : "privacy")}>
             {doc === "privacy" ? t("readTerms") : t("readPrivacy")}
           </button>
+          {doc === "trust" && (
+            <button className="option" onClick={() => onSwitch("terms")}>{t("readTerms")}</button>
+          )}
           <button className="option selected" onClick={onClose}>{t("close")}</button>
         </div>
       </div>
@@ -78,6 +84,51 @@ function Terms({ t }: { t: TFunc }) {
       <p>The service is provided as-is, free during beta, with no guarantee of availability or accuracy. To the extent permitted by law, we are not liable for trading losses or decisions made using this tool.</p>
       <h4>{t("legalContact")}</h4>
       <p><a href={`mailto:${CONTACT}`}>{CONTACT}</a></p>
+    </div>
+  );
+}
+
+const TRUST_ROWS = [
+  "trustRowDrawings", "trustRowTools", "trustRowIndicators",
+  "trustRowVolumeProfile", "trustRowAlerts", "trustRowAds",
+  "trustRowPhone", "trustRowData", "trustRowPine",
+] as const;
+
+/** v0.30.4 Trust & data sources: interface-translated (EN/AR) unlike
+ *  the legal body; honest sources, beta terms and comparison. Row
+ *  strings are "Feature | TradingView Basic | Charts". */
+function Trust({ t }: { t: TFunc }) {
+  return (
+    <div className="legal-body trust-body">
+      <p>{t("trustIntro")}</p>
+      <h4>{t("trustDataH")}</h4>
+      <p>{t("trustBinance")}</p>
+      <p>{t("trustGold")}</p>
+      <p>{t("trustDxy")}</p>
+      <h4>{t("trustAlertsH")}</h4>
+      <p>{t("trustAlerts")}</p>
+      <h4>{t("trustDrawingsH")}</h4>
+      <p>{t("trustDrawings")}</p>
+      <p>{t("trustAccount")}</p>
+      <h4>{t("trustBetaH")}</h4>
+      <p>{t("trustBeta")}</p>
+      <h4>{t("trustCompareH")}</h4>
+      <p>{t("trustCompareNote")}</p>
+      <div className="trust-table-wrap">
+        <table className="trust-table">
+          <thead>
+            <tr><th>{t("trustColFeature")}</th><th>{t("trustColTv")}</th><th>{t("trustColCharts")}</th></tr>
+          </thead>
+          <tbody>
+            {TRUST_ROWS.map((key) => {
+              const [feature, tv, charts] = t(key).split(" | ");
+              return (
+                <tr key={key}><th scope="row">{feature}</th><td>{tv}</td><td>{charts}</td></tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
