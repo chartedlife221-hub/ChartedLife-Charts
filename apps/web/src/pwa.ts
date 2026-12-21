@@ -1,6 +1,6 @@
-/** v0.30.5 PWA: install prompt, update prompt, offline honesty. */
+/** v0.30.6 PWA: install prompt, update prompt, offline honesty. */
 
-export const PWA_VERSION = "v0.30.5";
+export const PWA_VERSION = "v0.30.6";
 export const PWA_CACHE_NAME = `chartedlife-shell-${PWA_VERSION}`;
 
 export interface BeforeInstallPromptEvent extends Event {

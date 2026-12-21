@@ -67,9 +67,9 @@ describe("v0.27.1 D3.1 alert-line polish wiring", () => {
   });
 
   it("version v0.29.0 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.5");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.5");
-    expect(readme).toContain("v0.30.5 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.30.6");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.6");
+    expect(readme).toContain("v0.30.6 beta");
     expect(changelog).toContain("## v0.29.0");
   });
 });

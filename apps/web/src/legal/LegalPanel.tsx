@@ -123,7 +123,7 @@ function Trust({ t }: { t: TFunc }) {
             {TRUST_ROWS.map((key) => {
               const [feature, tv, charts] = t(key).split(" | ");
               return (
-                <tr key={key}><th scope="row">{feature}</th><td>{tv}</td><td>{charts}</td></tr>
+                <tr key={key}><th scope="row">{feature}</th><td data-label={t("trustColTv")}>{tv}</td><td data-label={t("trustColCharts")}>{charts}</td></tr>
               );
             })}
           </tbody>

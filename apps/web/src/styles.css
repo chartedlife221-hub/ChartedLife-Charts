@@ -1595,6 +1595,23 @@ footer .lang-toggle{min-height:36px;max-height:40px;display:inline-flex;align-it
     max-width:calc(100dvw - 140px);box-sizing:border-box}
 }
 
+/* v0.30.6 trust table phone fit: stacked cards, no off-screen column */
+@media (max-width:560px){
+ .trust-table-wrap{overflow-x:visible}
+ .trust-table,.trust-table tbody,.trust-table tr,.trust-table th,.trust-table td{display:block;width:100%;box-sizing:border-box}
+ .trust-table thead{display:none}
+ .trust-table tr{border:1px solid rgba(255,255,255,.14);border-radius:10px;margin:0 0 10px;overflow:hidden}
+ .trust-table tbody th{white-space:normal;background:rgba(201,162,39,.12);border:none}
+ .trust-table td{border:none;border-top:1px solid rgba(255,255,255,.08);overflow-wrap:anywhere}
+ .trust-table td::before{content:attr(data-label);display:block;color:#e8c877;font-size:11px;font-weight:700;margin-bottom:2px}
+}
+/* v0.30.6 visible install entry + guidance dialog */
+.install-entry{cursor:pointer}
+footer .install-entry{border:1px solid rgba(201,162,39,.6);border-radius:999px;padding:4px 12px;color:#e8c877;font-weight:700}
+.install-help{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;width:min(420px,92vw);box-sizing:border-box;background:#0e1729;border:1px solid rgba(201,162,39,.55);border-radius:14px;padding:18px;color:#e6edf5;box-shadow:0 18px 60px rgba(0,0,0,.55)}
+.install-help h3{margin:0 0 10px;color:#e8c877}
+.install-help p{line-height:1.55;font-size:14px}
+
 /* v0.19.7: search results visible + no "Synced" label.
    Root cause of hidden results: v0.19.3/v0.19.5 set
    header overflow:hidden at phone width, and header's
@@ -2666,3 +2683,4 @@ footer,.plan-note,.alerts-note,.dt-alert-note{color:#b3c1d1}
 /* v0.30.5 PWA banners: offline honesty + update prompt */
 .pwa-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:44px;z-index:60;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:999px;background:rgba(11,18,32,.94);border:1px solid rgba(201,162,39,.55);color:#e6edf5;font-size:13px;max-width:92vw;text-align:center}
 .offline-banner{border-color:rgba(239,83,80,.65)}
+

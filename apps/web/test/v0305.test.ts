@@ -17,12 +17,12 @@ const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url)
 
 describe("v0.30.5 PWA install + offline", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.5");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.5");
-    expect(readme).toContain("v0.30.5 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.30.6");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.6");
+    expect(readme).toContain("v0.30.6 beta");
     expect(changelog).toContain("## v0.30.5");
     expect(changelog).toContain("## v0.30.4");
-    expect(PWA_VERSION).toBe("v0.30.5");
+    expect(PWA_VERSION).toBe("v0.30.6");
   });
 
   it("manifest installable: standalone, theme, icons, EN/AR description", () => {
@@ -53,8 +53,8 @@ describe("v0.30.5 PWA install + offline", () => {
   });
 
   it("service worker: versioned shell cache, network-only feed, update prompt", () => {
-    expect(sw).toContain(PWA_CACHE_NAME.replace("v0.30.5", "${VERSION}").split("-${")[0]);
-    expect(sw).toContain('const VERSION = "v0.30.5"');
+    expect(sw).toContain(PWA_CACHE_NAME.replace("v0.30.6", "${VERSION}").split("-${")[0]);
+    expect(sw).toContain('const VERSION = "v0.30.6"');
     expect(sw).toContain("cache.addAll(SHELL)");
     expect(sw).toContain("isNetworkOnly");
     expect(sw).toContain("SKIP_WAITING");

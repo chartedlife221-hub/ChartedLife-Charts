@@ -15,9 +15,9 @@ const v0290 = css.slice(css.indexOf("v0.29.0 gap batch 2"));
 
 describe("v0.29.0 gap batch 2 wiring", () => {
   it("version v0.29.0 EN/AR + docs + bundle proof", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.5");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.5");
-    expect(readme).toContain("v0.30.5 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.30.6");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.6");
+    expect(readme).toContain("v0.30.6 beta");
     expect(changelog).toContain("## v0.29.0");
     expect(readme).toContain("241.44 kB gzip");
     expect(changelog).toContain("814.65 kB");

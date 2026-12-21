@@ -33,7 +33,7 @@ describe("v0.21.0 batched quiet pack", () => {
     expect(isTickStale(0, 999999)).toBe(false);
   });
   it("README honest current claims", () => {
-    expect(readme).toContain("v0.30.5 beta");
+    expect(readme).toContain("v0.30.6 beta");
     expect(readme).toContain("never claim unlimited");
     expect(readme).not.toContain("per symbol+timeframe");
   });

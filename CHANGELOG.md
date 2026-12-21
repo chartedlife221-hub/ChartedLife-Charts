@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.30.6 — PWA/trust audit repairs (2026-12-22)
+- Service worker precache points at the real root icon paths
+  (`./icon-192.png` etc.), cache version bumped; guard test asserts
+  every precache path exists in `public/`.
+- Trust comparison table fits phone portrait as stacked labelled
+  cards (EN/AR RTL); desktop table unchanged.
+- Install is a visible tappable button in footer and profile:
+  native prompt when captured, otherwise honest Android/iOS
+  guidance dialog. Installed state still shown in profile.
+
 ## v0.30.5 — PWA install + offline (2026-12-22)
 - Installable PWA: web app manifest (standalone, theme, EN/AR
   description, 192/512/maskable icons from the existing logo),

@@ -581,6 +581,7 @@ export function App() {
   // v0.30.5 PWA install/update/offline honesty.
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [pwaUpdate, setPwaUpdate] = useState<(() => void) | null>(null);
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   useEffect(() => {
     const onPrompt = (e: Event) => { e.preventDefault(); setInstallPrompt(e as BeforeInstallPromptEvent); };
@@ -603,7 +604,7 @@ export function App() {
     ios: isIosDevice(navigator.userAgent, navigator.maxTouchPoints),
   });
   const runInstall = async () => {
-    if (!installPrompt) return;
+    if (!installPrompt) { setInstallHelpOpen(true); return; }
     await installPrompt.prompt();
     const choice = await installPrompt.userChoice;
     if (choice.outcome === "accepted") setInstallPrompt(null);
@@ -3232,12 +3233,9 @@ export function App() {
           <a className="option beta-feedback-link" href="https://docs.google.com/forms/d/e/1FAIpQLScgv9u2osU2Feco8KGE_eftrNQ2nWiD78P1Qs9sJ8r3DbP2Hg/viewform" target="_blank" rel="noreferrer">
             {t("betaFeedback")}
           </a>
-          {installState === "prompt" && (
-            <button className="option" onClick={runInstall}>{t("installApp")}</button>
-          )}
-          {installState === "ios-instructions" && <p className="plan-note">{t("installIos")}</p>}
-          {installState === "installed" && <p className="plan-note">{t("installedApp")}</p>}
-          {installState === "unavailable" && <p className="plan-note">{t("installUnavailable")}</p>}
+          {installState !== "installed" ? (
+            <button className="option install-entry" onClick={runInstall}>{t("installApp")}</button>
+          ) : <p className="plan-note">{t("installedApp")}</p>}
           <p className="app-version">{t("appVersion")}</p>
           <div className="lang-row" role="group" aria-label={t("language")}>
             <span>{t("language")}</span>
@@ -4636,8 +4634,8 @@ export function App() {
       )}
       <footer title={t("footerTitle")}>
         <span className="footer-copy">{t("footerCopy")}</span>
-        {installState === "prompt" && (
-          <button className="footer-link" onClick={runInstall}>{t("installApp")}</button>
+        {installState !== "installed" && (
+          <button className="footer-link install-entry" onClick={runInstall}>{t("installApp")}</button>
         )}
         <button className="footer-link" onClick={() => openLegal("trust")}>{t("trustShort")}</button>
         <button className="footer-link" onClick={() => openLegal("privacy")}>{t("privacy")}</button>
@@ -4650,6 +4648,14 @@ export function App() {
           {lang === "ar" ? t("switchToEnglish") : t("switchToArabic")}
         </button>
       </footer>
+      {installHelpOpen && (
+        <div className="install-help" role="dialog" aria-modal="true" aria-label={t("installHelpTitle")}>
+          <h3>{t("installHelpTitle")}</h3>
+          <p>{t("installHelpAndroid")}</p>
+          <p>{t("installHelpIos")}</p>
+          <button className="option install-entry" onClick={() => setInstallHelpOpen(false)}>{t("installHelpClose")}</button>
+        </div>
+      )}
       {legalDoc && <LegalPanel doc={legalDoc} lang={lang} onClose={closeLegal} onSwitch={openLegal} />}
     </div>
   );

@@ -22,8 +22,8 @@ TradingView ahead on data breadth, Pine/community and server
 alerts. Basic figures checked Dec 2026; plans change. No ads on
 Charts; not a complete TradingView replacement.
 
-## What works today (v0.30.5 beta)
-- PWA (v0.30.5): installable app (manifest + icons), offline cached shell with honest offline/stale label, update prompt; market data is never cached or shown as live offline.
+## What works today (v0.30.6 beta)
+- PWA (v0.30.6): installable app (manifest + icons), offline cached shell with honest offline/stale label, update prompt; market data is never cached or shown as live offline.
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
   DOGE, ADA and other majors, Binance public feed) plus the **full
