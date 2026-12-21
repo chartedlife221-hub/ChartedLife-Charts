@@ -331,3 +331,88 @@ export function dedupePalettePopular<T extends { symbol: string }>(
   const recent = new Set(recentSymbols);
   return popular.filter((r) => !recent.has(r.symbol));
 }
+
+/* ---- D3 feel polish (v0.27.0) ------------------------------------ */
+/** Dock tab budget inside the 300px dock: padding 8+8, collapse 28,
+ *  gaps 2x4. Tabs total 248px; Watchlist gets the widest share so
+ *  its full label fits at 12.5px (audit: "Watch…" truncation). */
+export const DOCK_TAB_WIDTHS: Record<DockTab, number> = {
+  watch: 76, alerts: 56, layouts: 62, clats: 54,
+};
+export function dockTabBudgetPx(dockWidthPx: number = DOCK_WIDTH_PX): number {
+  const tabs = Object.values(DOCK_TAB_WIDTHS).reduce((a, b) => a + b, 0);
+  return dockWidthPx - 16 - 28 - 8 - tabs; // padding, collapse, gaps
+}
+
+/** Crosshair price tag: centred exactly on the crosshair y (zero
+ *  displacement), clamped only at the plot edges so the tag never
+ *  leaves the price pane. Returns the tag's top y. */
+export function crosshairPriceTagY(
+  hoverY: number, priceH: number, tagH = 20,
+): number {
+  const half = tagH / 2;
+  return Math.max(0, Math.min(Math.max(0, priceH - tagH), hoverY - half));
+}
+/** Crosshair time tag: centred exactly on the crosshair x, clamped
+ *  only so the tag stays inside the plot (never under the axis). */
+export function crosshairTimeTagX(
+  hoverX: number, plotW: number, tagW: number,
+): number {
+  return Math.max(0, Math.min(Math.max(0, plotW - tagW), hoverX - tagW / 2));
+}
+
+/** Nice price-grid lines at ~targetPx spacing (desktop D3: ~60px,
+ *  was 6 fixed divisions ≈155px apart at 959px). Step is a
+ *  1/2/5×10^n value whose pixel spacing is closest to the target;
+ *  lines are exact multiples of the step inside [min, max]. */
+export function priceGridLines(
+  min: number, max: number, priceH: number, targetPx = 60,
+): number[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min || priceH <= 0) {
+    return [];
+  }
+  const range = max - min;
+  const rawStep = (range * targetPx) / priceH;
+  const mag = 10 ** Math.floor(Math.log10(rawStep));
+  let step = mag;
+  let bestErr = Infinity;
+  for (const m of [1, 2, 2.5, 5, 10]) {
+    const candidate = m * mag;
+    const spacing = (candidate / range) * priceH;
+    const err = Math.abs(spacing - targetPx);
+    if (err < bestErr) { bestErr = err; step = candidate; }
+  }
+  const lines: number[] = [];
+  for (let v = Math.ceil(min / step) * step; v <= max; v += step) {
+    // Kill float dust (0.30000000004) without moving the line.
+    lines.push(Number(v.toPrecision(12)));
+    if (lines.length > 64) break;
+  }
+  return lines;
+}
+
+/** Chart context-menu actions in display order. Alert/hline carry
+ *  the exact crosshair price; snapshot/reset are view actions. */
+export type ChartContextAction =
+  | "alert" | "hline" | "copyPrice" | "reset" | "snapshot";
+export function chartContextActions(price: number): ChartContextAction[] {
+  return Number.isFinite(price) && price > 0
+    ? ["alert", "hline", "copyPrice", "reset", "snapshot"]
+    : ["reset", "snapshot"];
+}
+/** Context-menu placement: anchored at the click, flipped left/up
+ *  on overflow, and its right edge never enters the price axis
+ *  (live edge) when the plot is wide enough to hold it. */
+export function contextMenuPlacement(
+  x: number, y: number, wrapW: number, wrapH: number,
+  menuW: number, menuH: number, axisW: number,
+): { x: number; y: number } {
+  const plotRight = Math.max(menuW + 8, wrapW - axisW - 8);
+  let left = x;
+  if (left + menuW > plotRight) left = x - menuW;
+  left = Math.max(8, Math.min(left, Math.max(8, plotRight - menuW)));
+  let top = y;
+  if (top + menuH > wrapH - 8) top = y - menuH;
+  top = Math.max(8, Math.min(top, Math.max(8, wrapH - menuH - 8)));
+  return { x: left, y: top };
+}

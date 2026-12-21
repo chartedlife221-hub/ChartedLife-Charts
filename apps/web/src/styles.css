@@ -2324,3 +2324,101 @@ header .symbol-btn strong,header .symbol-btn span{
 }
 /* Reassert v0.19.7: phone header never clips search results. */
 header{overflow:visible}
+
+/* v0.27.0 D3 feel polish (desktop >=900px; phone gated out).
+   Crosshair axis tags + context menu (canvas/DOM), motion/type
+   pass, D2.1 minors, axis density. Phone selectors untouched. */
+.chart-ctx-menu{display:none}
+@media(min-width:900px){
+  /* Motion: 120-180ms ease-out, panels explain origin then stop.
+     Chart layout itself never animates (candles don't swim). */
+  @keyframes d3-panel-in{from{opacity:0;transform:translateY(-4px)}
+    to{opacity:1;transform:none}}
+  @keyframes d3-dock-in{from{opacity:0}to{opacity:1}}
+  @keyframes d3-palette-in{from{opacity:0;transform:translate(-50%,-6px)}
+    to{opacity:1;transform:translate(-50%,0)}}
+  .control-bar .panel,.share-panel,.tools-sheet,.sort-menu,
+  .profile-panel,.help-panel{animation:d3-panel-in 150ms ease-out}
+  header .search-box.expanded{animation:d3-palette-in 160ms ease-out}
+  .dock-tabs,.app.dock-open .watchlist-drawer,
+  .app.dock-open .alerts-drawer,.app.dock-open .layout-panel,
+  .app.dock-open .panel-clats{animation:d3-dock-in 150ms ease-out}
+  .topbar-ghost,.tf-seg-btn,.dock-tab,.rail-btn,.sort-item,
+  .chart-ctx-menu button{transition:background-color 80ms ease-out,
+    color 80ms ease-out}
+  /* Type scale 11/12/13/15/19, tabular; price dominant */
+  .app{font-size:13px}
+  header .symbol-btn strong{font-size:15px}
+  header .symbol-btn span{font-size:15px;font-weight:650;color:var(--text)}
+  header .topbar-chg{font-size:12px}
+  .panel-group-label,.palette-head{font-size:11px}
+  .status-strip{font-size:11.5px}
+  .dock-tab{font-size:12.5px}
+  .watch-last{font-size:13px;font-weight:600}
+  /* Hover consistency: one fill language everywhere */
+  .dock-tab:hover,.sort-item:hover,.topbar-ghost:hover,
+  header .watchlist-btn:hover,header .profile-btn:hover,
+  .chart-ctx-menu button:hover,.chart-ctx-menu button:focus-visible{
+    background:rgba(255,255,255,.06);color:var(--text)}
+  /* Thin dark scrollbars everywhere on desktop */
+  .app *{scrollbar-width:thin;
+    scrollbar-color:rgba(255,255,255,.22) transparent}
+  .app *::-webkit-scrollbar{width:8px;height:8px}
+  .app *::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);
+    border-radius:4px}
+  .app *::-webkit-scrollbar-track{background:transparent}
+  /* Context menu: anchored, 232px budget matches placement logic */
+  .chart-ctx-menu{display:block;position:absolute;z-index:140;width:232px;
+    padding:4px;border-radius:10px;background:#171e2a;
+    border:1px solid rgba(255,255,255,.14);
+    box-shadow:0 18px 44px rgba(0,0,0,.55);
+    animation:d3-panel-in 120ms ease-out}
+  .chart-ctx-menu button{display:block;width:100%;height:32px;
+    min-height:32px;text-align:start;border:0;border-radius:6px;
+    background:transparent;color:var(--muted);font-size:13px;
+    padding:0 10px;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis}
+  [dir="rtl"] .chart-ctx-menu button{text-align:right}
+  /* Zoom discoverable: hover + keyboard focus reveal (was hover) */
+  .chart-wrap:hover .chart-controls,
+  .chart-wrap:focus-within .chart-controls{
+    opacity:1;pointer-events:auto}
+  .chart-controls button:focus-visible{
+    outline:2px solid rgba(240,185,11,.7);outline-offset:1px;opacity:1}
+  /* D2.1 minors ------------------------------------------------ */
+  /* Tab budget: 76+56+62+54 tabs + 28 collapse + 16 padding
+     + 8 gaps = 300 dock. Full "Watchlist" fits. */
+  .dock-tab{flex:none}
+  .dock-tab:nth-child(1){width:76px}
+  .dock-tab:nth-child(2){width:56px}
+  .dock-tab:nth-child(3){width:62px}
+  .dock-tab:nth-child(4){width:54px}
+  .dock-collapse{width:28px;min-width:28px;padding:0}
+  /* Arabic Close stays circular, never an oval pill */
+  .drawer-head .drawer-close{flex:none;width:32px;min-width:32px;
+    max-width:32px;height:32px;min-height:32px;aspect-ratio:1;
+    border-radius:50%;padding:0}
+  /* Pulse line wraps instead of clipping (EN + AR) */
+  .watch-pulse-line{white-space:normal;overflow:visible;
+    text-overflow:clip;line-height:1.55}
+  /* Layouts/CLATS dock fills height: list flexes, CTA pinned */
+  .app.dock-open .layout-panel,.app.dock-open .panel-clats{
+    display:flex;flex-direction:column}
+  .app.dock-open .layout-panel .object-list{flex:1;min-height:0;
+    overflow-y:auto}
+  .app.dock-open .panel-clats .option.selected{margin-top:auto}
+  /* Arabic helper text: bidi-plaintext stops ".Binance" orphans */
+  .plan-note{unicode-bidi:plaintext;text-wrap:pretty;line-height:1.6}
+  /* Palette long names: wider name column, full name on title */
+  .palette-head{grid-template-columns:112px 1fr 96px 84px 64px 36px}
+  header .search-main{grid-template-columns:112px 1fr 96px 84px 64px}
+}
+@media(min-width:900px) and (prefers-reduced-motion:reduce){
+  .control-bar .panel,.share-panel,.tools-sheet,.sort-menu,
+  .profile-panel,.help-panel,header .search-box.expanded,
+  .dock-tabs,.app.dock-open .watchlist-drawer,
+  .app.dock-open .alerts-drawer,.app.dock-open .layout-panel,
+  .app.dock-open .panel-clats,.chart-ctx-menu{animation:none}
+  .topbar-ghost,.tf-seg-btn,.dock-tab,.rail-btn,.sort-item,
+  .chart-ctx-menu button,.chart-controls{transition:none}
+}

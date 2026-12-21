@@ -1995,7 +1995,7 @@ export function App() {
                           <span><bdi dir="ltr">{info2.label}</bdi>{lowLiqBadge(info2)}</span>
                           {rowSubline(info2, tick)}
                           <span className="palette-cols" aria-hidden="true">
-                            <span className="palette-name">{symbolDisplayName(info2)}</span>
+                            <span className="palette-name" title={symbolDisplayName(info2)}>{symbolDisplayName(info2)}</span>
                             <span className="palette-venue" dir="ltr">{paletteVenue(info2.pair, info2.market)}</span>
                             <span className="palette-r" dir="ltr">{tick ? fmtTick(tick.price, info2.tickSize) : "—"}</span>
                             <span className={`palette-r ${tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}`} dir="ltr">
@@ -2031,7 +2031,7 @@ export function App() {
                       <span><bdi dir="ltr">{s.label}</bdi>{s.symbol === symbol ? ` · ${t("current")}` : ""}{lowLiqBadge(s)}</span>
                       {rowSubline(s, tick)}
                       <span className="palette-cols" aria-hidden="true">
-                        <span className="palette-name">{symbolDisplayName(s)}</span>
+                        <span className="palette-name" title={symbolDisplayName(s)}>{symbolDisplayName(s)}</span>
                         <span className="palette-venue" dir="ltr">{paletteVenue(s.pair, s.market)}</span>
                         <span className="palette-r" dir="ltr">{tick ? fmtTick(tick.price, s.tickSize) : "—"}</span>
                         <span className={`palette-r ${tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}`} dir="ltr">
@@ -2775,6 +2775,9 @@ export function App() {
               onVisibleStartChange={onVisibleStartChange}
               onClatsStatus={handleClatsStatus}
               onHoverCandle={setHoverCandle}
+              onAddAlertAtPrice={(price) =>
+                createLevelAlert(price, t("alertFromChart"))}
+              onSnapshot={() => { setShareOpen(true); setOpenPanel(null); }}
             />
           ) : (
             <div className="empty">

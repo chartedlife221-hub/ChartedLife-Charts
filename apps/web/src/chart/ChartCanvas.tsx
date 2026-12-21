@@ -6,6 +6,8 @@ import {
   formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels,
   axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, hlineExtentOf, hlineSpanPx, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
+  chartContextActions, contextMenuPlacement, crosshairPriceTagY,
+  crosshairTimeTagX, priceGridLines, type ChartContextAction,
   type Anchor, type Candle, type ChartType, type ChartView, type Drawing, type DrawingKind, type Tool,
   type DrawingStyle, type IndicatorInstance, type Interval,
 } from "@chartedlife/chart-engine";
@@ -58,6 +60,10 @@ interface Props {
   priceDecimals?: number | undefined;
   /** Crosshair candle for the desktop status strip (null at idle). */
   onHoverCandle?: (c: Candle | null) => void;
+  /** Desktop context menu: price alert at the exact clicked price. */
+  onAddAlertAtPrice?: (price: number) => void;
+  /** Desktop context menu: open the snapshot/share panel. */
+  onSnapshot?: () => void;
 }
 
 const UP = "#26a69a";
@@ -144,6 +150,21 @@ export function ChartCanvas(p: Props) {
   const [textEdit, setTextEdit] = useState<{ anchor: Anchor; x: number; y: number } | null>(null);
   const [textDraft, setTextDraft] = useState("");
   const [hover, setHover] = useState<Hover | null>(null);
+  // D3 desktop right-click context menu (fine pointer only; phone
+  // long-press behaviour unchanged).
+  const [ctxMenu, setCtxMenu] = useState<
+    { x: number; y: number; price: number; time: number } | null>(null);
+  const [ctxCopied, setCtxCopied] = useState(false);
+  const ctxMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!ctxMenu) return;
+    ctxMenuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const onDown = (e: PointerEvent) => {
+      if (!ctxMenuRef.current?.contains(e.target as Node)) setCtxMenu(null);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [ctxMenu]);
   const [draft, setDraftState] = useState<Draft | null>(null);
   // Ref mirror is the source of truth for pointer handlers: a fast
   // drag's move/up can fire before React commits the pointerdown
@@ -233,7 +254,13 @@ export function ChartCanvas(p: Props) {
     const paneH = paneCount
       ? Math.min(Math.floor(plotH * 0.2), Math.max(52, Math.floor(plotH * (paneCount === 1 ? 0.16 : paneCount === 2 ? 0.135 : 0.11))))
       : 0;
-    const volH = Math.floor(plotH * 0.06);
+    // D3: desktop volume pane readable (~8% of plot, 56–88px);
+    // phone keeps its 6% strip (pixel non-regression).
+    const desktopFrame = typeof window !== "undefined"
+      && window.innerWidth >= 900;
+    const volH = desktopFrame
+      ? Math.max(56, Math.min(88, Math.floor(plotH * 0.08)))
+      : Math.floor(plotH * 0.06);
     const priceH = plotH - paneH * paneCount - volH - TIME_AXIS_H;
     const total = p.candles.length;
     const endF = total - view.endOffset;
@@ -319,9 +346,14 @@ export function ChartCanvas(p: Props) {
     const countdown = formatCountdown(candleTimeRemaining(last.time, p.interval, now));
 
     ctx.font = "11.5px system-ui, sans-serif";
-    // Grid
-    for (let i = 0; i <= 6; i++) {
-      const price = g.scale.min + ((g.scale.max - g.scale.min) * i) / 6;
+    // Grid: desktop nice-step lines at ~60px spacing (D3; was 6
+    // fixed divisions ~155px apart, too sparse to interpolate).
+    // Phone keeps the 6-division grid (pixel non-regression).
+    const gridPrices = desktopFrame
+      ? priceGridLines(g.scale.min, g.scale.max, g.priceH, 60)
+      : Array.from({ length: 7 }, (_, i) =>
+          g.scale.min + ((g.scale.max - g.scale.min) * i) / 6);
+    for (const price of gridPrices) {
       const y = priceToY(g.scale, price);
       ctx.strokeStyle = GRID;
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke();
@@ -994,8 +1026,7 @@ export function ChartCanvas(p: Props) {
     const chipYPre = stackTopPre + 18;
     const feedYPre = stackTopPre;
     ctx.fillStyle = TEXT;
-    for (let i = 0; i <= 6; i++) {
-      const price = g.scale.min + ((g.scale.max - g.scale.min) * i) / 6;
+    for (const price of gridPrices) {
       const ay = priceToY(g.scale, price) + 4;
       if (ay < 54) continue; // top label sits behind the pill row
       if (ay > feedYPre - 2 && ay < feedYPre + stackH + 6) continue;
@@ -1043,6 +1074,44 @@ export function ChartCanvas(p: Props) {
     ctx.font = "10px system-ui, sans-serif";
     ctx.fillStyle = "rgba(159,176,194,.85)";
     ctx.fillText(tzLabel, 50, timeAxisBaselineY(g.plotH));
+
+    // D3 crosshair axis tags (desktop fine-pointer only): price tag
+    // on the price axis + time tag on the time axis, centred exactly
+    // on the crosshair (zero displacement, edge-clamped only).
+    // Hidden on leave (hover null) and for touch (coarse pointer).
+    const fineHover = typeof window !== "undefined"
+      && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (desktopFrame && fineHover && hover && p.tool === "cursor"
+        && hover.x <= g.plotW && hover.y <= g.priceH) {
+      const tag = axisTagRect(g.plotW, g.axisW);
+      const py = crosshairPriceTagY(hover.y, g.priceH, 20);
+      ctx.fillStyle = "#2a3446";
+      ctx.beginPath(); ctx.roundRect(tag.x, py, tag.w, 20, 4); ctx.fill();
+      ctx.strokeStyle = "rgba(240,185,11,.55)"; ctx.stroke();
+      ctx.fillStyle = "#e8eef6";
+      ctx.font = "bold 11.5px system-ui, sans-serif";
+      if (ctx.measureText(fmt(hover.price)).width > g.axisW - 10)
+        ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(fmt(hover.price), tag.x + tag.w / 2, py + 14);
+      const hoverCandleT = p.candles[hover.index];
+      if (hoverCandleT) {
+        const d = new Date(hoverCandleT.time);
+        const label = `${d.toLocaleDateString(dateLocale(p.lang), { day: "numeric", month: "short" })} · ${d.toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" })}`;
+        ctx.font = "11px system-ui, sans-serif";
+        const tw = Math.ceil(ctx.measureText(label).width) + 16;
+        const tx = crosshairTimeTagX(hover.x, g.plotW, tw);
+        ctx.fillStyle = "#2a3446";
+        ctx.beginPath();
+        ctx.roundRect(tx, g.plotH - TIME_AXIS_H + 1, tw, TIME_AXIS_H - 2, 4);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(240,185,11,.55)"; ctx.stroke();
+        ctx.fillStyle = "#e8eef6";
+        ctx.fillText(label, tx + tw / 2, g.plotH - 7);
+      }
+      ctx.textAlign = "left";
+      ctx.font = "11.5px system-ui, sans-serif";
+    }
 
     // Last-price chip, countdown/time, LIVE pill: three separate
     // boxes in the axis with gaps, price centred on the last-price
@@ -1332,6 +1401,7 @@ export function ChartCanvas(p: Props) {
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button === 2) return; // context menu owns right-click
     stopInertia();
     const { x, y } = localPos(e);
     pointersRef.current.set(e.pointerId, { x, y });
@@ -1652,12 +1722,60 @@ export function ChartCanvas(p: Props) {
     const paneH = paneCount
       ? Math.min(Math.floor(plotH * 0.2), Math.max(52, Math.floor(plotH * (paneCount === 1 ? 0.16 : paneCount === 2 ? 0.135 : 0.11))))
       : 0;
-    return plotH - paneH * paneCount - Math.floor(plotH * 0.06) - 22;
+    const volH = typeof window !== "undefined" && window.innerWidth >= 900
+      ? Math.max(56, Math.min(88, Math.floor(plotH * 0.08)))
+      : Math.floor(plotH * 0.06);
+    return plotH - paneH * paneCount - volH - 22;
   })();
   const controlsBottom = Math.max(8, size.h - mainPaneBottomPx + 8);
   const finePointer = typeof window !== "undefined"
     && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   const awayFromRealtime = !p.replayMode && (view.endOffset > 0.5 || manualRange !== null);
+
+  const onContextMenu = (e: React.MouseEvent) => {
+    const desktop = window.innerWidth >= 900
+      && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (!desktop) return; // phone: native/long-press unchanged
+    e.preventDefault();
+    const { x, y } = localPos(e as unknown as React.PointerEvent);
+    const g = geom();
+    if (x > g.plotW || y > g.priceH) { setCtxMenu(null); return; }
+    const anchor = anchorAt(x, y);
+    const placed = contextMenuPlacement(x, y, size.w, size.h, 232, 196, g.axisW);
+    setCtxCopied(false);
+    setCtxMenu({ ...placed, price: anchor.price, time: anchor.time });
+  };
+  const runCtxAction = (action: ChartContextAction) => {
+    if (!ctxMenu) return;
+    const { price, time } = ctxMenu;
+    if (action === "copyPrice") {
+      void navigator.clipboard?.writeText(fmt(price))
+        .then(() => setCtxCopied(true)).catch(() => setCtxMenu(null));
+      return; // stay open briefly showing the copied state
+    }
+    setCtxMenu(null);
+    if (action === "alert") p.onAddAlertAtPrice?.(price);
+    else if (action === "hline") {
+      const d: Drawing = {
+        id: crypto.randomUUID(), kind: "hline",
+        a: { time, price }, b: { time, price },
+        color: p.style.color, width: p.style.width,
+        lineStyle: p.style.lineStyle,
+      };
+      p.onDrawingsChange([...p.drawings, d]);
+      p.onSelect(d.id);
+    } else if (action === "reset") {
+      stopInertia();
+      setView((v) => ({ ...defaultView(size.w), visible: v.visible }));
+      viewTouchedRef.current = false;
+      setManualRange(null);
+    } else if (action === "snapshot") p.onSnapshot?.();
+  };
+  const ctxLabel = (action: ChartContextAction): string =>
+    action === "alert" ? t("ctxAlertAt", { price: fmt(ctxMenu?.price ?? 0) })
+    : action === "hline" ? t("ctxHlineHere")
+    : action === "copyPrice" ? (ctxCopied ? t("ctxPriceCopied") : t("ctxCopyPrice"))
+    : action === "reset" ? t("ctxResetRealtime") : t("ctxSnapshot");
 
   return (
     <div className="chart-wrap" ref={wrapRef}>
@@ -1680,7 +1798,39 @@ export function ChartCanvas(p: Props) {
           zoomBy(e.deltaY > 0 ? 1.15 : 0.87, Math.max(0, Math.min(1, x / g.plotW)));
         }}
         onDoubleClick={resetView}
+        onContextMenu={onContextMenu}
       />
+      {ctxMenu && (
+        <div
+          ref={ctxMenuRef}
+          className="chart-ctx-menu"
+          role="menu"
+          aria-label={t("ctxMenu")}
+          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          onKeyDown={(e) => {
+            const items = [...(ctxMenuRef.current
+              ?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+            const i = items.indexOf(document.activeElement as HTMLButtonElement);
+            if (e.key === "Escape") { e.preventDefault(); setCtxMenu(null); }
+            else if (e.key === "ArrowDown") {
+              e.preventDefault(); items[(i + 1) % items.length]?.focus();
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              items[(i - 1 + items.length) % items.length]?.focus();
+            } else if (e.key === "Tab") setCtxMenu(null);
+          }}
+        >
+          {chartContextActions(ctxMenu.price)
+            .filter((a) => a !== "alert" || p.onAddAlertAtPrice)
+            .filter((a) => a !== "snapshot" || p.onSnapshot)
+            .map((action) => (
+            <button key={action} type="button" role="menuitem"
+              onClick={() => runCtxAction(action)}>
+              {ctxLabel(action)}
+            </button>
+          ))}
+        </div>
+      )}
       {(hoverCandle && p.tool === "cursor") || (overlayLabels.length > 0 && !p.replayMode) ? (
         <div className="ohlc">
           {hoverCandle && p.tool === "cursor"
@@ -1733,9 +1883,9 @@ export function ChartCanvas(p: Props) {
         </div>
       )}
       <div className="chart-controls" style={{ bottom: controlsBottom }}>
-        <button aria-label={t("zoomIn")} onClick={() => zoomBy(0.7)}><Icon name="plus" /></button>
-        <button aria-label={t("zoomOut")} onClick={() => zoomBy(1.43)}><Icon name="minus" /></button>
-        <button aria-label={t("resetView")} onClick={resetView}><Icon name="reset" /></button>
+        <button aria-label={t("zoomIn")} title={t("zoomIn")} onClick={() => zoomBy(0.7)}><Icon name="plus" /></button>
+        <button aria-label={t("zoomOut")} title={t("zoomOut")} onClick={() => zoomBy(1.43)}><Icon name="minus" /></button>
+        <button aria-label={t("resetView")} title={t("resetView")} onClick={resetView}><Icon name="reset" /></button>
       </div>
       {awayFromRealtime && (
         <button className="realtime-btn" style={{ bottom: controlsBottom + 48 }} onClick={() => {

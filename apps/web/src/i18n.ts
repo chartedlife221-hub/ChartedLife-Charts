@@ -439,7 +439,7 @@ const en = {
   noteNotVerified: "Not verified — tap to check on Binance",
   // v0.18.0
   syncErrorRetry: "Sync failed — tap to retry",
-  appVersion: "ChartedLife Charts v0.26.1 · beta",
+  appVersion: "ChartedLife Charts v0.27.0 · beta",
   hintDraw: "Draw",
   hintClats: "CLATS marks",
   hintSignIn: "Sign in to sync",
@@ -573,6 +573,14 @@ const en = {
   statusDrawings: "{n} drawings",
   statusTimezone: "Kuwait GMT+3",
   pulseLine: "Pulse: {mood}",
+  ctxAlertAt: "Add alert at {price}",
+  ctxHlineHere: "Horizontal line here",
+  ctxCopyPrice: "Copy price",
+  ctxPriceCopied: "Price copied",
+  ctxResetRealtime: "Reset view · go realtime",
+  ctxSnapshot: "Snapshot / share…",
+  ctxMenu: "Chart actions",
+  alertFromChart: "from chart",
 } as const;
 
 export type StringKey = keyof typeof en;
@@ -1000,7 +1008,7 @@ const ar: Record<StringKey, string> = {
   noteNotVerified: "غير موثّق — اضغط للتحقق في Binance",
   // v0.18.0
   syncErrorRetry: "فشلت المزامنة — اضغط لإعادة المحاولة",
-  appVersion: "ChartedLife Charts v0.26.1 · تجريبي",
+  appVersion: "ChartedLife Charts v0.27.0 · تجريبي",
   hintDraw: "ارسم",
   hintClats: "علامات CLATS",
   hintSignIn: "سجّل الدخول للمزامنة",
@@ -1134,6 +1142,14 @@ const ar: Record<StringKey, string> = {
   statusDrawings: "{n} رسم",
   statusTimezone: "الكويت GMT+3",
   pulseLine: "النبض: {mood}",
+  ctxAlertAt: "أضف تنبيهاً عند {price}",
+  ctxHlineHere: "خط أفقي هنا",
+  ctxCopyPrice: "انسخ السعر",
+  ctxPriceCopied: "نُسخ السعر",
+  ctxResetRealtime: "إعادة ضبط العرض · اذهب إلى المباشر",
+  ctxSnapshot: "لقطة / مشاركة…",
+  ctxMenu: "إجراءات الرسم",
+  alertFromChart: "من الرسم",
 };
 
 const STRINGS: Record<Language, Record<StringKey, string>> = { en, ar };

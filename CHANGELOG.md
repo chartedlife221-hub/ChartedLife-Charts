@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.27.0 — D3 desktop feel polish (2026-12-21)
+- Crosshair axis tags on desktop (fine pointer): price tag on the
+  price axis and time tag on the time axis, centred exactly on the
+  crosshair (zero displacement, edge-clamped only), hidden on
+  leave/touch; Arabic uses Latin numerals like the rest of the axis.
+- Right-click chart context menu (desktop): add alert at the exact
+  clicked price, horizontal line here, copy price, reset view / go
+  realtime, snapshot/share. Anchored at the click, flips on
+  overflow, never covers the price axis/live edge; keyboard
+  accessible (arrows/Esc/Tab), outside click closes. Phone
+  long-press unchanged.
+- Motion/typography pass: 120–180ms ease-out panel/dock/palette
+  transitions (prefers-reduced-motion honoured), 11/12/13/15px type
+  scale with tabular numerals and dominant price, consistent hover
+  fill, thin dark scrollbars across the desktop frame, zoom
+  controls reveal on hover and keyboard focus.
+- D2.1 minors fixed: dock tab budget (76/56/62/54px + collapse)
+  fits the full "Watchlist" label in 300px, Arabic Close stays
+  circular, Pulse line wraps instead of clipping EN/AR,
+  Layouts/CLATS dock content fills the height, Arabic helper text
+  bidi-plaintext (no ".Binance" orphan), palette name column wider
+  with full name on hover.
+- Axis density: desktop price grid uses nice steps at ~60px
+  spacing (was 6 fixed divisions), volume pane ~8% (56–88px).
+  Phone grid/volume/header unchanged (gated >=900px).
+
 ## v0.26.1 — D2.1 dock/palette/focus repair (2026-12-21)
 - Dock is one real 300px container: chart margin, tab bar and panel
   width all derive from the same constant (no double reservation or
