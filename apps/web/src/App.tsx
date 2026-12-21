@@ -9,7 +9,7 @@ import {
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
   basketLevel, frankfurterUrl, fxCacheIsFresh, mergeFxCache, parseFrankfurterRates, validateFxCache,
-  addIndicatorInstance, INDICATOR_SOURCES, indicatorInstanceLabel, resetIndicatorParams, rsiSeries, trendlineValueAt, instancesToLegacySettings, mergeDrawingBuckets, mergeHistory, mergeIndicatorInstances, migrateIndicatorSettings, needsBackfill, nextToolSelection, patchIndicatorInstance, removeIndicatorInstance, replayIndexForTime, searchIndicatorCatalog, toggleFavourite, validateAlerts, validateChartType, validateDrawings, validateDrawingStyle, validateFavourites, validateIndicatorInstances, validateIndicatorSettings, validateLanguage, validateWatchlist,
+  addIndicatorInstance, emaSeries, INDICATOR_SOURCES, indicatorInstanceLabel, resetIndicatorParams, rsiSeries, trendlineValueAt, instancesToLegacySettings, mergeDrawingBuckets, mergeHistory, mergeIndicatorInstances, migrateIndicatorSettings, needsBackfill, nextToolSelection, patchIndicatorInstance, removeIndicatorInstance, replayIndexForTime, searchIndicatorCatalog, toggleFavourite, validateAlerts, validateChartType, validateDrawings, validateDrawingStyle, validateFavourites, validateIndicatorInstances, validateIndicatorSettings, validateLanguage, validateWatchlist,
   catalogCacheIsFresh, formatPriceWithTick, searchCatalog, tickSizeDecimals, validateCatalogCache,
   languageDir, languageLocale, type CatalogEntry, type Language,
   type Candle, type ChartType, type Drawing, type DrawingStyle, type Favourites, type Interval, type PriceAlert,
@@ -25,6 +25,11 @@ import {
   splitAlreadyWatched,
   validatePaneCount, visiblePaneCount,
   type ImportPreview, type LayoutPane, type PaneCount,
+  aggregateCandles, candlesToCsv, explainAlert, heatIntensity, journalR,
+  journalToCsv, parseCustomInterval, validateIndicatorTemplates,
+  validateJournal, validateStyleTemplates,
+  type AlertExplanation, type CompareMode, type CustomInterval,
+  type IndicatorTemplate, type DrawingStyleTemplate, type JournalEntry,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
@@ -344,6 +349,29 @@ export function App() {
   const updateFavourites = useCallback((fn: (prev: Favourites) => Favourites) => {
     prefsDirtyRef.current = true;
     setFavourites((prev) => { const next = fn(prev); saveJson("chartedlife.favourites", next); return next; });
+  }, []);
+  // v0.30 best-of-best: compare overlay, custom interval aggregation,
+  // templates, replay journal, alert explanation. Local-persisted;
+  // honest labels, paper only, deterministic explanation.
+  const [compareSymbol, setCompareSymbol] = useState<string | null>(null);
+  const [compareMode, setCompareMode] = useState<CompareMode>("percent");
+  const [compareCandles, setCompareCandles] = useState<Candle[]>([]);
+  const [customInterval, setCustomInterval] = useState<CustomInterval | null>(null);
+  const [customDraft, setCustomDraft] = useState("");
+  const [indTemplates, setIndTemplates] = useState<IndicatorTemplate[]>(() =>
+    validateIndicatorTemplates(loadStored("chartedlife.indTemplates")));
+  const [styleTemplates, setStyleTemplates] = useState<DrawingStyleTemplate[]>(() =>
+    validateStyleTemplates(loadStored("chartedlife.styleTemplates")));
+  const [templateName, setTemplateName] = useState("");
+  const [journal, setJournal] = useState<JournalEntry[]>(() =>
+    validateJournal(loadStored("chartedlife.journal")));
+  const [journalNote, setJournalNote] = useState("");
+  const [lastExplanation, setLastExplanation] = useState<AlertExplanation | null>(null);
+  const downloadText = useCallback((name: string, text: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
   }, []);
   // v0.24 layouts + split: persisted local, synced additively under
   // settings.layouts. Drawings stay per-symbol; a layout only records
@@ -790,10 +818,21 @@ export function App() {
     ro.observe(el);
     return () => ro.disconnect();
   }, [replay]);
-  const displayCandles = useMemo(
-    () => (replay ? replaySlice(replay.snapshot, replay.state) : candles),
-    [replay, candles],
-  );
+  const displayCandles = useMemo(() => {
+    const base = replay ? replaySlice(replay.snapshot, replay.state) : candles;
+    return customInterval && customInterval.base === interval
+      ? aggregateCandles(base, customInterval.factor) : base;
+  }, [replay, candles, customInterval, interval]);
+  // Compare feed: same interval, REST snapshot (overlay, not alerts).
+  useEffect(() => {
+    if (!compareSymbol) { setCompareCandles([]); return; }
+    const pair = symbolInfo(compareSymbol, catalogBySymbol.get(compareSymbol)).pair;
+    if (!pair) { setCompareCandles([]); return; }
+    let live = true;
+    fetchKlines(pair, interval).then((rows) => { if (live) setCompareCandles(rows); })
+      .catch(() => { if (live) setCompareCandles([]); });
+    return () => { live = false; };
+  }, [compareSymbol, interval, catalogBySymbol]);
   const exitReplay = useCallback(() => {
     setReplay(null);
     setReplayPicking(false);
@@ -2012,6 +2051,11 @@ export function App() {
         : `${symbolInfo(a.symbol).label} ${a.condition === "touch" || a.condition === "cross" || a.condition === "trendline" ? t("touched") : a.condition === "pct" ? t("condPct", { pct: a.pct ?? 0 }) : t("crossed", { condition: t(a.condition === "above" ? "above" : "below") })} ${formatAlertPrice(a.price)}` +
       (a.triggerPrice !== undefined ? ` · ${t("nowPrice", { price: formatAlertPrice(a.triggerPrice) })}` : "") +
       (a.note ? ` · ${a.note}` : ""));
+    const first = result.triggered[0]!;
+    setLastExplanation(explainAlert(
+      first.condition,
+      first.condition === "rsi" ? (first.rsiThreshold ?? 70) : first.price,
+      first.triggerPrice ?? priceBySymbol[first.symbol] ?? first.price));
     window.clearTimeout(alertToastTimer.current);
     setAlertToast(t("alertTriggered", { lines: lines.join(" · ") }));
     alertToastTimer.current = window.setTimeout(() => setAlertToast(null), 10000);
@@ -2514,6 +2558,141 @@ export function App() {
             </div>
           ))}
         </div>
+        {/* v0.30 best-of-best panel: compare, data window, templates,
+            journal, alert explanation, favourite tools. */}
+        <div className="panel-group-label">{t("compareTitle")}</div>
+        <div className="best-row">
+          <select aria-label={t("compareTitle")} value={compareSymbol ?? ""}
+            onChange={(e) => setCompareSymbol(e.target.value || null)}>
+            <option value="">{t("compareNone")}</option>
+            {watchlist.filter((s) => s !== symbol && s !== "DXY").map((s) => (
+              <option key={s} value={s}>{symbolInfo(s, catalogBySymbol.get(s)).label}</option>
+            ))}
+          </select>
+          <button type="button" className={compareMode === "percent" ? "option selected" : "option"}
+            aria-pressed={compareMode === "percent"} onClick={() => setCompareMode("percent")}>{t("comparePercent")}</button>
+          <button type="button" className={compareMode === "ratio" ? "option selected" : "option"}
+            aria-pressed={compareMode === "ratio"} onClick={() => setCompareMode("ratio")}>{t("compareRatio")}</button>
+          {compareSymbol && (
+            <button type="button" className="option" onClick={() => setCompareSymbol(null)}>{t("compareRemove")}</button>
+          )}
+        </div>
+        <p className="plan-note">{t("compareNote")}</p>
+        <div className="panel-group-label">{t("dataWindow")}</div>
+        {hoverCandle ? (
+          <div className="data-window" dir="ltr">
+            <span>{new Date(hoverCandle.time).toLocaleString(locale)}</span>
+            <span>O {fmtTick(hoverCandle.open, info.tickSize)}</span>
+            <span>H {fmtTick(hoverCandle.high, info.tickSize)}</span>
+            <span>L {fmtTick(hoverCandle.low, info.tickSize)}</span>
+            <span>C {fmtTick(hoverCandle.close, info.tickSize)}</span>
+            <span>{hoverCandle.open ? `${(((hoverCandle.close - hoverCandle.open) / hoverCandle.open) * 100).toFixed(2)}%` : ""}</span>
+            <span>Vol {hoverCandle.volume.toLocaleString(locale, { maximumFractionDigits: 0 })}</span>
+            {indicators.filter((i) => i.visible && (i.kind === "ema" || i.kind === "rsi")).slice(0, 3).map((inst) => {
+              const idx = displayCandles.findIndex((c) => c.time === hoverCandle.time);
+              const series = inst.kind === "ema"
+                ? emaSeries(displayCandles, inst.params.period ?? 20, inst.params.source)
+                : rsiSeries(displayCandles, inst.params.period ?? 14, inst.params.source);
+              const v = idx >= 0 ? series[idx] : null;
+              return <span key={inst.id}>{indicatorInstanceLabel(inst)} {v != null ? v.toFixed(2) : "—"}</span>;
+            })}
+          </div>
+        ) : <p className="plan-note">{t("dataWindowHint")}</p>}
+        <button type="button" className="option"
+          onClick={() => downloadText(`${symbol}-${customInterval?.label ?? interval}.csv`, candlesToCsv(displayCandles))}>
+          {t("exportCsv")}
+        </button>
+        <div className="panel-group-label">{t("templatesTitle")}</div>
+        <div className="best-row">
+          <input value={templateName} onChange={(e) => setTemplateName(e.target.value)}
+            placeholder={t("templateName")} aria-label={t("templateName")} />
+          <button type="button" className="option" onClick={() => {
+            const name = templateName.trim() || `Template ${indTemplates.length + 1}`;
+            const next = [...indTemplates.filter((x) => x.name !== name), { name, instances: indicators }];
+            setIndTemplates(next); saveJson("chartedlife.indTemplates", next);
+            setTemplateName(""); showNotice(t("templateSaved"));
+          }}>{t("templateSaveIndicators")}</button>
+          <button type="button" className="option" onClick={() => {
+            const name = templateName.trim() || `Style ${styleTemplates.length + 1}`;
+            const next = [...styleTemplates.filter((x) => x.name !== name), { name, style }];
+            setStyleTemplates(next); saveJson("chartedlife.styleTemplates", next);
+            setTemplateName(""); showNotice(t("templateSaved"));
+          }}>{t("templateSaveStyle")}</button>
+        </div>
+        {indTemplates.map((tpl) => (
+          <div key={`ind-${tpl.name}`} className="best-row">
+            <span>{tpl.name} · {tpl.instances.length}</span>
+            <button type="button" className="option" onClick={() => updateIndicators(() => tpl.instances)}>{t("templateApply")}</button>
+            <button type="button" className="icon-btn" aria-label={`${t("deleteSelected")} ${tpl.name}`}
+              onClick={() => { const next = indTemplates.filter((x) => x.name !== tpl.name); setIndTemplates(next); saveJson("chartedlife.indTemplates", next); }}>
+              <Icon name="trash" size={15} /></button>
+          </div>
+        ))}
+        {styleTemplates.map((tpl) => (
+          <div key={`sty-${tpl.name}`} className="best-row">
+            <span>{tpl.name}</span>
+            <button type="button" className="option" onClick={() => setStyle(tpl.style)}>{t("templateApply")}</button>
+            <button type="button" className="icon-btn" aria-label={`${t("deleteSelected")} ${tpl.name}`}
+              onClick={() => { const next = styleTemplates.filter((x) => x.name !== tpl.name); setStyleTemplates(next); saveJson("chartedlife.styleTemplates", next); }}>
+              <Icon name="trash" size={15} /></button>
+          </div>
+        ))}
+        {favourites.tools.length > 0 && (<>
+          <div className="panel-group-label">{t("favToolsBar")}</div>
+          <div className="best-row fav-tools-bar">
+            {favourites.tools.map((toolId) => {
+              const def = TOOL_GROUPS.flatMap((g) => g.tools).find((x) => x.id === toolId);
+              if (!def) return null;
+              return (
+                <button key={toolId} type="button" className={toolId === tool ? "option selected" : "option"}
+                  aria-pressed={toolId === tool} aria-label={t(def.label)}
+                  onClick={() => chooseTool(toolId)}>
+                  <Icon name={TOOL_ICONS[toolId]} size={16} />
+                </button>
+              );
+            })}
+          </div>
+        </>)}
+        <div className="panel-group-label">{t("journalTitle")}</div>
+        {journal.length === 0 && <p className="plan-note">{t("journalEmpty")}</p>}
+        {journal.slice(-5).map((e) => {
+          const r = journalR(e);
+          return (
+            <div key={e.id} className="best-row">
+              <span dir="ltr">{e.symbol} {e.side} {e.entry} → {e.exit}{r !== null ? ` · ${r.toFixed(2)}R` : ""}</span>
+              <span>{e.note}</span>
+              <button type="button" className="icon-btn" aria-label={t("deleteSelected")}
+                onClick={() => { const next = journal.filter((x) => x.id !== e.id); setJournal(next); saveJson("chartedlife.journal", next); }}>
+                <Icon name="trash" size={15} /></button>
+            </div>
+          );
+        })}
+        <div className="best-row">
+          <input value={journalNote} onChange={(e) => setJournalNote(e.target.value)}
+            placeholder={t("journalNote")} aria-label={t("journalNote")} />
+          <button type="button" className="option" disabled={!displayCandles.length}
+            onClick={() => {
+              const px = displayCandles[displayCandles.length - 1]!.close;
+              const entry: JournalEntry = {
+                id: crypto.randomUUID(), symbol, side: "long",
+                entry: px, exit: px, stop: px * 0.99,
+                note: journalNote.trim(), time: displayCandles[displayCandles.length - 1]!.time,
+              };
+              const next = [...journal, entry];
+              setJournal(next); saveJson("chartedlife.journal", next); setJournalNote("");
+            }}>{t("journalAdd")}</button>
+          <button type="button" className="option" disabled={!journal.length}
+            onClick={() => downloadText("chartedlife-journal.csv", journalToCsv(journal))}>
+            {t("journalExport")}</button>
+        </div>
+        {lastExplanation && (<>
+          <div className="panel-group-label">{t("alertWhy")}</div>
+          <p className="plan-note" dir="ltr">
+            {lastExplanation.kind} {lastExplanation.relation} {lastExplanation.threshold}
+            {" · actual "}{lastExplanation.actual.toFixed(2)}
+            {" · "}{lastExplanation.distancePct.toFixed(2)}%
+          </p>
+        </>)}
       </div>
     );
   };
@@ -2677,7 +2856,8 @@ export function App() {
             aria-expanded={openPanel === "timeframe"} title={t("chartType")}
             onClick={() => togglePanel("timeframe")}>
             {t(chartType === "candles" ? "typeCandles" : chartType === "line" ? "typeLine"
-              : chartType === "area" ? "typeArea" : chartType === "bars" ? "typeBars" : "typeHeikin")}
+              : chartType === "area" ? "typeArea" : chartType === "bars" ? "typeBars"
+              : chartType === "renko" ? "typeRenko" : chartType === "baseline" ? "typeBaseline" : "typeHeikin")}
           </button>
           <button type="button" className="topbar-ghost" aria-haspopup="true"
             aria-expanded={openPanel === "indicators"}
@@ -3279,6 +3459,7 @@ export function App() {
               {([
                 ["candles", "typeCandles"], ["line", "typeLine"], ["area", "typeArea"],
                 ["bars", "typeBars"], ["heikin", "typeHeikin"],
+                ["renko", "typeRenko"], ["baseline", "typeBaseline"],
               ] as const).map(([id, label]) => (
                 <button key={id} className={chartType === id ? "option selected" : "option"}
                   aria-pressed={chartType === id}
@@ -3287,6 +3468,26 @@ export function App() {
                 </button>
               ))}
             </div>
+            {chartType === "renko" && <p className="plan-note">{t("renkoNote")}</p>}
+            <div className="panel-group-label">{t("customInterval")}</div>
+            <div className="best-row">
+              <input value={customDraft} onChange={(e) => setCustomDraft(e.target.value)}
+                placeholder="90m" dir="ltr" aria-label={t("customInterval")} />
+              <button type="button" className="option" onClick={() => {
+                const parsed = parseCustomInterval(customDraft);
+                if (!parsed) { showNotice(t("customIntervalBad")); return; }
+                setCustomInterval(parsed);
+                setInterval(parsed.base);
+                setOpenPanel(null);
+              }}>{t("customIntervalApply")}</button>
+              {customInterval && (
+                <button type="button" className="option" onClick={() => setCustomInterval(null)}>
+                  {t("compareRemove")}</button>
+              )}
+            </div>
+            <p className="plan-note">{customInterval
+              ? t("customIntervalActive", { label: customInterval.label, base: customInterval.base, factor: customInterval.factor })
+              : t("customIntervalHint")}</p>
           <div className="goto-date-row">
             <label>{t("goToDate")}
               <input type="date" dir="ltr" value={goDate}
@@ -3330,8 +3531,13 @@ export function App() {
                   <button type="button" className="ind-catalog-main"
                     aria-label={t("addIndicator", { name: entry.name })}
                     onClick={() => {
-                      const next = addIndicatorInstance(indicators, entry.kind, crypto.randomUUID());
+                      let next = addIndicatorInstance(indicators, entry.kind, crypto.randomUUID());
                       if (next.length === indicators.length) { showNotice(t("indicatorLimit")); return; }
+                      if (entry.kind === "avwap") {
+                        const anchor = candles[Math.max(0, candles.length - 100)]?.time;
+                        const added = next[next.length - 1]!;
+                        next = anchor ? patchIndicatorInstance(next, added.id, { params: { anchor } }) : next;
+                      }
                       updateIndicators(() => next);
                     }}>
                     <span>{entry.name}<small className="toggle-sub">{t(
@@ -3344,6 +3550,8 @@ export function App() {
                       : entry.kind === "cci" ? "cciSub"
                       : entry.kind === "williams" ? "williamsSub"
                       : entry.kind === "obv" ? "obvSub"
+                      : entry.kind === "avwap" ? "avwapSub"
+                      : entry.kind === "vrvp" ? "vrvpSub"
                       : "macdSub")}</small></span>
                     <Icon name="plus" size={18} />
                   </button>
@@ -3578,6 +3786,9 @@ export function App() {
                 createLevelAlert(price, t("alertFromChart"))}
               onSnapshot={() => { setShareOpen(true); setOpenPanel(null); }}
               symbol={symbol}
+              compareCandles={compareSymbol ? compareCandles : []}
+              compareMode={compareMode}
+              compareLabel={compareSymbol ? symbolInfo(compareSymbol, catalogBySymbol.get(compareSymbol)).label : ""}
               rangeSignal={rangeSignal}
               alerts={alerts}
               onAlertLineClick={() => {
@@ -4062,12 +4273,13 @@ export function App() {
                 <button type="button" className="sort-menu-btn" aria-haspopup="menu"
                   aria-expanded={sortMenuOpen} aria-label={t("watchSort")}
                   onClick={() => setSortMenuOpen((o) => !o)}>
-                  {t(watchSort === "changeDesc" ? "sortChangeDesc" : watchSort === "changeAsc" ? "sortChangeAsc" : watchSort === "name" ? "sortName" : "sortDefault")} ▾
+                  {t(watchSort === "changeDesc" ? "sortChangeDesc" : watchSort === "changeAsc" ? "sortChangeAsc" : watchSort === "priceDesc" ? "sortPriceDesc" : watchSort === "priceAsc" ? "sortPriceAsc" : watchSort === "name" ? "sortName" : "sortDefault")} ▾
                 </button>
                 {sortMenuOpen && (
                   <div className="sort-menu" role="menu">
                     {([["default", "sortDefault"], ["changeDesc", "sortChangeDesc"],
-                      ["changeAsc", "sortChangeAsc"], ["name", "sortName"]] as const).map(([v, label]) => (
+                      ["changeAsc", "sortChangeAsc"], ["priceDesc", "sortPriceDesc"],
+                      ["priceAsc", "sortPriceAsc"], ["name", "sortName"]] as const).map(([v, label]) => (
                       <button key={v} type="button" role="menuitemradio" aria-checked={watchSort === v}
                         className={watchSort === v ? "sort-item active" : "sort-item"}
                         onClick={() => { setWatchSort(v); saveJson("chartedlife.watchSort", v); setSortMenuOpen(false); }}>
@@ -4086,6 +4298,8 @@ export function App() {
                 <option value="default">{t("sortDefault")}</option>
                 <option value="changeDesc">{t("sortChangeDesc")}</option>
                 <option value="changeAsc">{t("sortChangeAsc")}</option>
+                <option value="priceDesc">{t("sortPriceDesc")}</option>
+                <option value="priceAsc">{t("sortPriceAsc")}</option>
                 <option value="name">{t("sortName")}</option>
               </select>
             </div>
@@ -4094,7 +4308,7 @@ export function App() {
               watchlist.map((sym) => {
                 const inf = symbolInfo(sym, catalogBySymbol.get(sym));
                 const tick = !replay && inf.pair ? tickers[inf.pair] : undefined;
-                return { symbol: sym, info: inf, tick, changePct: tick?.changePct };
+                return { symbol: sym, info: inf, tick, changePct: tick?.changePct, price: tick?.price };
               }), watchSort)).map((group) => (
               <div key={group.section}>
                 <div className="panel-group-label">
@@ -4103,7 +4317,10 @@ export function App() {
                 {group.rows.map(({ symbol: sym, info: s2, tick }) => {
                   const spark = sparks[sym] ? sparklinePoints(sparks[sym]) : "";
                   return (
-                    <div key={sym} className={`watch-row${sym === symbol ? " active" : ""}`}>
+                    <div key={sym} className={`watch-row${sym === symbol ? " active" : ""}`}
+                      style={tick ? { background: tick.changePct >= 0
+                        ? `rgba(38,166,154,${0.05 + heatIntensity(tick.changePct) * 0.16})`
+                        : `rgba(239,83,80,${0.05 + heatIntensity(tick.changePct) * 0.16})` } : undefined}>
                       <button className="search-main" onClick={() => void switchSymbol(s2)}>
                         <span dir="ltr" title={s2.label}>{s2.symbol === "DXY" ? "DXY" : s2.label}</span>{lowLiqBadge(s2)}
                         {rowSubline(s2, tick)}
@@ -4111,6 +4328,9 @@ export function App() {
                           <span className="watch-last" dir="ltr">{tick ? fmtTick(tick.price, s2.tickSize) : "—"}</span>
                           <span className={`watch-chg ${tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : ""}`} dir="ltr">
                             {tick ? `${tick.changePct >= 0 ? "+" : ""}${tick.changePct.toFixed(2)}%` : "—"}
+                          </span>
+                          <span className="watch-vol" dir="ltr">
+                            {tick?.volume !== undefined ? Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(tick.volume) : "—"}
                           </span>
                         </span>
                       </button>

@@ -8,6 +8,7 @@ import {
   triangleVertices, yToPrice, zoomView,
   extendedLineSegmentPx, fibExtensionLines, measureReadout,
   ichimokuSeries, supertrendSeries, williamsRSeries, obvSeries,
+  anchoredVwapSeries, volumeProfile, renkoCandles, renkoBrickFor, baselineSeries, compareSeries, type CompareMode,
   visibleBarsForRange, endOffsetForTime, type RangePresetId,
   timeAxisLabelKind, measureLabelLayout, measurePillHitBox,
   chartContextActions, contextMenuPlacement, crosshairPriceTagY,
@@ -83,6 +84,11 @@ interface Props {
   syncCrosshairTime?: number | null;
   /** Report this pane's crosshair candle time (null on leave). */
   onCrosshairTime?: (time: number | null) => void;
+  /** v0.30 compare overlay: second symbol candles + mode. Own scale,
+   *  labelled in App legend; never faked onto price axis. */
+  compareCandles?: Candle[];
+  compareMode?: CompareMode;
+  compareLabel?: string;
 }
 
 const UP = "#26a69a";
@@ -455,7 +461,9 @@ export function ChartCanvas(p: Props) {
     // Price series by chart type. Drawings/CLATS anchors are in
     // time+price space, so switching type never moves them; replay
     // passes a slice, so every type is replay-safe.
-    if (chartType === "line" || chartType === "area") {
+    if (chartType === "renko" || chartType === "baseline") {
+      // drawn below in own-scale blocks; no candle bodies
+    } else if (chartType === "line" || chartType === "area") {
       ctx.beginPath();
       for (let i = g.start; i < g.end; i++) {
         const x = g.xForIndex(i);
@@ -514,6 +522,79 @@ export function ChartCanvas(p: Props) {
         ctx.lineWidth = 1;
       }
     }
+    // v0.30 Renko: bricks from visible closes, sequential across plot
+    // (time axis stays candle time; brick size labelled in App).
+    if (chartType === "renko") {
+      const visible = p.candles.slice(g.start, g.end);
+      const bricks = renkoCandles(visible, renkoBrickFor(p.candles));
+      const bw = bricks.length ? g.plotW / Math.max(bricks.length, 1) : 0;
+      bricks.forEach((b, i) => {
+        const x = i * bw;
+        const y1 = priceToY(g.scale, Math.max(b.open, b.close));
+        const y2 = priceToY(g.scale, Math.min(b.open, b.close));
+        ctx.fillStyle = b.close >= b.open ? UP : DOWN;
+        ctx.fillRect(x + 0.5, y1, Math.max(1, bw - 1), Math.max(1, y2 - y1));
+      });
+    }
+    // v0.30 Baseline: % from first visible close, own scale, zero line.
+    if (chartType === "baseline") {
+      const vals = baselineSeries(p.candles.slice(g.start, g.end));
+      const nums = vals.filter((v): v is number => v !== null);
+      if (nums.length) {
+        const mn = Math.min(0, ...nums); const mx = Math.max(0, ...nums);
+        const span = mx - mn || 1;
+        const yOf = (v: number) => g.priceH - ((v - mn) / span) * g.priceH;
+        ctx.strokeStyle = "rgba(185,198,214,.5)"; ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(0, yOf(0)); ctx.lineTo(g.plotW, yOf(0)); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle = "#e8c877"; ctx.lineWidth = 1.8; ctx.beginPath();
+        vals.forEach((v, i) => { if (v === null) return; const x = g.xForIndex(g.start + i); if (i === 0) ctx.moveTo(x, yOf(v)); else ctx.lineTo(x, yOf(v)); });
+        ctx.stroke(); ctx.lineWidth = 1;
+        ctx.fillStyle = TEXT; ctx.fillText(`Baseline ${nums[nums.length - 1]!.toFixed(2)}%`, 58, 28);
+      }
+    }
+    // v0.30 compare overlay (percent: both normalized; ratio: main/other).
+    if (p.compareCandles?.length) {
+      const cmp = compareSeries(p.candles, p.compareCandles, p.compareMode ?? "percent");
+      const all = [...cmp.main, ...cmp.other].slice(g.start, g.end)
+        .filter((v): v is number => v !== null);
+      if (all.length) {
+        const mn = Math.min(...all); const mx = Math.max(...all); const span = mx - mn || 1;
+        const yOf = (v: number) => g.priceH - ((v - mn) / span) * (g.priceH - 24) - 12;
+        const drawLine = (series: (number | null)[], color: string) => {
+          ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.beginPath(); let started = false;
+          for (let i = g.start; i < g.end; i++) {
+            const v = series[i]; if (v === null || v === undefined) { started = false; continue; }
+            const x = g.xForIndex(i);
+            if (!started) { ctx.moveTo(x, yOf(v)); started = true; } else ctx.lineTo(x, yOf(v));
+          }
+          ctx.stroke(); ctx.lineWidth = 1;
+        };
+        if ((p.compareMode ?? "percent") === "percent") drawLine(cmp.main, "#5aa7e8");
+        drawLine(cmp.other, "#ab47bc");
+        const lastOther = [...cmp.other].reverse().find((v) => v !== null);
+        ctx.fillStyle = "#ab47bc";
+        ctx.fillText(`${p.compareLabel ?? "Compare"} ${lastOther != null ? lastOther.toFixed(2) : ""}${(p.compareMode ?? "percent") === "percent" ? "%" : " ratio"}`, 58, 42);
+      }
+    }
+    // v0.30 visible volume profile: bars from right edge, POC/VA lines.
+    for (const inst of p.indicators) {
+      if (!inst.visible || inst.kind !== "vrvp") continue;
+      const prof = volumeProfile(p.candles.slice(g.start, g.end), inst.params.period ?? 24);
+      if (!prof) continue;
+      const maxVol = Math.max(...prof.bins.map((b) => b.volume), 1);
+      for (const bin of prof.bins) {
+        const w = (bin.volume / maxVol) * Math.min(140, g.plotW * 0.22);
+        const y1 = priceToY(g.scale, bin.high); const y2 = priceToY(g.scale, bin.low);
+        ctx.fillStyle = "rgba(90,167,232,.28)";
+        ctx.fillRect(g.plotW - w, y1, w, Math.max(1, y2 - y1 - 1));
+      }
+      for (const [price, label, color] of [[prof.poc, "POC", "#f0b90b"], [prof.vah, "VAH", "#26a69a"], [prof.val, "VAL", "#ef5350"]] as const) {
+        const y = priceToY(g.scale, price);
+        ctx.strokeStyle = color; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = color; ctx.fillText(label, g.plotW - 34, y - 3);
+      }
+    }
     // Overlay instances (EMA/VWAP duplicates included), each with its
     // own color/params. Series read only the passed slice, so replay
     // shows exactly what was knowable at that bar.
@@ -563,6 +644,12 @@ export function ChartCanvas(p: Props) {
               inst.params.period ?? 10, inst.params.mult ?? 3).line,
             width: 1.6, alpha: 1,
           }]
+        : inst.kind === "avwap" ? [{
+            series: anchoredVwapSeries(p.candles,
+              inst.params.anchor ?? p.candles[Math.max(0, g.start)]?.time ?? 0),
+            width: 1.8, alpha: 1,
+          }]
+        : inst.kind === "vrvp" ? []
         : [{ series: vwapSeries(p.candles), width: 1.6, alpha: 1 }];
       for (const { series, width, alpha, color } of seriesList) {
       ctx.strokeStyle = color ?? inst.color;

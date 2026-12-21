@@ -99,7 +99,7 @@ describe("v0.18 history + chart types", () => {
   });
   it("chart type validation falls back to candles", () => {
     expect(validateChartType("heikin")).toBe("heikin");
-    expect(validateChartType("renko")).toBe("candles");
+    expect(validateChartType("renko")).toBe("renko"); // v0.30
     expect(validateChartType(undefined)).toBe("candles");
   });
 });

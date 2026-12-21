@@ -26,8 +26,8 @@ export const isInterval = (v: unknown): v is Interval =>
   typeof v === "string" && (INTERVALS as readonly string[]).includes(v);
 
 /** How price is drawn. Anchors/CLATS always use real candles. */
-export type ChartType = "candles" | "line" | "area" | "bars" | "heikin";
-export const CHART_TYPES: readonly ChartType[] = ["candles", "line", "area", "bars", "heikin"];
+export type ChartType = "candles" | "line" | "area" | "bars" | "heikin" | "renko" | "baseline";
+export const CHART_TYPES: readonly ChartType[] = ["candles", "line", "area", "bars", "heikin", "renko", "baseline"];
 export const validateChartType = (v: unknown): ChartType =>
   typeof v === "string" && (CHART_TYPES as readonly string[]).includes(v)
     ? (v as ChartType) : "candles";

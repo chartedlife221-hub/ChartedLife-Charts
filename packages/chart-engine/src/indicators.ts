@@ -423,8 +423,8 @@ export function obvSeries(candles: readonly Candle[]): (number | null)[] {
  * params/visibility/color. Legacy IndicatorSettings migrate to
  * instances and are still derived back for old sync clients. */
 export type IndicatorKind = "ema" | "sma" | "bollinger" | "vwap" | "rsi" | "macd" | "atr" | "stochastic" | "adx"
-  | "ichimoku" | "supertrend" | "cci" | "williams" | "obv";
-export interface IndicatorParams { period?: number; fast?: number; slow?: number; signal?: number; mult?: number; smooth?: number; source?: IndicatorSource }
+  | "ichimoku" | "supertrend" | "cci" | "williams" | "obv" | "avwap" | "vrvp";
+export interface IndicatorParams { period?: number; fast?: number; slow?: number; signal?: number; mult?: number; smooth?: number; source?: IndicatorSource; anchor?: number }
 export interface IndicatorInstance {
   id: string; kind: IndicatorKind; visible: boolean;
   params: IndicatorParams; color: string;
@@ -449,6 +449,8 @@ export const INDICATOR_CATALOG: readonly IndicatorCatalogEntry[] = [
   { kind: "cci", name: "CCI", keywords: "commodity channel index cci momentum", pane: true, defaults: { period: 20 } },
   { kind: "williams", name: "Williams %R", keywords: "williams percent r momentum overbought oversold", pane: true, defaults: { period: 14 } },
   { kind: "obv", name: "OBV", keywords: "on balance volume obv volume flow", pane: true, defaults: {} },
+  { kind: "avwap", name: "Anchored VWAP", keywords: "anchored vwap avwap volume weighted anchor", pane: false, defaults: {} },
+  { kind: "vrvp", name: "Volume Profile (visible)", keywords: "volume profile vrvp poc vah val value area", pane: false, defaults: { period: 24 } },
 ];
 export const MAX_INDICATOR_INSTANCES = 12;
 /** Pane instances (RSI/MACD) stack, capped so the price pane survives. */
@@ -492,6 +494,8 @@ function sanitizeParams(kind: IndicatorKind, raw: unknown): IndicatorParams {
     signal: clampPeriod(p.signal, d.signal!, 300),
   };
   if (kind === "obv") return {};
+  if (kind === "avwap") return typeof p.anchor === "number" && Number.isFinite(p.anchor) && p.anchor > 0 ? { anchor: p.anchor } : {};
+  if (kind === "vrvp") return { period: clampPeriod(p.period, d.period!, 64) };
   if (kind === "macd") {
     let fast = clampPeriod(p.fast, d.fast!, 100);
     let slow = clampPeriod(p.slow, d.slow!, 200);
@@ -590,6 +594,8 @@ export function indicatorInstanceLabel(inst: IndicatorInstance): string {
   if (inst.kind === "cci") return `CCI ${p.period}`;
   if (inst.kind === "williams") return `Williams %R ${p.period}`;
   if (inst.kind === "obv") return "OBV";
+  if (inst.kind === "avwap") return "Anchored VWAP";
+  if (inst.kind === "vrvp") return `Volume Profile ${p.period ?? 24}`;
   return `MACD ${p.fast},${p.slow},${p.signal}${src}`;
 }
 

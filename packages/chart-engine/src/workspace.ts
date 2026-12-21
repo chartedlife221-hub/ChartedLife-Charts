@@ -236,25 +236,26 @@ export function watchSection(symbol: string): WatchSection {
   return CRYPTO_MAJOR_BASES.has(base) ? "crypto" : "other";
 }
 
-export type WatchSort = "default" | "changeDesc" | "changeAsc" | "name";
-export const WATCH_SORTS: readonly WatchSort[] = ["default", "changeDesc", "changeAsc", "name"];
+export type WatchSort = "default" | "changeDesc" | "changeAsc" | "name" | "priceDesc" | "priceAsc";
+export const WATCH_SORTS: readonly WatchSort[] = ["default", "changeDesc", "changeAsc", "name", "priceDesc", "priceAsc"];
 export const validateWatchSort = (v: unknown): WatchSort =>
   (WATCH_SORTS as readonly string[]).includes(v as string) ? (v as WatchSort) : "default";
 
-export interface WatchRow { symbol: string; changePct?: number | undefined }
+export interface WatchRow { symbol: string; changePct?: number | undefined; price?: number | undefined }
 
 /** Stable sort; rows without a ticker keep relative order at the end
  *  of change sorts (never invented values). */
 export function sortWatchRows<T extends WatchRow>(rows: readonly T[], sort: WatchSort): T[] {
   const out = [...rows];
   if (sort === "name") out.sort((a, b) => a.symbol.localeCompare(b.symbol));
-  else if (sort === "changeDesc" || sort === "changeAsc") {
-    const dir = sort === "changeDesc" ? -1 : 1;
+  else if (sort === "changeDesc" || sort === "changeAsc" || sort === "priceDesc" || sort === "priceAsc") {
+    const key = sort.startsWith("price") ? "price" as const : "changePct" as const;
+    const dir = sort.endsWith("Desc") ? -1 : 1;
     out.sort((a, b) => {
-      if (a.changePct === undefined && b.changePct === undefined) return 0;
-      if (a.changePct === undefined) return 1;
-      if (b.changePct === undefined) return -1;
-      return dir * (a.changePct - b.changePct);
+      if (a[key] === undefined && b[key] === undefined) return 0;
+      if (a[key] === undefined) return 1;
+      if (b[key] === undefined) return -1;
+      return dir * (a[key]! - b[key]!);
     });
   }
   return out;

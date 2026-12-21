@@ -366,6 +366,8 @@ function connectKlinesOnce(
 export interface Ticker {
   price: number;
   changePct: number;
+  /** 24h quote volume when the feed provides it (v0.30 columns). */
+  volume?: number;
 }
 
 /**
@@ -444,7 +446,8 @@ export function parseTickerSnapshots(rows: unknown): Record<string, Ticker> {
     const price = Number(r?.lastPrice);
     const changePct = Number(r?.priceChangePercent);
     if (sym && Number.isFinite(price) && price > 0 && Number.isFinite(changePct)) {
-      out[sym] = { price, changePct };
+      const volume = Number(r?.quoteVolume);
+      out[sym] = { price, changePct, ...(Number.isFinite(volume) && volume >= 0 ? { volume } : {}) };
     }
   }
   return out;
@@ -522,14 +525,16 @@ function openTickerStream(
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(String(ev.data)) as {
-          data?: { s: string; c: string; o: string };
+          data?: { s: string; c: string; o: string; q?: string };
         };
         if (!msg.data) return;
         const price = Number(msg.data.c);
         const openPrice = Number(msg.data.o);
+        const volume = Number(msg.data.q);
         onTick(msg.data.s, {
           price,
           changePct: openPrice ? ((price - openPrice) / openPrice) * 100 : 0,
+          ...(Number.isFinite(volume) && volume >= 0 ? { volume } : {}),
         });
       } catch {
         /* ignore */

@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.30.0 — best-of-best batch (2026-12-21)
+- Compare overlay: second symbol % normalized or ratio, own scale
+  labelled (never faked onto price axis), legend + remove.
+- Anchored VWAP (anchor at add, 100 bars back) + Visible Volume
+  Profile POC/VAH/VAL; indicators 14 -> 16 kinds, fixture-tested.
+- Renko (brick 0.5% last close, labelled) + Baseline chart types;
+  custom interval aggregation (90m/3d etc, base x factor labelled).
+- Data window (crosshair OHLC/%/volume + EMA/RSI values) in
+  Objects/tools + visible-candles CSV export.
+- Indicator + drawing-style templates (save/apply/delete),
+  favourite-tools bar.
+- Watchlist lite: price sort, 24h volume column, heatmap-lite.
+- Replay paper journal lite (entry at replay price, note, R,
+  CSV export; paper only) + deterministic alert-explanation card.
+- Deferred: server alerts, data breadth/spot rights, Pine,
+  footprint/DOM, broker execution. Ideas clean-room from rival
+  study; no rival code copied.
+
 ## v0.29.2 — Esc + import stale state (2026-12-21)
 - Escape closes the topmost dialog/panel even when a textarea or
   input is focused (capture phase, before tool-cancel); with no

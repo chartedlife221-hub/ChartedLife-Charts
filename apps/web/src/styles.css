@@ -2599,3 +2599,10 @@ header{overflow:visible}
 .pane-loading{z-index:30}
 .watchlist-import{margin-top:8px}
 .import-cancel{margin-top:8px}
+
+/* v0.30 best-of-best panel */
+.best-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.best-row input,.best-row select{min-height:36px;border-radius:8px;padding:0 8px}
+.data-window{display:flex;flex-wrap:wrap;gap:8px;font-size:12px;margin:6px 0}
+.fav-tools-bar .option{min-width:40px;justify-content:center}
+.watch-vol{opacity:.75;font-size:11px;min-width:44px;text-align:end}

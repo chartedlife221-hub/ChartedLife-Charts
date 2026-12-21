@@ -12,7 +12,7 @@ a better charting experience for an international trading audience.
 Arabic and English are supported today; more languages are planned.
 It is not yet a complete TradingView replacement.
 
-## What works today (v0.29.2 beta)
+## What works today (v0.30.0 beta)
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
   DOGE, ADA and other majors, Binance public feed) plus the **full
@@ -33,6 +33,13 @@ It is not yet a complete TradingView replacement.
   **DXY** in the watchlist with an honest "feed not connected" state.
   Prices format at each pair's Binance tickSize precision once the
   catalog has loaded (magnitude fallback before that).
+- Best-of-best (v0.30): compare % overlay + ratio (own scale,
+  labelled), Renko (brick 0.5% of last close) + Baseline chart
+  types, custom interval aggregation (e.g. 90m/3d, labelled),
+  data window + visible CSV export, indicator/drawing-style
+  templates, favourite-tools bar, watchlist price sort + volume
+  column + heatmap-lite, replay paper journal (export CSV, paper
+  only), deterministic alert-explanation card.
 - Saved layouts (up to 20) with 1/2/4-chart grid on desktop
   (>=900px; phone stays single-chart honestly and remembers the
   grid), each pane its own symbol/timeframe + per-symbol drawings,
@@ -53,10 +60,10 @@ It is not yet a complete TradingView replacement.
 - Own canvas chart engine: smooth pan, cursor-anchored wheel zoom,
   midpoint-anchored pinch zoom, +/- zoom buttons, double-tap reset,
   price-axis and time-axis drag scaling, crosshair + OHLC, volume,
-  EMA 20/50, RSI 14, ATR readout. Indicator library (14 kinds,
+  EMA 20/50, RSI 14, ATR readout. Indicator library (16 kinds,
   search-and-add, up to 12 instances): EMA, SMA, Bollinger, VWAP,
   Ichimoku Cloud, Supertrend, RSI, MACD, ATR, Stochastic, ADX, CCI,
-  Williams %R, OBV. Object tree (desktop dock tab, phone tools
+  Williams %R, OBV, Anchored VWAP, Visible Volume Profile (POC/VAH/VAL). Object tree (desktop dock tab, phone tools
   sheet) lists drawings/indicators/alerts with hide/lock/delete.
 - Live candle countdown (legend + price-axis chip), last-price line with
   tick flash, highlighted live candle, "go to realtime" button.
