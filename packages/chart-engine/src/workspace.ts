@@ -151,6 +151,10 @@ export function shortcutAction(e: ShortcutEvent): ShortcutAction | null {
   // Command palette (Ctrl/⌘+K) opens even from a field — it IS the
   // search field switch. Every other shortcut stays typing-guarded.
   if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === "k") return { type: "search" };
+  // Escape is the one key that must reach the app while typing
+  // (v0.29.2): the app closes the topmost dialog if one is open
+  // and otherwise leaves typing/tool untouched.
+  if (key === "Escape") return { type: "escape" };
   if (e.targetEditable || tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return null;
   if (e.ctrlKey || e.metaKey) {
     const k = key.toLowerCase();
@@ -159,7 +163,6 @@ export function shortcutAction(e: ShortcutEvent): ShortcutAction | null {
     return null;
   }
   if (e.altKey) return null;
-  if (key === "Escape") return { type: "escape" };
   if (key === "/") return { type: "search" };
   if (key === "?") return { type: "help" };
   if (key === "Delete" || key === "Backspace") return { type: "delete" };

@@ -359,6 +359,11 @@ export function App() {
   const [importText, setImportText] = useState("");
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importReplaceArmed, setImportReplaceArmed] = useState(false);
+  // True only after Preview pressed for current text (v0.29.2:
+  // 'nothing recognisable' must never show pre-preview/stale).
+  const [importPreviewed, setImportPreviewed] = useState(false);
+  // Import opened from Watch returns there on close (v0.29.2).
+  const [importFromWatch, setImportFromWatch] = useState(false);
   const [importNonce, setImportNonce] = useState(0);
   const [layoutNameDraft, setLayoutNameDraft] = useState("");
   const [renameDraft, setRenameDraft] = useState<{ id: string; name: string } | null>(null);
@@ -1254,6 +1259,24 @@ export function App() {
     setSortMenuOpen(false);
     setOpenPanel((cur) => (cur === "clats" ? null : cur));
   }, []);
+  // Import open/close single path (v0.29.2): every close
+  // (Cancel/Esc/X/apply) clears text/preview/arm so reopening is
+  // fresh, and closing returns to Watch when opened from there.
+  const openImport = useCallback((fromWatch: boolean) => {
+    setImportText(""); setImportPreview(null);
+    setImportReplaceArmed(false); setImportPreviewed(false);
+    setImportFromWatch(fromWatch);
+    setImportOpen(true);
+  }, []);
+  const closeImport = useCallback(() => {
+    setImportOpen(false); setImportText(""); setImportPreview(null);
+    setImportReplaceArmed(false); setImportPreviewed(false);
+    if (importFromWatch) {
+      setImportFromWatch(false);
+      if (wideViewport) openDock("watch");
+      else setWatchlistOpen(true);
+    }
+  }, [importFromWatch, wideViewport, openDock]);
   // First mount / crossing into desktop: honour the dock tab.
   const dockInitRef = useRef(false);
   useEffect(() => {
@@ -1261,6 +1284,51 @@ export function App() {
     dockInitRef.current = true;
     if (dockTab) openDock(dockTab);
   }, [wideViewport, dockTab, openDock]);
+
+  // Capture-phase Escape (v0.29.2): closes the topmost layer even
+  // when a textarea/input is focused, before the canvas tool-cancel
+  // listener. No layer open -> event untouched (typing/tool safe).
+  useEffect(() => {
+    const onKeyCapture = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const layer = escapeTopLayer({
+        help: helpOpen, import: importOpen, legal: legalDoc !== null,
+        share: shareOpen, profile: profileOpen,
+        gridMenu: gridMenuOpen, sortMenu: sortMenuOpen,
+        search: searchOpen || searchExpanded,
+        panel: openPanel !== null,
+        alerts: !wideViewport && alertsOpen,
+        watchlist: !wideViewport && watchlistOpen,
+        layouts: !wideViewport && layoutOpen,
+        dock: wideViewport && dockTab !== null, focus: focusMode,
+      });
+      if (layer === "none") return;
+      e.preventDefault(); e.stopPropagation();
+      switch (layer) {
+        case "help": setHelpOpen(false); return;
+        case "import": closeImport(); return;
+        case "legal": closeLegal(); return;
+        case "share": setShareOpen(false); return;
+        case "profile": setProfileOpen(false); return;
+        case "gridMenu": setGridMenuOpen(false); return;
+        case "sortMenu": setSortMenuOpen(false); return;
+        case "search":
+          setSearchOpen(false); setSearchExpanded(false); setQuery("");
+          setSearchError(null); searchRef.current?.blur(); return;
+        case "panel": setOpenPanel(null); return;
+        case "alerts": setAlertsOpen(false); return;
+        case "watchlist": setWatchlistOpen(false); return;
+        case "layouts": setLayoutOpen(false); return;
+        case "dock": closeDock(); return;
+        case "focus": setFocusMode(false); return;
+      }
+    };
+    window.addEventListener("keydown", onKeyCapture, true);
+    return () => window.removeEventListener("keydown", onKeyCapture, true);
+  }, [helpOpen, importOpen, legalDoc, closeLegal, shareOpen,
+    profileOpen, gridMenuOpen, sortMenuOpen, searchOpen,
+    searchExpanded, openPanel, alertsOpen, watchlistOpen, layoutOpen,
+    wideViewport, dockTab, focusMode, closeDock, closeImport]);
 
   // v0.24 desktop shortcuts: pure mapping in chart-engine, never
   // fires while typing (shortcutAction guards input targets).
@@ -1291,9 +1359,13 @@ export function App() {
             layouts: !wideViewport && layoutOpen,
             dock: wideViewport && dockTab !== null, focus: focusMode,
           });
+          const typing = target !== null && (target.tagName === "INPUT"
+            || target.tagName === "TEXTAREA" || target.tagName === "SELECT"
+            || target.isContentEditable);
+          if (typing && layer === "none") return;
           switch (layer) {
             case "help": setHelpOpen(false); return;
-            case "import": setImportOpen(false); return;
+            case "import": closeImport(); return;
             case "legal": closeLegal(); return;
             case "share": setShareOpen(false); return;
             case "profile": setProfileOpen(false); return;
@@ -1377,7 +1449,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, updateExtraPane, dockTab, closeDock, sortMenuOpen, helpOpen, importOpen, legalDoc, closeLegal, shareOpen, profileOpen, gridMenuOpen, searchOpen, searchExpanded, openPanel, alertsOpen, watchlistOpen, layoutOpen]);
+  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, updateExtraPane, dockTab, closeDock, closeImport, sortMenuOpen, helpOpen, importOpen, legalDoc, closeLegal, shareOpen, profileOpen, gridMenuOpen, searchOpen, searchExpanded, openPanel, alertsOpen, watchlistOpen, layoutOpen]);
 
   // Fetch/refresh the spot catalog when search opens (or landing on a
   // catalog-only pair) and the cache is stale/absent. The ref is an
@@ -1660,6 +1732,7 @@ export function App() {
   ]), [catalog]);
   const previewImport = useCallback((text: string) => {
     setImportReplaceArmed(false);
+    setImportPreviewed(true);
     setImportPreview(parseImportText(text, knownImportSymbols()));
   }, [knownImportSymbols]);
   const exportDrawingsJson = useCallback(() => {
@@ -1718,13 +1791,11 @@ export function App() {
         if (preview.chartType) chooseChartType(preview.chartType);
       }
     }
-    setImportPreview(null);
-    setImportText("");
-    setImportReplaceArmed(false);
-    setImportOpen(false);
+    closeImport();
     showNotice(t("importDone", { summary: parts.join(" · ") }));
   }, [importPreview, watchlist, symbol, symbol2, layouts, alerts,
-    updateLayouts, updateIndicators, chooseChartType, showNotice, t]);
+    updateLayouts, updateIndicators, chooseChartType, showNotice, t,
+    closeImport]);
 
   const deleteMyCloudData = useCallback(async () => {
     if (!cloudUser) return;
@@ -2809,7 +2880,7 @@ export function App() {
               <p>{t("signedInBody")}</p>
               {syncMsg && <p role="status">{syncMsg.replace(/\.$/, "")}{syncAt ? ` ${new Date(syncAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}` : ""}</p>}
               <button className="option" onClick={exportMyData}>{t("exportData")}</button>
-              <button className="option" onClick={() => { setProfileOpen(false); setImportOpen(true); }}>{t("importData")}</button>
+              <button className="option" onClick={() => { setProfileOpen(false); openImport(false); }}>{t("importData")}</button>
               <button className="option" onClick={exportDrawingsJson}>{t("exportDrawings", { label: info.label })}</button>
               <button className="option" onClick={() => { void signOutCloud(); setProfileOpen(false); }}>{t("signOut")}</button>
               {!confirmDelete ? (
@@ -2858,7 +2929,7 @@ export function App() {
           )}
           {!cloudUser && (<>
             <button className="option" onClick={exportMyData}>{t("exportData")}</button>
-            <button className="option" onClick={() => { setProfileOpen(false); setImportOpen(true); }}>{t("importData")}</button>
+            <button className="option" onClick={() => { setProfileOpen(false); openImport(false); }}>{t("importData")}</button>
             <button className="option" onClick={exportDrawingsJson}>{t("exportDrawings", { label: info.label })}</button>
           </>)}
           <a className="option beta-feedback-link" href="https://docs.google.com/forms/d/e/1FAIpQLScgv9u2osU2Feco8KGE_eftrNQ2nWiD78P1Qs9sJ8r3DbP2Hg/viewform" target="_blank" rel="noreferrer">
@@ -2884,7 +2955,7 @@ export function App() {
           <div className="drawer-head">
             <strong>{t("importTitle")}</strong>
             <button className="icon-btn drawer-close" aria-label={t("closePanel")}
-              onClick={() => setImportOpen(false)}><Icon name="close" size={18} /></button>
+              onClick={closeImport}><Icon name="close" size={18} /></button>
           </div>
           <p className="plan-note">{t("importNote")}</p>
           <p className="plan-note">{t("importCatalogNote")}</p>
@@ -2908,6 +2979,7 @@ export function App() {
             onChange={(e) => {
               setImportText(e.target.value);
               setImportPreview(null);
+              setImportPreviewed(false);
               setImportReplaceArmed(false);
             }} />
           <button className="option selected" disabled={!importText.trim()}
@@ -2915,13 +2987,11 @@ export function App() {
             {t("importPreviewBtn")}
           </button>
           <button className="option import-cancel"
-            onClick={() => {
-              setImportOpen(false); setImportPreview(null);
-              setImportReplaceArmed(false);
-            }}>
+            onClick={closeImport}>
             {t("cancel")}
           </button>
-          {importText.trim() && importPreview === null && (
+          {importPreviewed && importText.trim()
+            && importPreview === null && (
             <p className="plan-note" role="status">{t("importNothing")}</p>
           )}
           {importPreview?.kind === "watchlist" && (() => {
@@ -4078,7 +4148,7 @@ export function App() {
               className="option watchlist-import"
               onClick={() => {
                 if (wideViewport) closeDock(); else setWatchlistOpen(false);
-                setImportOpen(true);
+                openImport(true);
               }}
             >
               {t("importData")}

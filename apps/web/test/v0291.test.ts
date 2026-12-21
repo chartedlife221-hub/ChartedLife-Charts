@@ -11,12 +11,12 @@ const changelog = readFileSync(
   new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
 const v0291 = css.slice(css.indexOf("v0.29.1 crosshair"));
 
-describe("v0.29.1 crosshair + import entry wiring", () => {
-  it("version v0.29.1 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.29.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.29.1");
-    expect(readme).toContain("v0.29.1 beta");
-    expect(changelog).toContain("## v0.29.1");
+describe("v0.29.2 crosshair + import entry wiring", () => {
+  it("version v0.29.2 EN/AR + docs", () => {
+    expect(makeT("en")("appVersion")).toContain("v0.29.2");
+    expect(makeT("ar")("appVersion")).toContain("v0.29.2");
+    expect(readme).toContain("v0.29.2 beta");
+    expect(changelog).toContain("## v0.29.2");
   });
 
   it("sync defaults on, toggle visible in top bar + grid menu", () => {

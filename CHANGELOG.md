@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.29.2 — Esc + import stale state (2026-12-21)
+- Escape closes the topmost dialog/panel even when a textarea or
+  input is focused (capture phase, before tool-cancel); with no
+  dialog open, Escape while typing leaves typing and tool alone.
+- Import dialog reopens fresh: Cancel/Esc/X/apply clear text,
+  preview and replace-arm; "nothing recognisable" shows only
+  after Preview on truly unrecognisable input, never pre-preview.
+- Closing import returns to the Watch panel/sheet when it was
+  opened from there.
+
 ## v0.29.1 — crosshair + import entry (2026-12-21)
 - Synced crosshair root-caused (default-off, toggle buried in
   Layouts): now defaults ON for grid (explicit off preserved in

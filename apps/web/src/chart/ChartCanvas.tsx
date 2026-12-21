@@ -259,6 +259,10 @@ export function ChartCanvas(p: Props) {
   // ESC cancels an in-progress drawing / returns to cursor.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT"
+        || target.tagName === "TEXTAREA" || target.tagName === "SELECT"
+        || target.isContentEditable)) return;
       if (e.key === "Escape") {
         setDraft(null);
         setTextEdit(null);
