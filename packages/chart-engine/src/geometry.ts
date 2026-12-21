@@ -50,7 +50,7 @@ export function fibLevelLines(a: Anchor, b: Anchor, fib?: FibSettings):
 /** Two-point tools need a real second point; one-point tools place on tap. */
 export const TWO_POINT_KINDS: ReadonlySet<DrawingKind> = new Set([
   "trendline", "rectangle", "fib", "ellipse", "triangle", "arrow", "channel",
-  "longposition", "shortposition",
+  "longposition", "shortposition", "ray", "extended", "fibext", "measure",
 ]);
 
 export const isPositionKind = (kind: DrawingKind): boolean =>
@@ -368,6 +368,49 @@ export function extendSegmentToRight(a: Point, b: Point, right: number): Point {
   if (a.x === b.x) return { x: right, y: rightmost.y };
   const slope = (b.y - a.y) / (b.x - a.x);
   return { x: right, y: rightmost.y + slope * (right - rightmost.x) };
+}
+
+/** Ray (a through b, extended past b to the plot edge in the a->b
+ *  direction) and extended line (both edges) pixel segments (v0.28).
+ *  Anchors stay data-space; only the rendered segment is clipped. */
+export function extendedLineSegmentPx(
+  a: Point, b: Point, plotW: number, mode: "ray" | "extended",
+): { p1: Point; p2: Point } {
+  if (a.x === b.x) {
+    return mode === "ray"
+      ? { p1: a, p2: { x: a.x, y: b.y >= a.y ? 1e6 : -1e6 } }
+      : { p1: { x: a.x, y: -1e6 }, p2: { x: a.x, y: 1e6 } };
+  }
+  const slope = (b.y - a.y) / (b.x - a.x);
+  const atX = (x: number): Point => ({ x, y: a.y + slope * (x - a.x) });
+  if (mode === "extended") return { p1: atX(0), p2: atX(plotW) };
+  return b.x >= a.x ? { p1: a, p2: atX(plotW) } : { p1: a, p2: atX(0) };
+}
+
+export const FIB_EXT_LEVELS = [0, 0.618, 1, 1.272, 1.618, 2, 2.618] as const;
+/** Fibonacci extension: swing a->b projected from retracement point c.
+ *  Level L price = c.price + (b.price - a.price) * L. */
+export function fibExtensionLines(
+  a: Anchor, b: Anchor, c: Anchor,
+): { level: number; price: number }[] {
+  const swing = b.price - a.price;
+  return FIB_EXT_LEVELS.map((level) => ({ level, price: c.price + swing * level }));
+}
+
+export interface MeasureReadout {
+  deltaPrice: number; deltaPct: number; bars: number; days: number;
+}
+/** Measure tool readout: signed price move, % from a, bar count and
+ *  elapsed days between the two anchors. Geometry, not a forecast. */
+export function measureReadout(a: Anchor, b: Anchor, intervalMs: number): MeasureReadout {
+  const deltaPrice = b.price - a.price;
+  const dt = b.time - a.time;
+  return {
+    deltaPrice,
+    deltaPct: a.price !== 0 ? (deltaPrice / Math.abs(a.price)) * 100 : 0,
+    bars: intervalMs > 0 ? Math.round(Math.abs(dt) / intervalMs) : 0,
+    days: Math.abs(dt) / 86_400_000,
+  };
 }
 
 /**

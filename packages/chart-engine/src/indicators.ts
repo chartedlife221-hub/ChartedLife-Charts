@@ -292,13 +292,138 @@ export function vwapSeries(candles: readonly Candle[]): (number | null)[] {
   return out;
 }
 
+export interface IchimokuSeries {
+  tenkan: (number | null)[]; kijun: (number | null)[];
+  senkouA: (number | null)[]; senkouB: (number | null)[];
+  chikou: (number | null)[];
+}
+/** Ichimoku Cloud (tenkan 9, kijun 26, senkouB 52, displacement 26).
+ *  Senkou spans are plotted displaced +kijun bars; chikou is close
+ *  displaced -kijun bars. Slice-only: senkou at i reads candles up to
+ *  i-kijun, so replay never leaks future bars. */
+export function ichimokuSeries(
+  candles: readonly Candle[], tenkanP = 9, kijunP = 26, senkouBP = 52,
+): IchimokuSeries {
+  if (tenkanP < 1 || kijunP < 1 || senkouBP < 1) throw new Error("Ichimoku periods >= 1");
+  const n = candles.length;
+  const mid = (i: number, period: number): number | null => {
+    if (i < period - 1) return null;
+    let hi = -Infinity; let lo = Infinity;
+    for (let j = i - period + 1; j <= i; j++) {
+      hi = Math.max(hi, candles[j]!.high);
+      lo = Math.min(lo, candles[j]!.low);
+    }
+    return (hi + lo) / 2;
+  };
+  const tenkan = candles.map((_, i) => mid(i, tenkanP));
+  const kijun = candles.map((_, i) => mid(i, kijunP));
+  const senkouA: (number | null)[] = new Array(n).fill(null);
+  const senkouB: (number | null)[] = new Array(n).fill(null);
+  const chikou: (number | null)[] = new Array(n).fill(null);
+  for (let i = 0; i < n; i++) {
+    const src = i - kijunP;
+    if (src >= 0) {
+      if (tenkan[src] != null && kijun[src] != null) {
+        senkouA[i] = (tenkan[src]! + kijun[src]!) / 2;
+      }
+      senkouB[i] = mid(src, senkouBP);
+    }
+    if (i + kijunP < n) chikou[i] = candles[i + kijunP]!.close;
+  }
+  // Chikou as defined plots today's close kijun bars back; in slice
+  // terms value at i is known only at i+kijun, so for replay honesty
+  // the caller passes the visible slice and the tail stays null.
+  return { tenkan, kijun, senkouA, senkouB, chikou };
+}
+
+export interface SupertrendSeries {
+  line: (number | null)[]; direction: (1 | -1 | null)[];
+}
+/** Supertrend(period, mult): ATR bands around hl2, ratcheting with
+ *  trend direction. Line = lower band in uptrend, upper in downtrend. */
+export function supertrendSeries(
+  candles: readonly Candle[], period = 10, mult = 3,
+): SupertrendSeries {
+  if (period < 1 || !(mult > 0)) throw new Error("Supertrend needs period >= 1, mult > 0");
+  const n = candles.length;
+  const atr = atrSeries(candles, period);
+  const line: (number | null)[] = new Array(n).fill(null);
+  const direction: (1 | -1 | null)[] = new Array(n).fill(null);
+  let upper = NaN; let lower = NaN; let dir: 1 | -1 = 1;
+  for (let i = 0; i < n; i++) {
+    const a = atr[i];
+    if (a == null) continue;
+    const c = candles[i]!;
+    const hl2 = (c.high + c.low) / 2;
+    const basicUpper = hl2 + mult * a;
+    const basicLower = hl2 - mult * a;
+    const prevClose = i > 0 ? candles[i - 1]!.close : c.close;
+    upper = Number.isNaN(upper) || basicUpper < upper || prevClose > upper
+      ? basicUpper : upper;
+    lower = Number.isNaN(lower) || basicLower > lower || prevClose < lower
+      ? basicLower : lower;
+    if (dir === 1 && c.close < lower) dir = -1;
+    else if (dir === -1 && c.close > upper) dir = 1;
+    direction[i] = dir;
+    line[i] = dir === 1 ? lower : upper;
+  }
+  return { line, direction };
+}
+
+/** CCI(period): (typical - SMA typical) / (0.015 * mean deviation). */
+export function cciSeries(candles: readonly Candle[], period = 20): (number | null)[] {
+  if (period < 1) throw new Error("CCI period must be >= 1");
+  const tp = candles.map((c) => (c.high + c.low + c.close) / 3);
+  const out: (number | null)[] = new Array(candles.length).fill(null);
+  for (let i = period - 1; i < candles.length; i++) {
+    let sum = 0;
+    for (let j = i - period + 1; j <= i; j++) sum += tp[j]!;
+    const mean = sum / period;
+    let dev = 0;
+    for (let j = i - period + 1; j <= i; j++) dev += Math.abs(tp[j]! - mean);
+    const md = dev / period;
+    out[i] = md === 0 ? 0 : (tp[i]! - mean) / (0.015 * md);
+  }
+  return out;
+}
+
+/** Williams %R(period): -100..0, flat range -> -50. */
+export function williamsRSeries(candles: readonly Candle[], period = 14): (number | null)[] {
+  if (period < 1) throw new Error("Williams %R period must be >= 1");
+  const out: (number | null)[] = new Array(candles.length).fill(null);
+  for (let i = period - 1; i < candles.length; i++) {
+    let hi = -Infinity; let lo = Infinity;
+    for (let j = i - period + 1; j <= i; j++) {
+      hi = Math.max(hi, candles[j]!.high);
+      lo = Math.min(lo, candles[j]!.low);
+    }
+    out[i] = hi === lo ? -50 : ((hi - candles[i]!.close) / (hi - lo)) * -100;
+  }
+  return out;
+}
+
+/** OBV: cumulative signed volume (close up +, down -, flat 0). */
+export function obvSeries(candles: readonly Candle[]): (number | null)[] {
+  const out: (number | null)[] = new Array(candles.length).fill(null);
+  let obv = 0;
+  for (let i = 0; i < candles.length; i++) {
+    if (i > 0) {
+      const d = candles[i]!.close - candles[i - 1]!.close;
+      obv += d > 0 ? candles[i]!.volume : d < 0 ? -candles[i]!.volume : 0;
+    }
+    out[i] = obv;
+  }
+  return out;
+}
+
 /** ---- Indicator instances (v0.17.0 library model) --------------------
  * Indicators are added from a searchable catalog as instances, not
  * on/off switches: the catalog scales to many indicators, duplicates
  * are allowed (EMA 20 + EMA 200), and each instance carries its own
  * params/visibility/color. Legacy IndicatorSettings migrate to
  * instances and are still derived back for old sync clients. */
-export type IndicatorKind = "ema" | "sma" | "bollinger" | "vwap" | "rsi" | "macd" | "atr" | "stochastic" | "adx";
+export type IndicatorKind = "ema" | "sma" | "bollinger" | "vwap" | "rsi" | "macd" | "atr" | "stochastic" | "adx"
+  | "ichimoku" | "supertrend" | "cci" | "williams" | "obv";
 export interface IndicatorParams { period?: number; fast?: number; slow?: number; signal?: number; mult?: number; smooth?: number; source?: IndicatorSource }
 export interface IndicatorInstance {
   id: string; kind: IndicatorKind; visible: boolean;
@@ -319,6 +444,11 @@ export const INDICATOR_CATALOG: readonly IndicatorCatalogEntry[] = [
   { kind: "atr", name: "ATR", keywords: "average true range volatility", pane: true, defaults: { period: 14 } },
   { kind: "stochastic", name: "Stochastic", keywords: "stochastic oscillator momentum stoch", pane: true, defaults: { period: 14, smooth: 3 } },
   { kind: "adx", name: "ADX", keywords: "average directional index trend strength di", pane: true, defaults: { period: 14 } },
+  { kind: "ichimoku", name: "Ichimoku Cloud", keywords: "ichimoku cloud tenkan kijun senkou chikou", pane: false, defaults: { fast: 9, slow: 26, signal: 52 } },
+  { kind: "supertrend", name: "Supertrend", keywords: "supertrend atr trend bands", pane: false, defaults: { period: 10, mult: 3 } },
+  { kind: "cci", name: "CCI", keywords: "commodity channel index cci momentum", pane: true, defaults: { period: 20 } },
+  { kind: "williams", name: "Williams %R", keywords: "williams percent r momentum overbought oversold", pane: true, defaults: { period: 14 } },
+  { kind: "obv", name: "OBV", keywords: "on balance volume obv volume flow", pane: true, defaults: {} },
 ];
 export const MAX_INDICATOR_INSTANCES = 12;
 /** Pane instances (RSI/MACD) stack, capped so the price pane survives. */
@@ -348,7 +478,20 @@ function sanitizeParams(kind: IndicatorKind, raw: unknown): IndicatorParams {
     smooth: clampPeriod(p.smooth, d.smooth!, 20),
   };
   if (kind === "rsi") return { period: clampPeriod(p.period, d.period!, 100), source: validSource(p.source) };
-  if (kind === "atr" || kind === "adx") return { period: clampPeriod(p.period, d.period!, 100) };
+  if (kind === "atr" || kind === "adx" || kind === "cci" || kind === "williams") {
+    return { period: clampPeriod(p.period, d.period!, 100) };
+  }
+  if (kind === "supertrend") return {
+    period: clampPeriod(p.period, d.period!, 100),
+    mult: typeof p.mult === "number" && Number.isFinite(p.mult)
+      ? Math.min(10, Math.max(0.5, Math.round(p.mult * 10) / 10)) : d.mult!,
+  };
+  if (kind === "ichimoku") return {
+    fast: clampPeriod(p.fast, d.fast!, 100),
+    slow: clampPeriod(p.slow, d.slow!, 200),
+    signal: clampPeriod(p.signal, d.signal!, 300),
+  };
+  if (kind === "obv") return {};
   if (kind === "macd") {
     let fast = clampPeriod(p.fast, d.fast!, 100);
     let slow = clampPeriod(p.slow, d.slow!, 200);
@@ -442,6 +585,11 @@ export function indicatorInstanceLabel(inst: IndicatorInstance): string {
   if (inst.kind === "atr") return `ATR ${p.period}`;
   if (inst.kind === "stochastic") return `Stoch ${p.period},${p.smooth}`;
   if (inst.kind === "adx") return `ADX ${p.period}`;
+  if (inst.kind === "ichimoku") return `Ichimoku ${p.fast},${p.slow},${p.signal}`;
+  if (inst.kind === "supertrend") return `Supertrend ${p.period},${p.mult}`;
+  if (inst.kind === "cci") return `CCI ${p.period}`;
+  if (inst.kind === "williams") return `Williams %R ${p.period}`;
+  if (inst.kind === "obv") return "OBV";
   return `MACD ${p.fast},${p.slow},${p.signal}${src}`;
 }
 

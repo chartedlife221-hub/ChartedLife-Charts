@@ -16,6 +16,7 @@ import {
   type FxCache, type IndicatorInstance, type IndicatorSource, type ReplayState,
   MAX_LAYOUTS, createLayout, deleteLayout, groupWatchRows, renameLayout,
   clampPaletteIndex, dedupePalettePopular, defaultDockTab, dockPanelsVisible, movePaletteIndex, paletteVenue, validateDockTab, type DockTab,
+  RANGE_PRESETS, type RangePresetId,
   shortcutAction, sortWatchRows, sparklinePoints, splitFits, validateLayouts,
   validateWatchSort, type ChartLayout, type WatchSort,
 } from "@chartedlife/chart-engine";
@@ -50,6 +51,8 @@ const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }
       { id: "vline", label: "toolVline" },
       { id: "arrow", label: "toolArrow" },
       { id: "channel", label: "toolChannel" },
+      { id: "ray", label: "toolRay" },
+      { id: "extended", label: "toolExtended" },
     ],
   },
   {
@@ -71,6 +74,8 @@ const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }
     label: "toolMore",
     tools: [
       { id: "fib", label: "toolFib" },
+      { id: "fibext", label: "toolFibExt" },
+      { id: "measure", label: "toolMeasure" },
       { id: "text", label: "toolText" },
     ],
   },
@@ -81,6 +86,7 @@ const TOOL_ICONS: Record<Tool, IconName> = {
   arrow: "arrow", channel: "channel", rectangle: "rectangle", ellipse: "ellipse",
   triangle: "triangle", fib: "fib", text: "text",
   longposition: "longposition", shortposition: "shortposition",
+  ray: "ray", extended: "extended", fibext: "fibext", measure: "measure",
 };
 
 const COLORS = [
@@ -249,6 +255,9 @@ export function App() {
   // v0.26.0 D2: tabbed right dock (desktop). Stored choice wins;
   // default open only >=1600px. Panels keep their own state/logic —
   // the dock only decides which one is shown, non-modally.
+  const [rangeSignal, setRangeSignal] = useState<
+    { preset?: RangePresetId; dateMs?: number; nonce: number }>({ nonce: 0 });
+  const [goDate, setGoDate] = useState("");
   const [dockTab, setDockTab] = useState<DockTab | null>(() =>
     defaultDockTab(typeof window !== "undefined" ? window.innerWidth : 0,
       validateDockTab(loadStored("chartedlife.dockTab"))));
@@ -1921,6 +1930,108 @@ export function App() {
         </div>
   ) : null;
 
+  // Object tree lite (v0.28): drawings + indicators + alerts for the
+  // open symbol in one list — desktop dock tab, phone tools sheet.
+  const objectTree = (closeSheet: boolean) => {
+    const symbolAlerts = alerts.filter((a) => a.symbol === symbol);
+    const toolLabel = (kind: string) =>
+      t(TOOL_GROUPS.flatMap((g) => g.tools).find((x) => x.id === kind)?.label ?? "toolCursor");
+    return (
+      <div className="object-tree">
+        <div className="panel-group-label">{t("objectsDrawings")} ({drawings.length}/500)</div>
+        {drawings.length === 0 && <p className="plan-note">{t("objectsEmpty")}</p>}
+        <div className="object-list">
+          {drawings.map((d) => (
+            <div key={d.id} className={`object-row${d.id === selectedId ? " selected" : ""}`}>
+              <button className="object-main" aria-pressed={d.id === selectedId}
+                onClick={() => {
+                  if (d.hidden) updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: false } : x)));
+                  setSelectedId(d.id);
+                  if (closeSheet) setOpenPanel(null);
+                }}>
+                <span className="hidden-dot" style={{ background: drawingStyle(d).color }} />
+                <span>{toolLabel(d.kind)} · <bdi dir="ltr">{d.a.price.toLocaleString(locale)}</bdi>
+                  {d.text ? ` · ${d.text}` : ""}{d.locked ? ` · ${t("locked")}` : ""}</span>
+              </button>
+              <button className="icon-btn" aria-label={`${d.hidden ? t("show") : t("hide")} ${toolLabel(d.kind)}`}
+                aria-pressed={!d.hidden}
+                onClick={() => updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: !x.hidden } : x)))}>
+                <Icon name="eye" size={16} />
+              </button>
+              <button className="icon-btn" aria-label={`${d.locked ? t("unlock") : t("lock")} ${toolLabel(d.kind)}`}
+                aria-pressed={!!d.locked}
+                onClick={() => updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, locked: !x.locked } : x)))}>
+                <Icon name="lock" size={16} />
+              </button>
+              <button className="icon-btn" aria-label={`${t("clone")} ${toolLabel(d.kind)}`}
+                onClick={() => {
+                  const copy = cloneDrawing(d, crypto.randomUUID(), interval);
+                  updateDrawings([...drawings, copy]);
+                  setSelectedId(copy.id);
+                }}>
+                <Icon name="clone" size={16} />
+              </button>
+              <button className="icon-btn" aria-label={`${t("deleteSelected")} ${toolLabel(d.kind)}`}
+                onClick={() => {
+                  if (d.locked) { showNotice(t("lockedUnlockDelete")); return; }
+                  offerUndo(t("drawingDeleted"));
+                  updateDrawings(drawings.filter((x) => x.id !== d.id));
+                  if (selectedId === d.id) setSelectedId(null);
+                }}>
+                <Icon name="trash" size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="panel-group-label">{t("objectsIndicators")} ({indicators.length}/12)</div>
+        {indicators.length === 0 && <p className="plan-note">{t("objectsEmpty")}</p>}
+        <div className="object-list">
+          {indicators.map((inst) => (
+            <div key={inst.id} className="object-row">
+              <button className="object-main"
+                onClick={() => { setOpenPanel("indicators"); setIndSettingsOpen(inst.id); }}>
+                <span className="hidden-dot" style={{ background: inst.color }} />
+                <span><bdi dir="ltr">{indicatorInstanceLabel(inst)}</bdi></span>
+              </button>
+              <button className="icon-btn" aria-label={`${inst.visible ? t("hide") : t("show")} ${indicatorInstanceLabel(inst)}`}
+                aria-pressed={inst.visible}
+                onClick={() => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { visible: !inst.visible }))}>
+                <Icon name="eye" size={16} />
+              </button>
+              <button className="icon-btn" aria-label={t("removeIndicator", { name: indicatorInstanceLabel(inst) })}
+                onClick={() => updateIndicators((prev) => removeIndicatorInstance(prev, inst.id))}>
+                <Icon name="trash" size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+        <div className="panel-group-label">{t("objectsAlerts")} ({symbolAlerts.length})</div>
+        {symbolAlerts.length === 0 && <p className="plan-note">{t("objectsEmpty")}</p>}
+        <div className="object-list">
+          {symbolAlerts.map((a) => (
+            <div key={a.id} className="object-row">
+              <button className="object-main"
+                onClick={() => { if (wideViewport) openDock("alerts"); else { setAlertsOpen(true); setOpenPanel(null); } }}>
+                <Icon name="bell" size={15} />
+                <span><bdi dir="ltr">{a.condition} {a.price.toLocaleString(locale)}</bdi>
+                  {a.state !== "active" ? ` · ${a.state}` : ""}</span>
+              </button>
+              <button className="icon-btn" aria-label={`${a.state === "paused" ? t("show") : t("hide")} ${a.condition}`}
+                aria-pressed={a.state === "active"}
+                onClick={() => togglePauseAlert(a.id)}>
+                <Icon name="eye" size={16} />
+              </button>
+              <button className="icon-btn" aria-label={`${t("deleteSelected")} ${a.condition}`}
+                onClick={() => deleteAlert(a.id)}>
+                <Icon name="trash" size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className={`app${wideViewport && dockTab && !focusMode ? " dock-open" : ""}${focusMode ? " focus-mode" : ""}`} dir={languageDir(lang)} lang={lang} style={topStackH ? ({ "--top-stack-h": `${topStackH}px` } as React.CSSProperties) : undefined}>
       <div className="top-stack" ref={topStackRef}>
@@ -2066,7 +2177,7 @@ export function App() {
         </div>
         <div className="topbar-controls" data-panel-root>
           <nav className="tf-seg" aria-label={t("timeframe")}>
-            {(["1m", "5m", "15m", "1h", "4h", "1d", "1w"] as const).map((i) => (
+            {(["1m", "5m", "15m", "1h", "4h", "1d", "1w", "1M"] as const).map((i) => (
               <button key={i} type="button" dir="ltr"
                 className={i === (splitActive && activePane === 2 ? interval2 : interval) ? "tf-seg-btn active" : "tf-seg-btn"}
                 aria-pressed={i === (splitActive && activePane === 2 ? interval2 : interval)}
@@ -2520,6 +2631,21 @@ export function App() {
                 </button>
               ))}
             </div>
+          <div className="goto-date-row">
+            <label>{t("goToDate")}
+              <input type="date" dir="ltr" value={goDate}
+                aria-label={t("goToDate")}
+                onChange={(e) => setGoDate(e.target.value)} />
+            </label>
+            <button type="button" className="option" disabled={!goDate}
+              onClick={() => {
+                const ms = Date.parse(`${goDate}T12:00:00Z`);
+                if (Number.isFinite(ms)) {
+                  setRangeSignal((prev) => ({ dateMs: ms, nonce: prev.nonce + 1 }));
+                  setOpenPanel(null);
+                }
+              }}>{t("go")}</button>
+          </div>
           </div>
         )}
 
@@ -2548,6 +2674,11 @@ export function App() {
                       : entry.kind === "bollinger" ? "bollingerSub" : entry.kind === "vwap" ? "vwapSub"
                       : entry.kind === "rsi" ? "rsiSub" : entry.kind === "atr" ? "atrSub"
                       : entry.kind === "stochastic" ? "stochasticSub" : entry.kind === "adx" ? "adxSub"
+                      : entry.kind === "ichimoku" ? "ichimokuSub"
+                      : entry.kind === "supertrend" ? "supertrendSub"
+                      : entry.kind === "cci" ? "cciSub"
+                      : entry.kind === "williams" ? "williamsSub"
+                      : entry.kind === "obv" ? "obvSub"
                       : "macdSub")}</small></span>
                     <Icon name="plus" size={18} />
                   </button>
@@ -2596,13 +2727,14 @@ export function App() {
                 }}>
                 {(inst.kind === "ema" || inst.kind === "sma" || inst.kind === "bollinger" ||
                   inst.kind === "rsi" || inst.kind === "atr" || inst.kind === "stochastic" ||
-                  inst.kind === "adx") && (
+                  inst.kind === "adx" || inst.kind === "cci" || inst.kind === "williams" ||
+                  inst.kind === "supertrend") && (
                   <label>{t("period")}<input type="number" min={1} max={inst.kind === "ema" || inst.kind === "sma" ? 500 : 100} inputMode="numeric" dir="ltr"
                     aria-label={`${indicatorInstanceLabel(inst)} ${t("period")}`}
                     value={inst.params.period ?? 14}
                     onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { period: Number(e.target.value) } }))} /></label>
                 )}
-                {inst.kind === "bollinger" && (
+                {(inst.kind === "bollinger" || inst.kind === "supertrend") && (
                   <label>{t("mult")}<input type="number" min={0.1} max={5} step={0.1} inputMode="decimal" dir="ltr"
                     aria-label={`${indicatorInstanceLabel(inst)} ${t("mult")}`}
                     value={inst.params.mult ?? 2}
@@ -2614,15 +2746,15 @@ export function App() {
                     value={inst.params.smooth ?? 3}
                     onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { smooth: Number(e.target.value) } }))} /></label>
                 )}
-                {inst.kind === "macd" && (<>
+                {(inst.kind === "macd" || inst.kind === "ichimoku") && (<>
                   <label>{t("fast")}<input type="number" min={1} max={100} inputMode="numeric" dir="ltr" aria-label="MACD fast period"
                     value={inst.params.fast ?? 12}
                     onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { fast: Number(e.target.value) } }))} /></label>
                   <label>{t("slow")}<input type="number" min={2} max={200} inputMode="numeric" dir="ltr" aria-label="MACD slow period"
                     value={inst.params.slow ?? 26}
                     onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { slow: Number(e.target.value) } }))} /></label>
-                  <label>{t("signal")}<input type="number" min={1} max={100} inputMode="numeric" dir="ltr" aria-label="MACD signal period"
-                    value={inst.params.signal ?? 9}
+                  <label>{inst.kind === "ichimoku" ? t("senkouB") : t("signal")}<input type="number" min={1} max={300} inputMode="numeric" dir="ltr" aria-label={inst.kind === "ichimoku" ? "Senkou B period" : "MACD signal period"}
+                    value={inst.params.signal ?? (inst.kind === "ichimoku" ? 52 : 9)}
                     onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { signal: Number(e.target.value) } }))} /></label>
                 </>)}
                 {(inst.kind === "ema" || inst.kind === "sma" || inst.kind === "bollinger" ||
@@ -2779,6 +2911,7 @@ export function App() {
                 createLevelAlert(price, t("alertFromChart"))}
               onSnapshot={() => { setShareOpen(true); setOpenPanel(null); }}
               symbol={symbol}
+              rangeSignal={rangeSignal}
               alerts={alerts}
               onAlertLineClick={() => {
                 if (wideViewport) openDock("alerts");
@@ -3039,58 +3172,8 @@ export function App() {
                     </div>
                   </div>
                 ))}
-                <div className="panel-group-label">{t("drawingsList", { n: drawings.length })}</div>
                 <p className="plan-note">{t("drawingsCapNote")}</p>
-                {drawings.length === 0 && <p className="plan-note">{t("drawingsListEmpty")}</p>}
-                <div className="object-list">
-                  {drawings.map((d) => {
-                    const label = t(TOOL_GROUPS.flatMap((g) => g.tools).find((x) => x.id === d.kind)?.label ?? "toolCursor");
-                    return (
-                      <div key={d.id} className={`object-row${d.id === selectedId ? " selected" : ""}`}>
-                        <button
-                          className="object-main"
-                          aria-pressed={d.id === selectedId}
-                          onClick={() => {
-                            if (d.hidden) updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: false } : x)));
-                            setSelectedId(d.id);
-                            setOpenPanel(null);
-                          }}
-                        >
-                          <span className="hidden-dot" style={{ background: drawingStyle(d).color }} />
-                          <span>{label} · <bdi dir="ltr">{d.a.price.toLocaleString(locale)}</bdi>
-                            {d.text ? ` · ${d.text}` : ""}{d.locked ? ` · ${t("locked")}` : ""}</span>
-                        </button>
-                        <button className="icon-btn" aria-label={`${d.hidden ? t("show") : t("hide")} ${label}`}
-                          aria-pressed={!d.hidden}
-                          onClick={() => updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: !x.hidden } : x)))}>
-                          <Icon name="eye" size={16} />
-                        </button>
-                        <button className="icon-btn" aria-label={`${d.locked ? t("unlock") : t("lock")} ${label}`}
-                          aria-pressed={!!d.locked}
-                          onClick={() => updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, locked: !x.locked } : x)))}>
-                          <Icon name="lock" size={16} />
-                        </button>
-                        <button className="icon-btn" aria-label={`${t("clone")} ${label}`}
-                          onClick={() => {
-                            const copy = cloneDrawing(d, crypto.randomUUID(), interval);
-                            updateDrawings([...drawings, copy]);
-                            setSelectedId(copy.id);
-                          }}>
-                          <Icon name="clone" size={16} />
-                        </button>
-                        <button className="icon-btn" aria-label={`${t("deleteSelected")} ${label}`}
-                          onClick={() => {
-                            if (d.locked) { showNotice(t("lockedUnlockDelete")); return; }
-                            offerUndo(t("drawingDeleted"));
-                            updateDrawings(drawings.filter((x) => x.id !== d.id));
-                            if (selectedId === d.id) setSelectedId(null);
-                          }}>
-                          <Icon name="trash" size={16} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
+                {objectTree(true)}
                 <div className="sheet-actions">
                   <button
                     className="option"
@@ -3358,6 +3441,16 @@ export function App() {
           </aside>
           </>
         )}
+        {wideViewport && dockTab === "objects" && (
+          <aside className="watchlist-drawer docked objects-drawer" aria-label={t("objects")}>
+            <div className="drawer-head">
+              <strong>{t("objects")} · <bdi dir="ltr">{info.label}</bdi></strong>
+              <button className="icon-btn drawer-close" aria-label={t("closePanel")}
+                onClick={closeDock}><Icon name="close" size={18} /></button>
+            </div>
+            {objectTree(false)}
+          </aside>
+        )}
         {alertsOpen && (
           <AlertsPanel
             lang={lang}
@@ -3391,8 +3484,9 @@ export function App() {
 
       {wideViewport && dockTab && !focusMode && (
         <nav className="dock-tabs" aria-label={t("dockTabs")}>
-          {([["watch", t("watchlist")], ["alerts", t("alertsShort")],
-            ["layouts", t("layouts")], ["clats", "CLATS"]] as [DockTab, string][]).map(([tab, label]) => (
+          {([["watch", t("watchShort")], ["alerts", t("alertsShort")],
+            ["layouts", t("layouts")], ["objects", t("objects")],
+            ["clats", "CLATS"]] as [DockTab, string][]).map(([tab, label]) => (
             <button key={tab} type="button" role="tab" aria-selected={dockTab === tab}
               className={dockTab === tab ? "dock-tab active" : "dock-tab"}
               onClick={() => openDock(tab)}>{label}</button>
@@ -3423,6 +3517,15 @@ export function App() {
         )}
         {isGoldProxySymbol(symbol) || symbol === "DXY" ? <span className="status-note" title={symbolNote(info)}>{symbolNote(info)}</span> : null}
         {gaps.length > 0 && <span className="status-gap" role="status">⚠ {t("dataGap", { n: gaps.length })}</span>}
+        <span className="status-range" role="group" aria-label={t("rangeLabel")}>
+          {RANGE_PRESETS.map((r) => (
+            <button key={r.id} type="button" className="status-range-btn"
+              title={`${t("rangeLabel")} ${r.id}`}
+              onClick={() => setRangeSignal((prev) => ({ preset: r.id, nonce: prev.nonce + 1 }))}>
+              {r.id}
+            </button>
+          ))}
+        </span>
         <span className="status-right">
           <span>{t("statusDrawings", { n: drawings.length })}</span>
           <span>{t("statusTimezone")}</span>

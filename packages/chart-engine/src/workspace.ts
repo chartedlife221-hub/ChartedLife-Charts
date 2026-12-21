@@ -130,7 +130,7 @@ export interface ShortcutEvent {
 const TOOL_KEYS: Record<string, Tool> = {
   c: "cursor", t: "trendline", h: "hline", v: "vline", r: "rectangle",
   e: "ellipse", a: "arrow", f: "fib", x: "text",
-  l: "longposition", s: "shortposition",
+  l: "longposition", s: "shortposition", y: "ray", m: "measure",
 };
 
 /**
@@ -194,7 +194,7 @@ export function paletteVenue(pair: string | null, market?: string): string {
 export const SHORTCUT_HELP: readonly { keys: string; action: string }[] = [
   { keys: "Ctrl/⌘ K or /", action: "search" },
   { keys: "1–9", action: "interval" },
-  { keys: "C T H V R E A F X L S", action: "tool" },
+  { keys: "C T H V R E A F X L S Y M", action: "tool" },
   { keys: "Delete", action: "delete" },
   { keys: "Ctrl/⌘ Z", action: "undo" },
   { keys: "Ctrl/⌘ D", action: "duplicate" },
@@ -282,8 +282,8 @@ export function sparklinePoints(
 }
 
 /* ---- Desktop dock tabs (v0.26.0 D2) ------------------------------ */
-export type DockTab = "watch" | "alerts" | "layouts" | "clats";
-export const DOCK_TABS: readonly DockTab[] = ["watch", "alerts", "layouts", "clats"];
+export type DockTab = "watch" | "alerts" | "layouts" | "clats" | "objects";
+export const DOCK_TABS: readonly DockTab[] = ["watch", "alerts", "layouts", "objects", "clats"];
 /** Stored dock choice: a tab, "closed", or undefined (never chosen). */
 export function validateDockTab(v: unknown): DockTab | "closed" | undefined {
   if (v === "closed") return "closed";
@@ -324,6 +324,7 @@ export function dockPanelsVisible(
   return {
     watch: tab === "watch", alerts: tab === "alerts",
     layouts: tab === "layouts", clats: tab === "clats",
+    objects: tab === "objects",
   };
 }
 /** Palette: popular rows never duplicate the recent section. */
@@ -339,11 +340,13 @@ export function dedupePalettePopular<T extends { symbol: string }>(
  *  gaps 2x4. Tabs total 248px; Watchlist gets the widest share so
  *  its full label fits at 12.5px (audit: "Watch…" truncation). */
 export const DOCK_TAB_WIDTHS: Record<DockTab, number> = {
-  watch: 76, alerts: 56, layouts: 62, clats: 54,
+  watch: 46, alerts: 48, layouts: 54, objects: 54, clats: 46,
 };
 export function dockTabBudgetPx(dockWidthPx: number = DOCK_WIDTH_PX): number {
   const tabs = Object.values(DOCK_TAB_WIDTHS).reduce((a, b) => a + b, 0);
-  return dockWidthPx - 16 - 28 - 8 - tabs; // padding, collapse, gaps
+  // padding 6+6, collapse 24, gaps 2x5 (v0.28 five tabs incl Objects;
+  // labels shorten to Watch/Alerts/Layouts/Objects/CLATS at 11.5px).
+  return dockWidthPx - 12 - 24 - 10 - tabs;
 }
 
 /** Crosshair price tag: centred exactly on the crosshair y (zero
@@ -450,4 +453,37 @@ export function alignedTimeLabelIndices(
     }
   }
   return out;
+}
+
+/* ---- Range presets + go-to-date (v0.28) -------------------------- */
+export const RANGE_PRESETS = [
+  { id: "1D", days: 1 }, { id: "5D", days: 5 }, { id: "1M", days: 30 },
+  { id: "3M", days: 90 }, { id: "1Y", days: 365 }, { id: "All", days: 0 },
+] as const;
+export type RangePresetId = (typeof RANGE_PRESETS)[number]["id"];
+/** Visible bars for a range preset on this interval, clamped to the
+ *  loaded history (honest: All = everything loaded, never invented). */
+export function visibleBarsForRange(
+  preset: RangePresetId, intervalMs: number, totalCandles: number,
+): number {
+  const total = Math.max(1, Math.trunc(totalCandles));
+  const found = RANGE_PRESETS.find((r) => r.id === preset);
+  if (!found || found.days === 0 || intervalMs <= 0) return total;
+  const bars = Math.round((found.days * 86_400_000) / intervalMs);
+  return Math.max(10, Math.min(total, bars));
+}
+/** endOffset that centres the candle nearest `timeMs` in a view of
+ *  `visible` bars; clamped so the window stays on loaded data. */
+export function endOffsetForTime(
+  times: readonly number[], timeMs: number, visible: number,
+): number {
+  const total = times.length;
+  if (total === 0) return 0;
+  let idx = 0; let best = Infinity;
+  for (let i = 0; i < total; i++) {
+    const d = Math.abs(times[i]! - timeMs);
+    if (d < best) { best = d; idx = i; }
+  }
+  const end = idx + visible / 2;
+  return Math.max(0, Math.min(Math.max(0, total - 10), total - end));
 }

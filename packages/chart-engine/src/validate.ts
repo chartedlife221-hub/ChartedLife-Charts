@@ -22,6 +22,7 @@ const MAX_DRAWINGS = 500;
 const DRAWING_KINDS: ReadonlySet<string> = new Set<DrawingKind>([
   "trendline", "hline", "vline", "rectangle", "fib", "text",
   "ellipse", "triangle", "arrow", "channel", "longposition", "shortposition",
+  "ray", "extended", "fibext", "measure",
 ]);
 const LINE_STYLES: ReadonlySet<string> = new Set<LineStyle>([
   "solid", "dashed", "dotted",
@@ -175,7 +176,8 @@ function validateDrawing(input: unknown): Drawing | null {
   if (fib) drawing.fib = fib;
   // Drop invisible zero-size two-point drawings left by the old
   // tap-to-place bug; one-point kinds legitimately have a == b.
-  const twoPoint = ["trendline","rectangle","fib","ellipse","triangle","arrow","channel","longposition","shortposition"].includes(drawing.kind);
+  if (drawing.kind === "fibext" && !drawing.c) drawing.c = { ...b };
+  const twoPoint = ["trendline","rectangle","fib","ellipse","triangle","arrow","channel","longposition","shortposition","ray","extended","fibext","measure"].includes(drawing.kind);
   if (twoPoint && a.time === b.time && a.price === b.price) return null;
   return drawing;
 }

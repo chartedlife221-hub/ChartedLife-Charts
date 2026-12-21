@@ -10,7 +10,8 @@ export type IconName =
   | "trash" | "clone" | "lock" | "unlock" | "eye" | "extend"
   | "play" | "pause" | "stepBack" | "stepForward" | "reset"
   | "tools" | "plus" | "minus" | "chevron" | "user" | "check" | "settings"
-  | "longposition" | "shortposition" | "layouts";
+  | "longposition" | "shortposition" | "layouts"
+  | "ray" | "extended" | "fibext" | "measure" | "objects";
 
 const PATHS: Record<IconName, ReactNode> = {
   cursor: <path d="M5 3l14 7-6.5 1.5L9 18z" />,
@@ -51,6 +52,11 @@ const PATHS: Record<IconName, ReactNode> = {
   longposition: <><path d="M4 12h16" /><path d="M4 5h16M4 19h16" strokeDasharray="3 3" /><path d="M12 12V6M9 9l3-3 3 3" /></>,
   shortposition: <><path d="M4 12h16" /><path d="M4 5h16M4 19h16" strokeDasharray="3 3" /><path d="M12 12v6M9 15l3 3 3-3" /></>,
   layouts: <><rect x="3" y="5" width="8" height="14" rx="1.5" /><rect x="13" y="5" width="8" height="14" rx="1.5" /></>,
+  ray: <><path d="M3 21L21 3" /><circle cx="6" cy="18" r="1.6" /><circle cx="12" cy="12" r="1.6" /></>,
+  extended: <><path d="M2 22L22 2" /><circle cx="9" cy="15" r="1.6" /><circle cx="15" cy="9" r="1.6" /></>,
+  fibext: <><path d="M4 20L12 8l4 5 4-7" /><path d="M3 6h8M3 12h6M13 18h8" strokeDasharray="2 2" /></>,
+  measure: <><path d="M4 18L18 4" /><path d="M4 18h6M4 18v-6M18 4h-6M18 4v6" /></>,
+  objects: <><path d="M5 6h14M5 12h14M5 18h14" /><circle cx="5" cy="6" r="1.4" /><circle cx="5" cy="12" r="1.4" /><circle cx="5" cy="18" r="1.4" /></>,
   settings: <><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="17" r="2" /></>,
 };
 

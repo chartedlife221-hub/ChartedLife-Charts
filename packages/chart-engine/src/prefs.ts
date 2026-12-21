@@ -18,6 +18,7 @@ export const EMPTY_FAVOURITES: Favourites = { tools: [], intervals: [], indicato
 const TOOLS: readonly string[] = [
   "cursor", "trendline", "hline", "vline", "rectangle", "fib", "text",
   "ellipse", "triangle", "arrow", "channel", "longposition", "shortposition",
+  "ray", "extended", "fibext", "measure",
 ];
 
 function pick<T extends string>(value: unknown, known: readonly string[], max: number): T[] {
@@ -38,7 +39,7 @@ export function validateFavourites(value: unknown): Favourites {
   return {
     tools: pick<Tool>(v.tools, TOOLS, TOOLS.length),
     intervals: (Array.isArray(v.intervals) ? v.intervals.filter(isInterval) : [])
-      .filter((x, i, a) => a.indexOf(x) === i).slice(0, 12),
+      .filter((x, i, a) => a.indexOf(x) === i).slice(0, 13),
     indicators: pick<IndicatorKind>(
       v.indicators, INDICATOR_CATALOG.map((e) => e.kind), INDICATOR_CATALOG.length),
   };

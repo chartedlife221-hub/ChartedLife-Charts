@@ -14,8 +14,8 @@ const mk = (o: number, h: number, l: number, c: number, i: number): Candle =>
 const ramp = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19].map((c, i) => mk(c, c + 1, c - 1, c, i));
 
 describe("v0.18 timeframes", () => {
-  it("all 12 Binance intervals have ms + share round-trip", () => {
-    expect(INTERVALS).toHaveLength(12);
+  it("all 13 Binance intervals have ms + share round-trip", () => {
+    expect(INTERVALS).toHaveLength(13); // +1M monthly (v0.28)
     for (const i of INTERVALS) {
       expect(INTERVAL_MS[i]).toBeGreaterThan(0);
       expect(isInterval(i)).toBe(true);

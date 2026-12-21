@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  adxSeries, arrowHeadPoints, atrSeries, axisWidthPx, bollingerSeries, candleTimeRemaining, channelParallel,
+  adxSeries, arrowHeadPoints, atrSeries, axisWidthPx, bollingerSeries, candleTimeRemaining, cciSeries, channelParallel,
   defaultVisibleBars,
   defaultPositionStop, distanceToSegment, ensurePositionSpan, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, isPositionKind, positionMath, positionSummaryLayout,
   formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels,
   axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, hlineExtentOf, hlineSpanPx, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
+  extendedLineSegmentPx, fibExtensionLines, measureReadout,
+  ichimokuSeries, supertrendSeries, williamsRSeries, obvSeries,
+  visibleBarsForRange, endOffsetForTime, type RangePresetId,
   chartContextActions, contextMenuPlacement, crosshairPriceTagY,
   crosshairTimeTagX, priceGridLines, alertRenderLines,
   alertLevelVisibility, alertTagTops, alignedTimeLabelIndices,
@@ -73,6 +76,8 @@ interface Props {
   alerts?: PriceAlert[];
   /** Tap/click on an alert line, badge, tag or edge pill. */
   onAlertLineClick?: () => void;
+  /** Desktop range preset / go-to-date signal (v0.28). */
+  rangeSignal?: { preset?: RangePresetId; dateMs?: number; nonce: number };
 }
 
 const UP = "#26a69a";
@@ -86,7 +91,7 @@ const HANDLE_HIT = 24; // 48px diameter hit area // px touch target for drawing 
 const defaultView = (w: number): ChartView => ({ visible: defaultVisibleBars(w), endOffset: 0 });
 
 interface Hover { x: number; y: number; index: number; price: number }
-interface Draft { kind: DrawingKind; a: Anchor; b: Anchor; startX: number; startY: number; awaiting?: boolean; hlineExtent?: "both" | "left" | "right" | "segment" }
+interface Draft { kind: DrawingKind; a: Anchor; b: Anchor; c?: Anchor; startX: number; startY: number; awaiting?: boolean; awaitingThird?: boolean; hlineExtent?: "both" | "left" | "right" | "segment" }
 type Drag =
   | { type: "pan"; x: number; y: number; view: ChartView; moved: boolean;
       range: { min: number; max: number }; priceH: number;
@@ -513,6 +518,37 @@ export function ChartCanvas(p: Props) {
               { series: b.lower, width: 1.1, alpha: 0.75 },
             ];
           })()
+        : inst.kind === "ichimoku" ? (() => {
+            const ich = ichimokuSeries(p.candles,
+              inst.params.fast ?? 9, inst.params.slow ?? 26, inst.params.signal ?? 52);
+            // Cloud fill between senkou spans (green above, red below).
+            ctx.save(); ctx.setLineDash([]);
+            for (let i = g.start; i + 1 < g.end; i++) {
+              const a1 = ich.senkouA[i]; const b1 = ich.senkouB[i];
+              const a2 = ich.senkouA[i + 1]; const b2 = ich.senkouB[i + 1];
+              if (a1 == null || b1 == null || a2 == null || b2 == null) continue;
+              ctx.fillStyle = a1 >= b1 ? "rgba(38,166,154,.13)" : "rgba(239,83,80,.13)";
+              ctx.beginPath();
+              ctx.moveTo(g.xForIndex(i), priceToY(g.scale, a1));
+              ctx.lineTo(g.xForIndex(i + 1), priceToY(g.scale, a2));
+              ctx.lineTo(g.xForIndex(i + 1), priceToY(g.scale, b2));
+              ctx.lineTo(g.xForIndex(i), priceToY(g.scale, b1));
+              ctx.closePath(); ctx.fill();
+            }
+            ctx.restore();
+            return [
+              { series: ich.tenkan, width: 1.1, alpha: 0.9 },
+              { series: ich.kijun, width: 1.3, alpha: 1 },
+              { series: ich.senkouA, width: 1, alpha: 0.7 },
+              { series: ich.senkouB, width: 1, alpha: 0.7 },
+              { series: ich.chikou, width: 1, alpha: 0.55 },
+            ];
+          })()
+        : inst.kind === "supertrend" ? [{
+            series: supertrendSeries(p.candles,
+              inst.params.period ?? 10, inst.params.mult ?? 3).line,
+            width: 1.6, alpha: 1,
+          }]
         : [{ series: vwapSeries(p.candles), width: 1.6, alpha: 1 }];
       for (const { series, width, alpha } of seriesList) {
       ctx.strokeStyle = inst.color;
@@ -608,7 +644,7 @@ export function ChartCanvas(p: Props) {
           (sLast != null ? ` / ${sLast.toFixed(2)}` : ""),
           58, top + 14);
       } else {
-        // ATR / Stochastic / ADX panes: line series, own scale.
+        // ATR / Stochastic / ADX / CCI / Williams / OBV panes.
         const period = inst.params.period ?? 14;
         const lines: { series: (number | null)[]; color: string }[] =
           inst.kind === "atr" ? [{ series: atrSeries(p.candles, period), color: inst.color }]
@@ -616,6 +652,9 @@ export function ChartCanvas(p: Props) {
               const st = stochasticSeries(p.candles, period, inst.params.smooth ?? 3);
               return [{ series: st.k, color: inst.color }, { series: st.d, color: "#ff9800" }];
             })()
+          : inst.kind === "cci" ? [{ series: cciSeries(p.candles, period), color: inst.color }]
+          : inst.kind === "williams" ? [{ series: williamsRSeries(p.candles, period), color: inst.color }]
+          : inst.kind === "obv" ? [{ series: obvSeries(p.candles), color: inst.color }]
           : (() => {
               const a = adxSeries(p.candles, period);
               return [
@@ -625,7 +664,8 @@ export function ChartCanvas(p: Props) {
               ];
             })();
         const fixed = inst.kind === "stochastic" ? { min: 0, max: 100 }
-          : inst.kind === "adx" ? { min: 0, max: 100 } : null;
+          : inst.kind === "adx" ? { min: 0, max: 100 }
+          : inst.kind === "williams" ? { min: -100, max: 0 } : null;
         let lo = fixed?.min ?? Infinity;
         let hi = fixed?.max ?? -Infinity;
         if (!fixed) {
@@ -638,11 +678,15 @@ export function ChartCanvas(p: Props) {
           if (!isFinite(lo)) { lo = 0; hi = 1; }
           const padV = (hi - lo) * 0.1 || 1;
           lo -= padV; hi += padV;
+          if (inst.kind === "cci") { lo = Math.min(lo, -120); hi = Math.max(hi, 120); }
         }
         const yFor = (v: number) => top + g.paneH - ((v - lo) / (hi - lo)) * g.paneH;
-        if (inst.kind === "stochastic") {
+        const guideLevels = inst.kind === "stochastic" ? [20, 80]
+          : inst.kind === "williams" ? [-20, -80]
+          : inst.kind === "cci" ? [100, -100] : [];
+        if (guideLevels.length > 0) {
           ctx.strokeStyle = GRID;
-          for (const level of [20, 80]) {
+          for (const level of guideLevels) {
             ctx.beginPath(); ctx.moveTo(0, yFor(level)); ctx.lineTo(g.plotW, yFor(level)); ctx.stroke();
           }
         }
@@ -762,6 +806,47 @@ export function ChartCanvas(p: Props) {
           ctx.beginPath(); ctx.moveTo(B.x, B.y); ctx.lineTo(w1.x, w1.y); ctx.lineTo(w2.x, w2.y);
           ctx.closePath(); ctx.fill(); ctx.restore();
         }
+      } else if (d.kind === "ray" || d.kind === "extended") {
+        const seg = extendedLineSegmentPx(A, B, g.plotW, d.kind);
+        ctx.beginPath(); ctx.moveTo(seg.p1.x, seg.p1.y);
+        ctx.lineTo(seg.p2.x, seg.p2.y); ctx.stroke();
+      } else if (d.kind === "measure") {
+        // Persistent measure (counts toward the 500 cap, labelled):
+        // dashed connector + readout anchored at b, zero displacement.
+        ctx.save(); ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, A.y);
+        ctx.moveTo(B.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+        ctx.restore();
+        const m = measureReadout(d.a, d.b, INTERVAL_MS[p.interval]);
+        const sign = m.deltaPrice >= 0 ? "+" : "";
+        queueLabel({
+          text: `${sign}${fmt(m.deltaPrice)} (${sign}${m.deltaPct.toFixed(2)}%) · ${t("measureBars", { n: m.bars })}`,
+          x: B.x + 8, y: B.y - 6, color: st.color,
+          font: "600 11.5px system-ui, sans-serif", priority: 5, alwaysShow: true,
+        });
+      } else if (d.kind === "fibext") {
+        const cAnchor = ("c" in d && d.c) ? d.c : d.b;
+        const C = xyOf(g, cAnchor);
+        const lines = fibExtensionLines(d.a, d.b, cAnchor);
+        const x1 = Math.min(C.x, B.x);
+        const x2 = Math.max(C.x, B.x, g.plotW * 0.98);
+        ctx.save(); ctx.setLineDash([3, 4]); ctx.globalAlpha = 0.55;
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+        ctx.lineTo(C.x, C.y); ctx.stroke(); ctx.restore();
+        for (const { level, price } of lines) {
+          const y = priceToY(g.scale, price);
+          ctx.globalAlpha = level === 1.618 ? 0.98 : 0.85;
+          ctx.lineWidth = st.width + (level === 1.618 ? 0.8 : 0);
+          ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+          ctx.globalAlpha = 1;
+          queueLabel({
+            text: `${(level * 100).toFixed(1)}% · ${fmt(price)}`,
+            x: x1 + 4, y: y - 3, color: st.color,
+            font: "11.5px system-ui, sans-serif", priority: 2,
+          });
+        }
+        ctx.lineWidth = st.width;
       } else if (d.kind === "channel") {
         const cAnchor = ("c" in d && d.c) ? d.c : { time: d.a.time, price: d.a.price - (g.scale.max - g.scale.min) * 0.15 };
         const { a2, b2 } = channelParallel(d.a, d.b, cAnchor);
@@ -1362,7 +1447,7 @@ export function ChartCanvas(p: Props) {
         const B = xyOf(g, d.b);
         handle(A.x, A.y, d.id === p.selectedId);
         handle(B.x, B.y, d.id === p.selectedId);
-        if ((d.kind === "channel" || isPositionKind(d.kind)) && d.c) {
+        if ((d.kind === "channel" || d.kind === "fibext" || isPositionKind(d.kind)) && d.c) {
           const C = xyOf(g, d.c);
           // Position stop handle sits at entry x, stop price y.
           if (isPositionKind(d.kind)) handle(A.x, C.y, d.id === p.selectedId);
@@ -1377,6 +1462,10 @@ export function ChartCanvas(p: Props) {
       handle(B.x, B.y, true);
       if (isPositionKind(draft.kind)) {
         handle(A.x, priceToY(g.scale, defaultPositionStop(draft.kind, draft.a.price, draft.b.price)), true);
+      }
+      if (draft.kind === "fibext" && draft.c) {
+        const C = xyOf(g, draft.c);
+        handle(C.x, C.y, true);
       }
     }
   }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, p.showSessions, p.priceDecimals, p.alerts, p.symbol, size, view.visible, xyOf]);
@@ -1407,7 +1496,7 @@ export function ChartCanvas(p: Props) {
         const B = xyOf(g, d.b);
         if (Math.hypot(x - B.x, y - A.y) <= HANDLE_HIT) return { id: d.id, which: "b" };
       }
-      if ((d.kind === "channel" || isPositionKind(d.kind)) && d.c) {
+      if ((d.kind === "channel" || d.kind === "fibext" || isPositionKind(d.kind)) && d.c) {
         const C = xyOf(g, d.c);
         const hx = isPositionKind(d.kind) ? A.x : C.x;
         if (Math.hypot(x - hx, y - C.y) <= HANDLE_HIT) return { id: d.id, which: "c" };
@@ -1527,6 +1616,18 @@ export function ChartCanvas(p: Props) {
             ? (() => { const e = ellipseParams(A, B);
                 const v = ((x - e.cx) / Math.max(8, e.rx)) ** 2 + ((y - e.cy) / Math.max(8, e.ry)) ** 2;
                 return v <= 1.25 ? 12 : Infinity; })()
+            : d.kind === "ray" || d.kind === "extended"
+              ? (() => { const seg = extendedLineSegmentPx(A, B, g.plotW, d.kind);
+                  return distanceToSegment(x, y, seg.p1.x, seg.p1.y, seg.p2.x, seg.p2.y); })()
+            : d.kind === "measure"
+              ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
+                  x >= Math.min(A.x, B.x) - 10 && x <= Math.max(A.x, B.x) + 230 &&
+                  Math.abs(y - B.y) <= 18 ? -1 : Infinity)
+            : d.kind === "fibext"
+              ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
+                  ...fibExtensionLines(d.a, d.b, d.c ?? d.b).map(({ price }) =>
+                    distanceToSegment(x, y, 0, priceToY(g.scale, price),
+                      g.plotW, priceToY(g.scale, price))))
             : d.kind === "channel" && d.c
               ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
                   (() => { const { a2, b2 } = channelParallel(d.a, d.b, d.c);
@@ -1546,6 +1647,7 @@ export function ChartCanvas(p: Props) {
   useEffect(() => {
     if (p.scaleResetSignal) setManualRange(null);
   }, [p.scaleResetSignal]);
+
 
   // Snapshot the live viewport on replay entry and restore it on exit,
   // so replay zoom/scale never leaves the live chart reframed with
@@ -1605,6 +1707,26 @@ export function ChartCanvas(p: Props) {
     animateViewTo(defaultView(size.w), null);
   }, [size.w, stopInertia, animateViewTo]);
 
+  // Range presets / go-to-date (v0.28): visible-range only, clamped
+  // to loaded history — All means everything loaded, honestly.
+  const rangeNonceRef = useRef(0);
+  useEffect(() => {
+    const sig = p.rangeSignal;
+    if (!sig || sig.nonce === rangeNonceRef.current || p.candles.length === 0) return;
+    rangeNonceRef.current = sig.nonce;
+    viewTouchedRef.current = true;
+    if (sig.preset) {
+      const bars = visibleBarsForRange(sig.preset, INTERVAL_MS[p.interval], p.candles.length);
+      animateViewTo({ visible: bars, endOffset: 0 }, null);
+    } else if (sig.dateMs !== undefined) {
+      const times = p.candles.map((c) => c.time);
+      animateViewTo(
+        { visible: view.visible, endOffset: endOffsetForTime(times, sig.dateMs, view.visible) },
+        null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.rangeSignal]);
+
   const zoomBy = useCallback((factor: number, frac = 0.85, animate = false) => {
     viewTouchedRef.current = true;
     if (animate) animateViewTo(zoomView(view, factor, frac, p.candles.length), manualRange);
@@ -1634,6 +1756,7 @@ export function ChartCanvas(p: Props) {
       ...(isPositionKind(dft.kind)
         ? { c: { time: dft.a.time, price: defaultPositionStop(dft.kind, dft.a.price, dft.b.price) } }
         : {}),
+      ...(dft.kind === "fibext" ? { c: dft.c ?? dft.b } : {}),
     };
     setDraft(null);
     p.onDrawingsChange([...p.drawings, d]);
@@ -1706,7 +1829,15 @@ export function ChartCanvas(p: Props) {
       // zero-size drawing.
       const anchor = anchorAt(x, y);
       const armed = draftRef.current;
+      if (armed?.awaitingThird && armed.kind === p.tool) {
+        placeDraft({ ...armed, c: anchor });
+        return;
+      }
       if (armed?.awaiting && armed.kind === p.tool) {
+        if (p.tool === "fibext") {
+          setDraft({ ...armed, b: anchor, c: anchor, awaiting: false, awaitingThird: true });
+          return;
+        }
         placeDraft({ ...armed, b: anchor });
         return;
       }
@@ -1791,7 +1922,11 @@ export function ChartCanvas(p: Props) {
         const side = Math.max(Math.abs(x - A.x), Math.abs(y - A.y));
         anchor = anchorAt(A.x + Math.sign(x - A.x || 1) * side, A.y + Math.sign(y - A.y || 1) * side);
       }
-      setDraft({ ...curDraft, b: curDraft.kind === "hline" || curDraft.kind === "vline" ? curDraft.a : anchor, a: curDraft.kind === "hline" || curDraft.kind === "vline" ? anchor : curDraft.a });
+      if (curDraft.awaitingThird) {
+        setDraft({ ...curDraft, c: anchor });
+      } else {
+        setDraft({ ...curDraft, b: curDraft.kind === "hline" || curDraft.kind === "vline" ? curDraft.a : anchor, a: curDraft.kind === "hline" || curDraft.kind === "vline" ? anchor : curDraft.a });
+      }
       return;
     }
 
@@ -1867,9 +2002,18 @@ export function ChartCanvas(p: Props) {
     if (pointersRef.current.size < 2) pinchRef.current = null;
 
     const curDraft = draftRef.current;
+    if (curDraft && curDraft.awaitingThird) {
+      // Third point is tap/click placed; a press-drag release also
+      // commits at the release anchor.
+      placeDraft({ ...curDraft, c: anchorAt(x, y) });
+      return;
+    }
     if (curDraft && !curDraft.awaiting) {
       const dragPx = Math.hypot(x - curDraft.startX, y - curDraft.startY);
-      if (placementOnRelease(curDraft.kind, dragPx) === "await-end") {
+      if (curDraft.kind === "fibext" && placementOnRelease(curDraft.kind, dragPx) === "place") {
+        const anchor = anchorAt(x, y);
+        setDraft({ ...curDraft, b: anchor, c: anchor, awaitingThird: true });
+      } else if (placementOnRelease(curDraft.kind, dragPx) === "await-end") {
         // Tap armed the start point; wait for the end tap/drag.
         setDraft({ ...curDraft, awaiting: true });
       } else {
@@ -2156,11 +2300,14 @@ export function ChartCanvas(p: Props) {
       )}
       {p.tool !== "cursor" && !textEdit && (
         <div className="draw-hint">
-          {draft?.awaiting ? t(finePointer ? "hintAwaitingClick" : "hintAwaiting")
+          {draft?.awaitingThird ? t("hintFibExtThird")
+            : draft?.awaiting ? t(finePointer ? "hintAwaitingClick" : "hintAwaiting")
             : draft ? t("hintDragEnd")
             : p.tool === "hline" || p.tool === "vline" || p.tool === "text"
               ? t(finePointer ? "hintClickPlace" : "hintTapPlace")
-              : p.tool === "fib"
+              : p.tool === "fibext"
+                ? t("hintFibExt")
+                : p.tool === "fib"
                 ? t("hintFib")
                 : isPositionKind(p.tool)
                   ? t(finePointer ? "hintPositionClick" : "hintPosition")

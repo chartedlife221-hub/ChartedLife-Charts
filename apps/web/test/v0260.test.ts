@@ -9,7 +9,7 @@ const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf
 const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
 const d2 = css.slice(css.indexOf("v0.26.0 D2 dock"));
 
-describe("v0.27.1 D2 dock + panels", () => {
+describe("v0.28.0 D2 dock + panels", () => {
   it("tabbed dock wiring, persisted, top-bar opens tabs", () => {
     expect(app).toContain('className="dock-tabs"');
     expect(app).toContain('saveJson("chartedlife.dockTab", tab)');
@@ -43,10 +43,10 @@ describe("v0.27.1 D2 dock + panels", () => {
   });
   it("phone sign-in fit + version/docs", () => {
     expect(d2).toContain("header .watchlist-label{display:none}");
-    expect(makeT("en")("appVersion")).toContain("v0.27.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.27.1");
+    expect(makeT("en")("appVersion")).toContain("v0.28.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.28.0");
     expect(makeT("ar")("scFocus")).not.toBe(makeT("en")("scFocus"));
-    expect(readme).toContain("v0.27.1 beta");
-    expect(changelog).toContain("## v0.27.1");
+    expect(readme).toContain("v0.28.0 beta");
+    expect(changelog).toContain("## v0.28.0");
   });
 });

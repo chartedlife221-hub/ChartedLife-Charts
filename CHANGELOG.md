@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.28.0 — competitor-gap batch 1 (2026-12-21)
+- Drawing breadth: ray, extended line, Fibonacci extension
+  (3-point: swing + retracement point), measure tool (persistent,
+  price/%/bars readout, counts toward the 500/symbol cap). All
+  persist/sync/export with style toolbar, phone drag + desktop
+  click/tap-tap. Parallel channel already existed.
+- Indicator batch 2 (14 kinds total): Ichimoku Cloud (tenkan/kijun/
+  senkou cloud fill/chikou), Supertrend, CCI, Williams %R, OBV —
+  fixture-tested math, per-instance settings, searchable catalog.
+- Monthly timeframe (1M, Binance-native), desktop range presets
+  (1D/5D/1M/3M/1Y/All visible range, clamped to loaded history)
+  and go-to-date. Heikin-Ashi already shipped earlier.
+- Object tree lite: desktop dock Objects tab + phone tools sheet
+  list drawings/indicators/alerts for the symbol with select,
+  hide/show, lock (drawings), pause (alerts) and delete.
+- Deferred honestly: server-side alerts and broader data breadth
+  (spot gold/DXY rights) are not in this batch; alerts remain
+  tab-open only.
+
 ## v0.27.1 — D3.1 alert-line polish (2026-12-21)
 - Active alerts are visible on the chart (both surfaces): price
   alerts render a dashed gold line at the level with a bell badge

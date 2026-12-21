@@ -16,11 +16,11 @@ export interface Candle {
 }
 
 export type Interval =
-  | "1m" | "3m" | "5m" | "15m" | "30m" | "1h" | "2h" | "4h" | "6h" | "12h" | "1d" | "1w";
+  | "1m" | "3m" | "5m" | "15m" | "30m" | "1h" | "2h" | "4h" | "6h" | "12h" | "1d" | "1w" | "1M";
 
 /** Every timeframe the feed can serve (all Binance-native intervals). */
 export const INTERVALS: readonly Interval[] = [
-  "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w",
+  "1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w", "1M",
 ];
 export const isInterval = (v: unknown): v is Interval =>
   typeof v === "string" && (INTERVALS as readonly string[]).includes(v);
@@ -45,6 +45,9 @@ export const INTERVAL_MS: Record<Interval, number> = {
   "12h": 43_200_000,
   "1d": 86_400_000,
   "1w": 604_800_000,
+  // Monthly candles are calendar months (28-31d); 30d is the spacing
+  // approximation for index math only — candle times stay exact.
+  "1M": 2_592_000_000,
 };
 
 /** A point anchored to market coordinates, never to pixels. */
@@ -56,7 +59,8 @@ export interface Anchor {
 export type DrawingKind =
   | "trendline" | "hline" | "vline" | "rectangle" | "fib" | "text"
   | "ellipse" | "triangle" | "arrow" | "channel"
-  | "longposition" | "shortposition";
+  | "longposition" | "shortposition"
+  | "ray" | "extended" | "fibext" | "measure";
 
 export type LineStyle = "solid" | "dashed" | "dotted";
 /** System font stacks only ($0, no webfont); Arabic falls back in each. */
@@ -160,7 +164,8 @@ export interface Drawing {
   labelPos?: LabelPos;
   /** Channel: point on the parallel line (offset handle).
    *  Position kinds: stop anchor (a = entry, b = target, c = stop;
-   *  c.time mirrors a.time, only c.price is meaningful). */
+   *  c.time mirrors a.time, only c.price is meaningful).
+   *  Fibext: retracement point (a->b swing projected from c). */
   c?: Anchor;
   /**
    * Who made it. Absent means "user". CLATS marks ("clats") are computed

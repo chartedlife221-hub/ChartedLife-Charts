@@ -11,7 +11,7 @@ const changelog = readFileSync(
   new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
 const d3 = css.slice(css.indexOf("v0.27.0 D3 feel polish"));
 
-describe("v0.27.1 D3 feel polish wiring", () => {
+describe("v0.28.0 D3 feel polish wiring", () => {
   it("crosshair axis tags desktop fine-pointer, zero displacement", () => {
     expect(canvas).toContain("crosshairPriceTagY(hover.y, g.priceH, 20)");
     expect(canvas).toContain("crosshairTimeTagX(hover.x, g.plotW, tw)");
@@ -68,12 +68,12 @@ describe("v0.27.1 D3 feel polish wiring", () => {
     expect(canvas).toContain("Math.floor(plotH * 0.06)");
   });
 
-  it("version v0.27.1 EN/AR + docs + ctx strings", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.27.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.27.1");
+  it("version v0.28.0 EN/AR + docs + ctx strings", () => {
+    expect(makeT("en")("appVersion")).toContain("v0.28.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.28.0");
     expect(makeT("en")("ctxAlertAt", { price: "100" })).toContain("100");
     expect(makeT("ar")("ctxHlineHere")).not.toBe(makeT("en")("ctxHlineHere"));
-    expect(readme).toContain("v0.27.1 beta");
-    expect(changelog).toContain("## v0.27.1");
+    expect(readme).toContain("v0.28.0 beta");
+    expect(changelog).toContain("## v0.28.0");
   });
 });

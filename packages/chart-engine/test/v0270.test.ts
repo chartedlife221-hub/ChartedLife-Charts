@@ -6,16 +6,13 @@ import {
 } from "../src/workspace.js";
 
 describe("v0.27.1 D3 feel polish logic", () => {
-  it("dock tab budget: full Watchlist label fits the 300px dock", () => {
-    expect(dockTabBudgetPx()).toBe(0);
+  it("dock tab budget: five tabs fit the 300px dock (v0.28)", () => {
+    expect(dockTabBudgetPx()).toBe(6);
     const tabs = Object.values(DOCK_TAB_WIDTHS).reduce((a, b) => a + b, 0);
-    expect(tabs + 16 + 28 + 8).toBe(DOCK_WIDTH_PX);
-    // Widest share to the primary tab; every tab holds its label
-    // at 12.5px (~7px/char EN, Arabic labels are shorter).
-    expect(DOCK_TAB_WIDTHS.watch).toBeGreaterThanOrEqual(72);
-    expect(DOCK_TAB_WIDTHS.watch).toBe(
-      Math.max(...Object.values(DOCK_TAB_WIDTHS)));
-    expect(DOCK_TAB_WIDTHS.layouts).toBeGreaterThanOrEqual(56);
+    expect(tabs + 12 + 24 + 10).toBeLessThanOrEqual(DOCK_WIDTH_PX);
+    // Short labels (Watch/Alerts/Layouts/Objects/CLATS) at 11.5px.
+    expect(DOCK_TAB_WIDTHS.layouts).toBeGreaterThanOrEqual(54);
+    expect(DOCK_TAB_WIDTHS.objects).toBeGreaterThanOrEqual(54);
   });
 
   it("crosshair tags centre on the crosshair, clamp only at edges", () => {

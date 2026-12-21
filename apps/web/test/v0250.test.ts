@@ -60,11 +60,11 @@ describe("v0.25.0 D1 desktop frame", () => {
     expect(canvas).toContain('ctx.fillStyle = "#0a0d12"');
     expect(canvas).toContain("createRadialGradient");
   });
-  it("version v0.27.1 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.27.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.27.1");
+  it("version v0.28.0 EN/AR + docs", () => {
+    expect(makeT("en")("appVersion")).toContain("v0.28.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.28.0");
     expect(makeT("ar")("paletteVenue")).toBe("السوق");
-    expect(readme).toContain("v0.27.1 beta");
-    expect(changelog).toContain("## v0.27.1");
+    expect(readme).toContain("v0.28.0 beta");
+    expect(changelog).toContain("## v0.28.0");
   });
 });

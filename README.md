@@ -12,7 +12,7 @@ a better charting experience for an international trading audience.
 Arabic and English are supported today; more languages are planned.
 It is not yet a complete TradingView replacement.
 
-## What works today (v0.27.1 beta)
+## What works today (v0.28.0 beta)
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
   DOGE, ADA and other majors, Binance public feed) plus the **full
@@ -38,12 +38,17 @@ It is not yet a complete TradingView replacement.
   shortcuts with ? help, branded snapshot share (share sheet / copy /
   download PNG + link with split/layout name), watchlist sections,
   % sort, 24h hourly sparklines and a docked column on wide screens.
-- Timeframes 1m-1w (12 intervals), 1,000 candles + pan-left backfill to 5,000 + live updates,
+- Timeframes 1m-1M (13 intervals incl. monthly), desktop range
+  presets (1D/5D/1M/3M/1Y/All visible range) + go-to-date, 1,000 candles + pan-left backfill to 5,000 + live updates,
   reconnect with backoff, connection status, visible error states.
 - Own canvas chart engine: smooth pan, cursor-anchored wheel zoom,
   midpoint-anchored pinch zoom, +/- zoom buttons, double-tap reset,
   price-axis and time-axis drag scaling, crosshair + OHLC, volume,
-  EMA 20/50, RSI 14, ATR readout.
+  EMA 20/50, RSI 14, ATR readout. Indicator library (14 kinds,
+  search-and-add, up to 12 instances): EMA, SMA, Bollinger, VWAP,
+  Ichimoku Cloud, Supertrend, RSI, MACD, ATR, Stochastic, ADX, CCI,
+  Williams %R, OBV. Object tree (desktop dock tab, phone tools
+  sheet) lists drawings/indicators/alerts with hide/lock/delete.
 - Live candle countdown (legend + price-axis chip), last-price line with
   tick flash, highlighted live candle, "go to realtime" button.
 - Symbol switching TradingView-style: top-bar symbol search (curated
@@ -58,9 +63,11 @@ It is not yet a complete TradingView replacement.
   work, and reopening search retries the fetch) and a
   toggleable watchlist drawer (live price/24h %, add/remove, persisted).
   No symbol tabs on the chart page.
-- Drawing tools: trendline, horizontal/vertical line, arrow, parallel
-  channel (draggable offset handle), rectangle, ellipse (Shift = circle),
-  triangle, ready-made Fibonacci (drag swing-to-swing, levels auto-drawn),
+- Drawing tools: trendline, ray, extended line, horizontal/vertical
+  line, arrow, parallel channel (draggable offset handle), rectangle,
+  ellipse (Shift = circle), triangle, ready-made Fibonacci (drag
+  swing-to-swing, levels auto-drawn), Fibonacci extension (3-point),
+  measure (price/%/bars readout, persistent),
   long/short position (entry/target/stop zones with R:R and % labels
   anchored to the drawing; analysis only, no orders, no profit claim),
   text. Drag-draw with live preview, auto-return to cursor after placing,
