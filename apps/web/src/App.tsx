@@ -3,7 +3,7 @@ import {
   DEFAULT_DRAWING_STYLE, INTERVAL_MS, alertsPausedForReplay, cloneDrawing, createReplay,
   decodeShareHash, encodeShareHash, replayChartReservePx, shareFooterLines,
   shareImageFileName, shareImageMode, type ShareImageMode,
-  alertPriceForLevel, drawingStyle, evaluateAlerts, findGaps, formatDistance, formatSessionCountdown,
+  alertPriceForLevel, drawingStyle, evaluateAlerts, findGapsForInterval, formatDistance, formatSessionCountdown,
   nearestLevel, nearestZoneEdge, normalizeSymbolInput, rearmAlert, resolveSearchAlias, sessionStatus,
   trendlinePriceAtTime, type LevelRef,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
@@ -16,7 +16,7 @@ import {
   type FxCache, type IndicatorInstance, type IndicatorSource, type ReplayState,
   MAX_LAYOUTS, createLayout, deleteLayout, groupWatchRows, renameLayout,
   clampPaletteIndex, dedupePalettePopular, defaultDockTab, dockPanelsVisible, movePaletteIndex, paletteVenue, validateDockTab, type DockTab,
-  RANGE_PRESETS, type RangePresetId,
+  RANGE_PRESETS, rangeBarsNeeded, rangeIntervalForPreset, rangePresetState, type RangePresetId,
   shortcutAction, sortWatchRows, sparklinePoints, splitFits, validateLayouts,
   validateWatchSort, type ChartLayout, type WatchSort,
 } from "@chartedlife/chart-engine";
@@ -257,6 +257,9 @@ export function App() {
   // the dock only decides which one is shown, non-modally.
   const [rangeSignal, setRangeSignal] = useState<
     { preset?: RangePresetId; dateMs?: number; nonce: number }>({ nonce: 0 });
+  const [activeRange, setActiveRange] = useState<RangePresetId | null>(null);
+  const [rangeNote, setRangeNote] = useState<string | null>(null);
+  const pendingRangeRef = useRef<RangePresetId | null>(null);
   const [goDate, setGoDate] = useState("");
   const [dockTab, setDockTab] = useState<DockTab | null>(() =>
     defaultDockTab(typeof window !== "undefined" ? window.innerWidth : 0,
@@ -963,6 +966,66 @@ export function App() {
       .finally(() => { if (seqRef.current === seq) setBackfilling(false); });
   }, [replay, info.pair, symbol, interval]);
 
+  // Range presets (v0.28.1 honesty): backfill enough history where
+  // the feed allows, view long ranges on a readable interval, show
+  // active state, and say plainly when history is capped.
+  const loadRangeHistory = useCallback(async (
+    preset: RangePresetId, iv: Interval,
+  ) => {
+    if (!info.pair) return;
+    const seq = seqRef.current;
+    const needed = preset === "All" ? 5000
+      : Math.min(5000, rangeBarsNeeded(preset, iv));
+    let pages = 0;
+    while (candlesRef.current.length < needed && pages < 5) {
+      const oldest = candlesRef.current[0];
+      if (!oldest) break;
+      setBackfilling(true);
+      try {
+        const rows = await fetchKlines(info.pair, iv,
+          { endTime: oldest.time - 1, limit: 1000 });
+        if (seqRef.current !== seq || rows.length === 0) break;
+        const before = candlesRef.current.length;
+        const merged = mergeHistory(candlesRef.current, rows, INTERVAL_MS[iv]).candles;
+        candlesRef.current = merged;
+        setCandles(merged);
+        pages++;
+        if (merged.length <= before || rows.length < 1000) break;
+      } catch { break; } finally {
+        if (seqRef.current === seq) setBackfilling(false);
+      }
+    }
+    if (seqRef.current !== seq) return;
+    const loaded = candlesRef.current;
+    const state = rangePresetState(preset, iv, loaded.length,
+      loaded[0]?.time ?? null);
+    setRangeNote(state.capped && state.oldestTime !== null
+      ? t("rangeCapped", { date: new Date(state.oldestTime)
+          .toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" }) })
+      : null);
+    setRangeSignal((prev) => ({ preset, nonce: prev.nonce + 1 }));
+  }, [info.pair, locale, t]);
+  const applyRangePreset = useCallback((preset: RangePresetId) => {
+    setActiveRange(preset);
+    setRangeNote(null);
+    const target = rangeIntervalForPreset(preset, interval);
+    if (target !== interval) {
+      pendingRangeRef.current = preset;
+      setOpenPanel(null);
+      setCandles([]);
+      setStatus("loading");
+      setInterval(target);
+      return;
+    }
+    void loadRangeHistory(preset, interval);
+  }, [interval, loadRangeHistory]);
+  useEffect(() => {
+    const preset = pendingRangeRef.current;
+    if (!preset || candles.length === 0 || status === "loading") return;
+    pendingRangeRef.current = null;
+    void loadRangeHistory(preset, interval);
+  }, [candles.length, status, interval, loadRangeHistory]);
+
   // D2 dock wiring: opening a tab shows exactly that panel; closing
   // the dock closes all four. Desktop only — phone sheets unchanged.
   const openDock = useCallback((tab: DockTab) => {
@@ -1217,6 +1280,7 @@ export function App() {
 
   const switchInterval = useCallback((next: Interval) => {
     setOpenPanel(null);
+    if (!pendingRangeRef.current) { setActiveRange(null); setRangeNote(null); }
     exitReplay();
     // Same no-op guard as switchSymbol: clearing candles for the
     // already-active interval would never reload (feed effect keyed
@@ -1766,7 +1830,7 @@ export function App() {
   const activeAlertCount = alerts.filter((a) => a.state === "active").length;
 
   const gaps = useMemo(
-    () => findGaps(displayCandles, INTERVAL_MS[interval]),
+    () => findGapsForInterval(displayCandles, interval),
     [displayCandles, interval],
   );
   const currentToolLabel = t(
@@ -1942,7 +2006,7 @@ export function App() {
         {drawings.length === 0 && <p className="plan-note">{t("objectsEmpty")}</p>}
         <div className="object-list">
           {drawings.map((d) => (
-            <div key={d.id} className={`object-row${d.id === selectedId ? " selected" : ""}`}>
+            <div key={d.id} className={`object-row${d.id === selectedId ? " selected" : ""}${d.hidden ? " is-hidden" : ""}`}>
               <button className="object-main" aria-pressed={d.id === selectedId}
                 onClick={() => {
                   if (d.hidden) updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: false } : x)));
@@ -1950,12 +2014,16 @@ export function App() {
                   if (closeSheet) setOpenPanel(null);
                 }}>
                 <span className="hidden-dot" style={{ background: drawingStyle(d).color }} />
-                <span>{toolLabel(d.kind)} · <bdi dir="ltr">{d.a.price.toLocaleString(locale)}</bdi>
+                <span className="object-label">{toolLabel(d.kind)} · <bdi dir="ltr">{d.a.price.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</bdi>
                   {d.text ? ` · ${d.text}` : ""}{d.locked ? ` · ${t("locked")}` : ""}</span>
               </button>
               <button className="icon-btn" aria-label={`${d.hidden ? t("show") : t("hide")} ${toolLabel(d.kind)}`}
                 aria-pressed={!d.hidden}
-                onClick={() => updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: !x.hidden } : x)))}>
+                onClick={() => {
+                  // Hiding the selected drawing also hides its toolbar.
+                  if (!d.hidden && selectedId === d.id) setSelectedId(null);
+                  updateDrawings(drawings.map((x) => (x.id === d.id ? { ...x, hidden: !x.hidden } : x)));
+                }}>
                 <Icon name="eye" size={16} />
               </button>
               <button className="icon-btn" aria-label={`${d.locked ? t("unlock") : t("lock")} ${toolLabel(d.kind)}`}
@@ -1987,7 +2055,7 @@ export function App() {
         {indicators.length === 0 && <p className="plan-note">{t("objectsEmpty")}</p>}
         <div className="object-list">
           {indicators.map((inst) => (
-            <div key={inst.id} className="object-row">
+            <div key={inst.id} className={`object-row${inst.visible ? "" : " is-hidden"}`}>
               <button className="object-main"
                 onClick={() => { setOpenPanel("indicators"); setIndSettingsOpen(inst.id); }}>
                 <span className="hidden-dot" style={{ background: inst.color }} />
@@ -2652,11 +2720,20 @@ export function App() {
         {openPanel === "indicators" && (
           <div className="panel panel-indicators" role="menu" aria-label={t("indicators")}>
             <div className="panel-head"><h3>{t("indicators")}</h3><button className="panel-close" aria-label={t("closePanelNamed", { name: t("indicators") })} onClick={() => setOpenPanel(null)}><Icon name="close" size={18} /></button></div>
-            <input
-              className="ind-search" type="search" value={indicatorQuery}
-              placeholder={t("searchIndicators")} aria-label={t("searchIndicators")}
-              onChange={(e) => setIndicatorQuery(e.target.value)}
-            />
+            <span className="ind-search-wrap">
+              <input
+                className="ind-search" type="search" value={indicatorQuery}
+                placeholder={t("searchIndicators")} aria-label={t("searchIndicators")}
+                onChange={(e) => setIndicatorQuery(e.target.value)}
+              />
+              {indicatorQuery && (
+                <button type="button" className="ind-search-clear"
+                  aria-label={t("clearSearch")} title={t("clearSearch")}
+                  onClick={() => setIndicatorQuery("")}>
+                  <Icon name="close" size={14} />
+                </button>
+              )}
+            </span>
             <div className="ind-catalog">
               {[...searchIndicatorCatalog(indicatorQuery)]
                 .sort((a, b) => Number(favourites.indicators.includes(b.kind)) - Number(favourites.indicators.includes(a.kind)))
@@ -3519,15 +3596,18 @@ export function App() {
         {gaps.length > 0 && <span className="status-gap" role="status">⚠ {t("dataGap", { n: gaps.length })}</span>}
         <span className="status-range" role="group" aria-label={t("rangeLabel")}>
           {RANGE_PRESETS.map((r) => (
-            <button key={r.id} type="button" className="status-range-btn"
+            <button key={r.id} type="button"
+              className={activeRange === r.id ? "status-range-btn active" : "status-range-btn"}
+              aria-pressed={activeRange === r.id}
               title={`${t("rangeLabel")} ${r.id}`}
-              onClick={() => setRangeSignal((prev) => ({ preset: r.id, nonce: prev.nonce + 1 }))}>
+              onClick={() => applyRangePreset(r.id)}>
               {r.id}
             </button>
           ))}
         </span>
+        {rangeNote && <span className="status-range-note" role="status">{rangeNote}</span>}
         <span className="status-right">
-          <span>{t("statusDrawings", { n: drawings.length })}</span>
+          <span>{drawings.length === 1 ? t("statusDrawingOne") : t("statusDrawings", { n: drawings.length })}</span>
           <span>{t("statusTimezone")}</span>
           <button className="status-link" onClick={() => openLegal("privacy")}>{t("privacy")}</button>
           <button className="status-link" onClick={() => openLegal("terms")}>{t("terms")}</button>

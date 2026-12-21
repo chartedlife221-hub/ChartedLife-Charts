@@ -9,6 +9,7 @@ import {
   extendedLineSegmentPx, fibExtensionLines, measureReadout,
   ichimokuSeries, supertrendSeries, williamsRSeries, obvSeries,
   visibleBarsForRange, endOffsetForTime, type RangePresetId,
+  timeAxisLabelKind, measureLabelLayout,
   chartContextActions, contextMenuPlacement, crosshairPriceTagY,
   crosshairTimeTagX, priceGridLines, alertRenderLines,
   alertLevelVisibility, alertTagTops, alignedTimeLabelIndices,
@@ -91,7 +92,7 @@ const HANDLE_HIT = 24; // 48px diameter hit area // px touch target for drawing 
 const defaultView = (w: number): ChartView => ({ visible: defaultVisibleBars(w), endOffset: 0 });
 
 interface Hover { x: number; y: number; index: number; price: number }
-interface Draft { kind: DrawingKind; a: Anchor; b: Anchor; c?: Anchor; startX: number; startY: number; awaiting?: boolean; awaitingThird?: boolean; hlineExtent?: "both" | "left" | "right" | "segment" }
+interface Draft { kind: DrawingKind; a: Anchor; b: Anchor; c?: Anchor; startX: number; startY: number; awaiting?: boolean; awaitingThird?: boolean; justArmedThird?: boolean; hlineExtent?: "both" | "left" | "right" | "segment" }
 type Drag =
   | { type: "pan"; x: number; y: number; view: ChartView; moved: boolean;
       range: { min: number; max: number }; priceH: number;
@@ -407,7 +408,10 @@ export function ChartCanvas(p: Props) {
     // Session ribbon: London (gold) / New York (teal) shading in the
     // price pane only, DST-correct bands from the engine. Subtle by
     // design; labels only where the band is wide enough to read.
-    if (p.showSessions !== false && p.candles[g.start] && p.candles[g.end - 1]) {
+    if (p.showSessions !== false && timeAxisLabelKind(p.interval) === "time"
+        && p.candles[g.start] && p.candles[g.end - 1]) {
+      // Wide zoom: bands fade so they never stripe the chart.
+      const bandAlpha = view.visible > 300 ? 0.02 : view.visible > 200 ? 0.035 : 0.055;
       const t0 = p.candles[g.start]!.time;
       const t1 = p.candles[g.end - 1]!.time + INTERVAL_MS[p.interval];
       for (const band of sessionBandsForRange(t0, t1)) {
@@ -416,9 +420,9 @@ export function ChartCanvas(p: Props) {
         const left = Math.max(0, Math.min(x1, x2));
         const right = Math.min(g.plotW, Math.max(x1, x2));
         if (right - left < 2) continue;
-        ctx.fillStyle = band.kind === "london" ? "rgba(232,200,119,.055)" : "rgba(38,190,170,.055)";
+        ctx.fillStyle = band.kind === "london" ? `rgba(232,200,119,${bandAlpha})` : `rgba(38,190,170,${bandAlpha})`;
         ctx.fillRect(left, 0, right - left, g.priceH);
-        if (right - left > 76) {
+        if (right - left > 76 && view.visible <= 300) {
           ctx.fillStyle = band.kind === "london" ? "rgba(232,200,119,.55)" : "rgba(38,190,170,.55)";
           ctx.font = "600 10px system-ui, sans-serif";
           ctx.fillText(band.kind === "london" ? t("sessionLondon") : t("sessionNewYork"), left + 6, 104);
@@ -507,7 +511,7 @@ export function ChartCanvas(p: Props) {
     // shows exactly what was knowable at that bar.
     for (const inst of p.indicators) {
       if (!inst.visible || isPaneKind(inst.kind)) continue;
-      const seriesList: { series: (number | null)[]; width: number; alpha: number }[] =
+      const seriesList: { series: (number | null)[]; width: number; alpha: number; color?: string }[] =
         inst.kind === "ema" ? [{ series: emaSeries(p.candles, inst.params.period ?? 20, inst.params.source), width: 1.4, alpha: 1 }]
         : inst.kind === "sma" ? [{ series: smaSeries(p.candles, inst.params.period ?? 20, inst.params.source), width: 1.4, alpha: 1 }]
         : inst.kind === "bollinger" ? (() => {
@@ -536,12 +540,14 @@ export function ChartCanvas(p: Props) {
               ctx.closePath(); ctx.fill();
             }
             ctx.restore();
+            // Distinct component colours (v0.28.1: all-teal lines
+            // were indistinguishable from SMA20 in audit).
             return [
-              { series: ich.tenkan, width: 1.1, alpha: 0.9 },
-              { series: ich.kijun, width: 1.3, alpha: 1 },
-              { series: ich.senkouA, width: 1, alpha: 0.7 },
-              { series: ich.senkouB, width: 1, alpha: 0.7 },
-              { series: ich.chikou, width: 1, alpha: 0.55 },
+              { series: ich.tenkan, width: 1.1, alpha: 0.95, color: "#4fc3f7" },
+              { series: ich.kijun, width: 1.4, alpha: 1, color: "#ff7043" },
+              { series: ich.senkouA, width: 1, alpha: 0.8, color: "#26a69a" },
+              { series: ich.senkouB, width: 1, alpha: 0.8, color: "#ef5350" },
+              { series: ich.chikou, width: 1, alpha: 0.6, color: "#ab47bc" },
             ];
           })()
         : inst.kind === "supertrend" ? [{
@@ -550,8 +556,8 @@ export function ChartCanvas(p: Props) {
             width: 1.6, alpha: 1,
           }]
         : [{ series: vwapSeries(p.candles), width: 1.6, alpha: 1 }];
-      for (const { series, width, alpha } of seriesList) {
-      ctx.strokeStyle = inst.color;
+      for (const { series, width, alpha, color } of seriesList) {
+      ctx.strokeStyle = color ?? inst.color;
       ctx.lineWidth = width;
       ctx.globalAlpha = alpha;
       // Data-space band clip (v0.20.1): segments are cut at the price
@@ -743,6 +749,8 @@ export function ChartCanvas(p: Props) {
       align?: "left" | "center" | "right";
       /** User-authored label: always shown, painted last (v0.20.4). */
       alwaysShow?: boolean;
+      /** Stronger pill background (measure readout readability). */
+      pill?: boolean;
     }
     const labelQueue: QueuedLabel[] = [];
     const queueLabel = (l: Omit<QueuedLabel, "id" | "alpha" | "width" | "height"> & { alpha?: number }) => {
@@ -759,14 +767,15 @@ export function ChartCanvas(p: Props) {
         id: `lbl-${labelQueue.length}`,
       });
     };
-    const labelBg = (text: string, x: number, y: number, align: CanvasTextAlign = "left") => {
+    const labelBg = (text: string, x: number, y: number, align: CanvasTextAlign = "left", pill = false) => {
       const w = ctx.measureText(text).width;
       const px = Number(/([0-9.]+)px/.exec(ctx.font)?.[1] ?? 11.5);
       const h = Math.max(14, px + 5);
       const left = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
       ctx.save(); ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(8,12,18,.78)";
-      ctx.beginPath(); ctx.roundRect(left - 4, y - px - 2, w + 8, h, 4); ctx.fill();
+      ctx.fillStyle = pill ? "rgba(8,12,18,.94)" : "rgba(8,12,18,.78)";
+      ctx.beginPath(); ctx.roundRect(left - 5, y - px - 3, w + 10, h + 2, 5); ctx.fill();
+      if (pill) { ctx.strokeStyle = "rgba(240,185,11,.5)"; ctx.lineWidth = 1; ctx.stroke(); }
       ctx.restore();
     };
     // Drawings (+ in-progress draft preview)
@@ -820,9 +829,15 @@ export function ChartCanvas(p: Props) {
         ctx.restore();
         const m = measureReadout(d.a, d.b, INTERVAL_MS[p.interval]);
         const sign = m.deltaPrice >= 0 ? "+" : "";
+        const mText = `${sign}${fmt(m.deltaPrice)} (${sign}${m.deltaPct.toFixed(2)}%) · ${t("measureBars", { n: m.bars })}`;
+        // Full readout always fits (phone audit: only delta showed):
+        // flip to the fitting side of B, pill background readable.
+        ctx.save(); ctx.font = "600 11.5px system-ui, sans-serif";
+        const mW = ctx.measureText(mText).width; ctx.restore();
+        const mAt = measureLabelLayout(B.x, mW, g.plotW);
         queueLabel({
-          text: `${sign}${fmt(m.deltaPrice)} (${sign}${m.deltaPct.toFixed(2)}%) · ${t("measureBars", { n: m.bars })}`,
-          x: B.x + 8, y: B.y - 6, color: st.color,
+          text: mText,
+          x: mAt.x, y: B.y - 6, color: st.color, align: mAt.align, pill: true,
           font: "600 11.5px system-ui, sans-serif", priority: 5, alwaysShow: true,
         });
       } else if (d.kind === "fibext") {
@@ -1167,7 +1182,7 @@ export function ChartCanvas(p: Props) {
       ctx.globalAlpha = l.alpha;
       ctx.font = l.font;
       ctx.textAlign = l.align ?? "left";
-      labelBg(l.text, placed.x, placed.y, l.align ?? "left");
+      labelBg(l.text, placed.x, placed.y, l.align ?? "left", l.pill);
       ctx.fillStyle = l.color;
       ctx.fillText(l.text, placed.x, placed.y);
       ctx.textAlign = "left";
@@ -1246,11 +1261,16 @@ export function ChartCanvas(p: Props) {
       if (!c) continue;
       const d = new Date(c.time);
       const day = d.getDate();
-      const withDate = p.interval !== "1d" && day !== lastLabelDay;
-      const label = p.interval === "1d"
-        ? d.toLocaleDateString(dateLocale(p.lang), { month: "short", day: "numeric" })
-        : (withDate ? `${d.toLocaleDateString(dateLocale(p.lang), { month: "short", day: "numeric" })} · ` : "") +
-          d.toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" });
+      const kind = timeAxisLabelKind(p.interval);
+      const withDate = kind === "time" && day !== lastLabelDay;
+      // Monthly: "Dec 2026" — never a repeated clock time (v0.28.0
+      // audit: 1M axis repeated "03:00 AM"). Weekly/daily: dates.
+      const label = kind === "month"
+        ? d.toLocaleDateString(dateLocale(p.lang), { month: "short", year: "numeric" })
+        : kind === "date"
+          ? d.toLocaleDateString(dateLocale(p.lang), { day: "numeric", month: "short", ...(p.interval === "1w" ? { year: "2-digit" as const } : {}) })
+          : (withDate ? `${d.toLocaleDateString(dateLocale(p.lang), { month: "short", day: "numeric" })} · ` : "") +
+            d.toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" });
       const w = ctx.measureText(label).width;
       const x = g.xForIndex(i) - w / 2;
       lastLabelDay = day;
@@ -1292,7 +1312,12 @@ export function ChartCanvas(p: Props) {
       const hoverCandleT = p.candles[hover.index];
       if (hoverCandleT) {
         const d = new Date(hoverCandleT.time);
-        const label = `${d.toLocaleDateString(dateLocale(p.lang), { day: "numeric", month: "short" })} · ${d.toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" })}`;
+        const kind = timeAxisLabelKind(p.interval);
+        const label = kind === "month"
+          ? d.toLocaleDateString(dateLocale(p.lang), { month: "long", year: "numeric" })
+          : kind === "date"
+            ? d.toLocaleDateString(dateLocale(p.lang), { day: "numeric", month: "short", year: "numeric" })
+            : `${d.toLocaleDateString(dateLocale(p.lang), { day: "numeric", month: "short" })} · ${d.toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" })}`;
         ctx.font = "11px system-ui, sans-serif";
         const tw = Math.ceil(ctx.measureText(label).width) + 16;
         const tx = crosshairTimeTagX(hover.x, g.plotW, tw);
@@ -1835,7 +1860,10 @@ export function ChartCanvas(p: Props) {
       }
       if (armed?.awaiting && armed.kind === p.tool) {
         if (p.tool === "fibext") {
-          setDraft({ ...armed, b: anchor, c: anchor, awaiting: false, awaitingThird: true });
+          // justArmedThird: this click's own release must not place
+          // (v0.28.0 audit: click-click-click silently completed at
+          // the second click, ignoring the third).
+          setDraft({ ...armed, b: anchor, c: anchor, awaiting: false, awaitingThird: true, justArmedThird: true });
           return;
         }
         placeDraft({ ...armed, b: anchor });
@@ -2003,6 +2031,12 @@ export function ChartCanvas(p: Props) {
 
     const curDraft = draftRef.current;
     if (curDraft && curDraft.awaitingThird) {
+      if (curDraft.justArmedThird) {
+        // Release of the second click: stay armed, hint shows the
+        // third-point step; the NEXT tap/click places.
+        setDraft({ ...curDraft, justArmedThird: false });
+        return;
+      }
       // Third point is tap/click placed; a press-drag release also
       // commits at the release anchor.
       placeDraft({ ...curDraft, c: anchorAt(x, y) });
@@ -2126,7 +2160,14 @@ export function ChartCanvas(p: Props) {
   }, [onHoverCandle, hover, p.candles, p.tool]);
   const atr = atrSeries(p.candles, 14).at(-1);
   const overlayLabels = p.indicators.filter((i) => i.visible && !isPaneKind(i.kind))
-    .map((i) => i.kind === "vwap"
+    .map((i) => i.kind === "ichimoku"
+      ? (() => {
+          const ich = ichimokuSeries(p.candles, i.params.fast ?? 9, i.params.slow ?? 26, i.params.signal ?? 52);
+          const tV = [...ich.tenkan].reverse().find((v) => v != null);
+          const kV = [...ich.kijun].reverse().find((v) => v != null);
+          return `${indicatorInstanceLabel(i)}${tV != null ? ` T ${fmt(tV)}` : ""}${kV != null ? ` K ${fmt(kV)}` : ""}`;
+        })()
+      : i.kind === "vwap"
       ? `VWAP (UTC day)${(() => { const v = [...vwapSeries(p.candles)].reverse().find((x) => x != null); return v != null ? ` · ${fmt(v)}` : ""; })()}`
       : indicatorInstanceLabel(i));
   const last = p.candles.at(-1);

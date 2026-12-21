@@ -66,10 +66,10 @@ describe("v0.27.1 D3.1 alert-line polish wiring", () => {
     expect(canvas).toContain('d.id === p.selectedId && d.kind === "hline"');
   });
 
-  it("version v0.28.0 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.28.0");
-    expect(makeT("ar")("appVersion")).toContain("v0.28.0");
-    expect(readme).toContain("v0.28.0 beta");
-    expect(changelog).toContain("## v0.28.0");
+  it("version v0.28.1 EN/AR + docs", () => {
+    expect(makeT("en")("appVersion")).toContain("v0.28.1");
+    expect(makeT("ar")("appVersion")).toContain("v0.28.1");
+    expect(readme).toContain("v0.28.1 beta");
+    expect(changelog).toContain("## v0.28.1");
   });
 });

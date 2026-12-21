@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.28.1 — monthly/range polish (2026-12-21)
+- Monthly/weekly/daily axis + crosshair labels read as months/dates
+  (never a repeated clock time); candle countdown carries a day
+  unit; data-gap detection is calendar-aware (monthly spacing is
+  not missing candles, no false warning).
+- Range presets backfill history where the feed allows, view long
+  ranges on a readable interval, show active state, and state
+  plainly when showing all loaded history since a date. Session
+  bands fade at wide zoom and hide on daily+.
+- Fib extension click-click-click places on the third click with
+  hint feedback; measure readout is a full delta/%/bars pill that
+  fits phone width.
+- Compact selection toolbar clear of volume/time axis, footer
+  grammar, distinct Ichimoku component colours + legend values,
+  Objects rows single-line with hidden dimming, indicator search
+  clear button.
+
 ## v0.28.0 — competitor-gap batch 1 (2026-12-21)
 - Drawing breadth: ray, extended line, Fibonacci extension
   (3-point: swing + retracement point), measure tool (persistent,

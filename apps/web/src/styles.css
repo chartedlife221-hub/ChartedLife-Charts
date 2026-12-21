@@ -2523,3 +2523,27 @@ header{overflow:visible}
   .status-range-btn:hover{opacity:1;background:rgba(255,255,255,.07)}
   .objects-drawer{overflow-y:auto;scroll-padding-bottom:20px;padding-bottom:20px}
 }
+
+/* v0.28.1 monthly/range polish */
+.status-range-note{display:none}
+.object-row.is-hidden{opacity:.45}
+.object-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.object-main{min-width:0}
+.ind-search-wrap{position:relative;display:block}
+.ind-search-wrap .ind-search{padding-inline-end:38px;box-sizing:border-box}
+.ind-search-clear{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-58%);
+  width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:inherit;
+  cursor:pointer;display:grid;place-items:center;opacity:.75}
+.ind-search-clear:hover{opacity:1;background:rgba(255,255,255,.07)}
+@media(min-width:900px){
+  .status-range-btn.active{opacity:1;color:var(--accent,#f0b90b);
+    background:rgba(240,185,11,.13);font-weight:650}
+  .status-range-note{display:inline;opacity:.75;font-size:11px;margin-inline-start:8px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* Compact selection toolbar above volume/time axis (was a wide
+     mostly-empty 760px bar covering both). */
+  .drawing-toolbar.docked{left:64px;right:auto;width:fit-content;
+    max-width:min(640px,calc(100% - 170px));bottom:124px}
+  .drawing-toolbar.docked .dt-btn{flex:0 0 52px;width:52px}
+  .drawing-toolbar.docked .dt-alert{flex:0 0 132px}
+}

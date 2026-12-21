@@ -1,4 +1,4 @@
-import type { Candle } from "./types.js";
+import { INTERVAL_MS, type Candle, type Interval } from "./types.js";
 
 export interface MergeResult {
   candles: Candle[];
@@ -98,4 +98,34 @@ export function heikinAshi(candles: readonly Candle[]): Candle[] {
     });
   }
   return out;
+}
+
+/** Open time of the candle after the one opening at `time`.
+ *  Monthly candles are calendar months (28-31d, Binance opens them
+ *  on the UTC month boundary), so the next open is the next UTC
+ *  month — never a fixed 30d step (that invented 65 false gaps). */
+export function nextCandleOpen(time: number, interval: Interval): number {
+  if (interval === "1M") {
+    const d = new Date(time);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  }
+  return time + INTERVAL_MS[interval];
+}
+
+/** Timeframe-aware gap detection: monthly spacing (28-31d) is not
+ *  missing candles; a skipped calendar month is reported once at
+ *  its true open time. Other intervals keep fixed-step semantics. */
+export function findGapsForInterval(
+  candles: readonly Candle[], interval: Interval,
+): number[] {
+  if (interval !== "1M") return findGaps(candles, INTERVAL_MS[interval]);
+  const gaps: number[] = [];
+  for (let i = 1; i < candles.length; i++) {
+    let t = nextCandleOpen(candles[i - 1]!.time, interval);
+    while (t < candles[i]!.time) {
+      gaps.push(t);
+      t = nextCandleOpen(t, interval);
+    }
+  }
+  return gaps;
 }

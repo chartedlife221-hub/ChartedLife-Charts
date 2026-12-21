@@ -5,7 +5,7 @@
  */
 import { validateIndicatorInstances, type IndicatorInstance } from "./indicators.js";
 import {
-  INTERVALS, validateChartType,
+  INTERVALS, INTERVAL_MS, validateChartType,
   type ChartType, type Interval, type Tool,
 } from "./types.js";
 
@@ -486,4 +486,75 @@ export function endOffsetForTime(
   }
   const end = idx + visible / 2;
   return Math.max(0, Math.min(Math.max(0, total - 10), total - end));
+}
+
+/* ---- v0.28.1 monthly/range polish ------------------------------- */
+/** How time-axis + crosshair labels read per timeframe: monthly
+ *  shows month+year (never a repeated clock time), weekly/daily
+ *  show dates, intraday shows clock time (date on day change). */
+export type TimeAxisLabelKind = "month" | "date" | "time";
+export function timeAxisLabelKind(interval: Interval): TimeAxisLabelKind {
+  if (interval === "1M") return "month";
+  if (interval === "1w" || interval === "1d") return "date";
+  return "time";
+}
+
+/** Bars a preset needs on an interval (All = unbounded -> Infinity). */
+export function rangeBarsNeeded(preset: RangePresetId, interval: Interval): number {
+  const found = RANGE_PRESETS.find((r) => r.id === preset);
+  if (!found || found.days === 0) return Infinity;
+  return Math.max(10, Math.round((found.days * 86_400_000) / INTERVAL_MS[interval]));
+}
+
+/** Interval a range preset should view on: keep the user's interval
+ *  while the preset is readable there (30-650 bars); otherwise move
+ *  to the nearest interval that is — so 3M/1Y/All never collapse to
+ *  the identical loaded-history view at 15m. All views weekly. */
+export function rangeIntervalForPreset(
+  preset: RangePresetId, current: Interval,
+): Interval {
+  if (preset === "All") return "1w";
+  const bars = rangeBarsNeeded(preset, current);
+  if (bars >= 30 && bars <= 650) return current;
+  let best: Interval = current; let bestScore = Infinity;
+  for (const iv of INTERVALS) {
+    const b = rangeBarsNeeded(preset, iv);
+    const score = Math.abs(Math.log(b / 300));
+    if (score < bestScore) { bestScore = score; best = iv; }
+  }
+  return best;
+}
+
+export interface RangePresetState {
+  /** Visible bars to show (clamped to loaded). */
+  bars: number;
+  /** True when loaded history cannot cover the preset span. */
+  capped: boolean;
+  /** Oldest loaded candle time (for the honest capped note). */
+  oldestTime: number | null;
+}
+/** Honest range state: capped when the preset needs more bars than
+ *  are loaded (All is capped only at the history bound). */
+export function rangePresetState(
+  preset: RangePresetId, interval: Interval,
+  loadedBars: number, oldestTime: number | null, historyBound = 5000,
+): RangePresetState {
+  const needed = rangeBarsNeeded(preset, interval);
+  const bars = visibleBarsForRange(preset, INTERVAL_MS[interval], loadedBars);
+  const capped = preset === "All"
+    ? loadedBars >= historyBound
+    : needed > loadedBars;
+  return { bars, capped, oldestTime };
+}
+
+/** Measure readout placement: full delta/%/bars text anchored at B,
+ *  flipping to the fitting side so phone never truncates it. */
+export function measureLabelLayout(
+  bx: number, textWidth: number, plotW: number, visibleLeft = 54,
+): { x: number; align: "left" | "right" | "center" } {
+  if (bx + 8 + textWidth <= plotW) return { x: bx + 8, align: "left" };
+  if (bx - 8 - textWidth >= visibleLeft) return { x: bx - 8, align: "right" };
+  const cx = Math.max(visibleLeft + textWidth / 2,
+    Math.min(plotW - textWidth / 2, bx));
+  return { x: cx, align: "center" };
 }

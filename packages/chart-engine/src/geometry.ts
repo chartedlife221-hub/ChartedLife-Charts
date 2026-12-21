@@ -203,19 +203,37 @@ export function distanceToSegment(
   return Math.hypot(px - cx, py - cy);
 }
 
-/** Milliseconds until the candle that opened at `openTime` closes. */
+/** Milliseconds until the candle that opened at `openTime` closes.
+ *  Monthly closes on the next UTC month boundary (28-31d), daily /
+ *  weekly on their UTC boundaries — never a fixed 30d month. */
 export function candleTimeRemaining(openTime: number, interval: Interval, now: number): number {
-  return Math.max(0, openTime + INTERVAL_MS[interval] - now);
+  let close: number;
+  if (interval === "1M") {
+    const d = new Date(openTime);
+    close = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  } else if (interval === "1d") {
+    const d = new Date(openTime);
+    close = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  } else if (interval === "1w") {
+    close = openTime + INTERVAL_MS[interval];
+  } else {
+    close = openTime + INTERVAL_MS[interval];
+  }
+  return Math.max(0, close - now);
 }
 
-/** "04:59" under an hour, "3:04:59" at/above an hour. Rounds up so 0 only shows at close. */
+/** "04:59" under an hour, "3:04:59" at/above an hour, and a day
+ *  unit at/above 24h ("9d 22:30:17" — never "238:30:17" for a
+ *  monthly candle). Rounds up so 0 only shows at close. */
 export function formatCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
-  const h = Math.floor(totalSec / 3600);
+  const d = Math.floor(totalSec / 86_400);
+  const h = Math.floor((totalSec % 86_400) / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const s = totalSec % 60;
-  const mm = h > 0 ? String(m).padStart(2, "0") : String(m).padStart(2, "0");
+  const mm = String(m).padStart(2, "0");
   const ss = String(s).padStart(2, "0");
+  if (d > 0) return `${d}d ${String(h).padStart(2, "0")}:${mm}:${ss}`;
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
