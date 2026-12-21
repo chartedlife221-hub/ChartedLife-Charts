@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.30.5 — PWA install + offline (2026-12-22)
+- Installable PWA: web app manifest (standalone, theme, EN/AR
+  description, 192/512/maskable icons from the existing logo),
+  install prompt captured with profile/footer entry, honest iOS
+  Share → Add to Home Screen instructions, installed state shown.
+- Service worker app-shell cache (versioned): shell cache-first,
+  market/API/feed network-only (never cached, never fake-live),
+  offline fallback to cached shell with an explicit offline/stale
+  banner; updates prompt the user, never silent stale swap.
+- Baseline 0% pill clear of the drawing rail; STALE grace origin
+  fixed when ticker is dead but candle stream is live.
+
 ## v0.30.4 — comparison + trust (2026-12-22)
 - In-app Trust & data sources page (footer/profile/status entry,
   `#trust`, EN/AR interface; legal/CLATS text stays English,

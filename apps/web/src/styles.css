@@ -2662,3 +2662,7 @@ footer,.plan-note,.alerts-note,.dt-alert-note{color:#b3c1d1}
 .trust-table th,.trust-table td{border:1px solid rgba(255,255,255,.12);padding:6px 8px;text-align:start;vertical-align:top;line-height:1.45}
 .trust-table thead th{color:#e8c877}
 .trust-table tbody th{color:#e6edf5;font-weight:650;white-space:nowrap}
+
+/* v0.30.5 PWA banners: offline honesty + update prompt */
+.pwa-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:44px;z-index:60;display:flex;gap:10px;align-items:center;padding:8px 14px;border-radius:999px;background:rgba(11,18,32,.94);border:1px solid rgba(201,162,39,.55);color:#e6edf5;font-size:13px;max-width:92vw;text-align:center}
+.offline-banner{border-color:rgba(239,83,80,.65)}

@@ -94,5 +94,5 @@ export function compareScaleY(
   return priceH - 12 - ((value - mn) / span) * usable;
 }
 /** Baseline "0%" pill lane vs the Baseline % label lane: disjoint. */
-export const BASELINE_ZERO_PILL = { x: 56, w: 30 } as const;
+export const BASELINE_ZERO_PILL = { x: 72, w: 30 } as const; // v0.30.5 clear of drawing rail
 export const BASELINE_LABEL_X = BASELINE_ZERO_PILL.x + BASELINE_ZERO_PILL.w + 8;

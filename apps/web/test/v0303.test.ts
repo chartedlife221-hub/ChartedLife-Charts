@@ -14,9 +14,9 @@ const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url)
 
 describe("v0.30.3 persona repair", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.4");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.4");
-    expect(readme).toContain("v0.30.4 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.30.5");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.5");
+    expect(readme).toContain("v0.30.5 beta");
     expect(changelog).toContain("## v0.30.3");
     expect(changelog).toContain("## v0.30.2");
   });

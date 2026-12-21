@@ -51,6 +51,7 @@ import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
 import { AlertsPanel, formatAlertPrice, type NewAlertInput } from "./alerts/AlertsPanel.js";
 import { Icon, type IconName } from "./ui/icons.js";
 import { makeT, type StringKey } from "./i18n.js";
+import { installEntryState, isIosDevice, isStandaloneDisplay, registerServiceWorker, type BeforeInstallPromptEvent } from "./pwa.js";
 import { compareHelperKey, displayStatusView, feedStatusView, formatBidiDateTime, nextPhonePanels, priceIsStale, STALE_SHOW_AFTER_MS, type PhonePanel } from "./ui/personaFixes.js";
 
 const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }[] = [
@@ -577,6 +578,36 @@ export function App() {
   });
   const [profileDraft, setProfileDraft] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  // v0.30.5 PWA install/update/offline honesty.
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [pwaUpdate, setPwaUpdate] = useState<(() => void) | null>(null);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const onPrompt = (e: Event) => { e.preventDefault(); setInstallPrompt(e as BeforeInstallPromptEvent); };
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    registerServiceWorker((apply) => setPwaUpdate(() => apply));
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+  const installState = installEntryState({
+    standalone: isStandaloneDisplay((q) => window.matchMedia(q),
+      (navigator as { standalone?: boolean }).standalone),
+    hasPrompt: installPrompt !== null,
+    ios: isIosDevice(navigator.userAgent, navigator.maxTouchPoints),
+  });
+  const runInstall = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") setInstallPrompt(null);
+  };
   const legalDocFromHash = useCallback((): LegalDoc | null =>
     window.location.hash === "#privacy" ? "privacy" : window.location.hash === "#terms" ? "terms" : window.location.hash === "#trust" ? "trust" : null, []);
   const [legalDoc, setLegalDoc] = useState<LegalDoc | null>(() => legalDocFromHash());
@@ -2383,11 +2414,11 @@ export function App() {
     prevRawStatusRef.current = rawStatusView;
     if (rawStatusView !== "reconnecting") { setDisconnectedSince(null); return; }
     // Grace only after a drop from live (or an ongoing disconnect).
-    if (prev === "live" || prev === "reconnecting")
+    if (prev === "live" || prev === "reconnecting" || status === "live") // v0.30.5 ticker-dead/candles-live grace origin
       setDisconnectedSince((since) => since ?? Date.now());
     const timer = window.setTimeout(() => setStaleTick((n) => n + 1), STALE_SHOW_AFTER_MS + 50);
     return () => window.clearTimeout(timer);
-  }, [rawStatusView]);
+  }, [rawStatusView, status]);
   const statusView = displayStatusView(status, tickerLive, disconnectedSince, Date.now());
   const togglePanel = (panel: NonNullable<typeof openPanel>) => {
     if (!wideViewport && openPanel !== panel) applyPhonePanels(new Set(["panel"]));
@@ -3201,6 +3232,12 @@ export function App() {
           <a className="option beta-feedback-link" href="https://docs.google.com/forms/d/e/1FAIpQLScgv9u2osU2Feco8KGE_eftrNQ2nWiD78P1Qs9sJ8r3DbP2Hg/viewform" target="_blank" rel="noreferrer">
             {t("betaFeedback")}
           </a>
+          {installState === "prompt" && (
+            <button className="option" onClick={runInstall}>{t("installApp")}</button>
+          )}
+          {installState === "ios-instructions" && <p className="plan-note">{t("installIos")}</p>}
+          {installState === "installed" && <p className="plan-note">{t("installedApp")}</p>}
+          {installState === "unavailable" && <p className="plan-note">{t("installUnavailable")}</p>}
           <p className="app-version">{t("appVersion")}</p>
           <div className="lang-row" role="group" aria-label={t("language")}>
             <span>{t("language")}</span>
@@ -4590,8 +4627,18 @@ export function App() {
           <span dir="ltr">{t("appVersion")}</span>
         </span>
       </div>
+      {!online && <div className="pwa-banner offline-banner" role="status">{t("offlineBanner")}</div>}
+      {pwaUpdate && (
+        <div className="pwa-banner" role="status">
+          <span>{t("updateAvailable")}</span>
+          <button className="footer-link" onClick={pwaUpdate}>{t("updateNow")}</button>
+        </div>
+      )}
       <footer title={t("footerTitle")}>
         <span className="footer-copy">{t("footerCopy")}</span>
+        {installState === "prompt" && (
+          <button className="footer-link" onClick={runInstall}>{t("installApp")}</button>
+        )}
         <button className="footer-link" onClick={() => openLegal("trust")}>{t("trustShort")}</button>
         <button className="footer-link" onClick={() => openLegal("privacy")}>{t("privacy")}</button>
         <button className="footer-link" onClick={() => openLegal("terms")}>{t("terms")}</button>
