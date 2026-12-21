@@ -225,6 +225,10 @@ export function candleTimeRemaining(openTime: number, interval: Interval, now: n
 /** "04:59" under an hour, "3:04:59" at/above an hour, and a day
  *  unit at/above 24h ("9d 22:30:17" — never "238:30:17" for a
  *  monthly candle). Rounds up so 0 only shows at close. */
+/** Countdown for an aggregated custom interval: close = open + width. */
+export function candleTimeRemainingMs(openTime: number, widthMs: number, now: number): number {
+  return Math.max(0, openTime + widthMs - now);
+}
 export function formatCountdown(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
   const d = Math.floor(totalSec / 86_400);

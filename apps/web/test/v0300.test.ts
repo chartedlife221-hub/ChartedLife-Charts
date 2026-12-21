@@ -7,15 +7,15 @@ const canvas = readFileSync(new URL("../src/chart/ChartCanvas.tsx", import.meta.
 const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
 const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
 
-describe("v0.30.0 best-of-best wiring", () => {
+describe("v0.30.1 best-of-best wiring", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.0");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.0");
-    expect(readme).toContain("v0.30.0 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.30.1");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.1");
+    expect(readme).toContain("v0.30.1 beta");
     expect(changelog).toContain("## v0.30.0");
   });
   it("compare, renko/baseline, avwap/vrvp render paths", () => {
-    expect(app).toContain("compareCandles={compareSymbol ? compareCandles : []}");
+    expect(app).toContain("aggregateCandles(compareCandles, customInterval.factor)");
     expect(canvas).toContain("compareSeries(p.candles, p.compareCandles");
     expect(canvas).toContain('chartType === "renko"');
     expect(canvas).toContain('chartType === "baseline"');

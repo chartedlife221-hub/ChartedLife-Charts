@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.30.1 — repair batch (2026-12-21)
+- Ratio compare visible (slice root cause), %/ratio own-scale ticks,
+  colour-matched legend, compare symbol search over full catalog.
+- Custom interval: header/pill/status show aggregated label (90m),
+  countdown to aggregated close, aggregated-aware gap detector,
+  remove restores native, native timeframe choice ends aggregation.
+- Phone data window: tapped candle persists into panel, readout
+  date/time+volume+per-candle ATR, legend wraps (no truncation),
+  EMA/SMA/RSI/ATR per-candle values formatted.
+- Watchlist: 4-column dock grid (volume no longer wraps/overlaps),
+  DXY honest blank + note, sort-scope labelled, heatmap toggle+legend.
+- Renko brick % setting + on-chart label, source-candle volume label;
+  Baseline zero line + above/below fill, distinct cyan, legend clear.
+- Volume Profile numeric POC/VAH/VAL legend, histogram inside plot
+  with label lane; AVWAP anchor marker + re-anchor at tapped candle.
+
 ## v0.30.0 — best-of-best batch (2026-12-21)
 - Compare overlay: second symbol % normalized or ratio, own scale
   labelled (never faked onto price axis), legend + remove.

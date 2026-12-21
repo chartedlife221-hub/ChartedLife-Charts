@@ -115,6 +115,12 @@ export function nextCandleOpen(time: number, interval: Interval): number {
 /** Timeframe-aware gap detection: monthly spacing (28-31d) is not
  *  missing candles; a skipped calendar month is reported once at
  *  its true open time. Other intervals keep fixed-step semantics. */
+/** Gap detection for an aggregated custom interval (v0.30.1): step is
+ *  the aggregated width (e.g. 90m), never the native base — using the
+ *  base invented 666 false gaps on a healthy 90m chart. */
+export function findGapsMs(candles: readonly Candle[], stepMs: number): number[] {
+  return stepMs > 0 ? findGaps(candles, stepMs) : [];
+}
 export function findGapsForInterval(
   candles: readonly Candle[], interval: Interval,
 ): number[] {

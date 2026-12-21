@@ -3,7 +3,7 @@ import {
   DEFAULT_DRAWING_STYLE, INTERVAL_MS, alertsPausedForReplay, cloneDrawing, createReplay,
   decodeShareHash, encodeShareHash, replayChartReservePx, shareFooterLines,
   shareImageFileName, shareImageMode, type ShareImageMode,
-  alertPriceForLevel, drawingStyle, evaluateAlerts, findGapsForInterval, formatDistance, formatSessionCountdown,
+  alertPriceForLevel, drawingStyle, evaluateAlerts, findGapsForInterval, findGapsMs, smaSeries, atrSeries, formatDistance, formatSessionCountdown,
   nearestLevel, nearestZoneEdge, normalizeSymbolInput, rearmAlert, resolveSearchAlias, sessionStatus,
   trendlinePriceAtTime, type LevelRef,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
@@ -357,6 +357,13 @@ export function App() {
   const [compareMode, setCompareMode] = useState<CompareMode>("percent");
   const [compareCandles, setCompareCandles] = useState<Candle[]>([]);
   const [customInterval, setCustomInterval] = useState<CustomInterval | null>(null);
+  const [compareQuery, setCompareQuery] = useState("");
+  const [renkoBrickPct, setRenkoBrickPct] = useState<number>(() => {
+    const v = loadStored("chartedlife.renkoBrickPct");
+    return typeof v === "number" && [0.1, 0.25, 0.5, 1].includes(v) ? v : 0.5;
+  });
+  const [heatmapOn, setHeatmapOn] = useState<boolean>(() =>
+    loadStored("chartedlife.heatmap") !== false);
   const [customDraft, setCustomDraft] = useState("");
   const [indTemplates, setIndTemplates] = useState<IndicatorTemplate[]>(() =>
     validateIndicatorTemplates(loadStored("chartedlife.indTemplates")));
@@ -1668,6 +1675,7 @@ export function App() {
       return;
     }
     if (!pendingRangeRef.current) { setActiveRange(null); setRangeNote(null); }
+    setCustomInterval(null); // native timeframe choice ends aggregation
     exitReplay();
     // Same no-op guard as switchSymbol: clearing candles for the
     // already-active interval would never reload (feed effect keyed
@@ -2296,9 +2304,13 @@ export function App() {
   const activeAlertCount = alerts.filter((a) => a.state === "active").length;
 
   const gaps = useMemo(
-    () => findGapsForInterval(displayCandles, interval),
-    [displayCandles, interval],
+    () => customInterval && customInterval.base === interval
+      ? findGapsMs(displayCandles, customInterval.ms)
+      : findGapsForInterval(displayCandles, interval),
+    [displayCandles, interval, customInterval],
   );
+  const customActive = customInterval !== null && customInterval.base === interval;
+  const displayIntervalLabel = customActive ? customInterval.label : interval;
   const currentToolLabel = t(
     TOOL_GROUPS.flatMap((g) => g.tools).find((x) => x.id === tool)?.label ?? "toolCursor");
   const fmtTick = (v: number, tickSize?: string) => formatPriceWithTick(v, tickSize, locale);
@@ -2562,12 +2574,25 @@ export function App() {
             journal, alert explanation, favourite tools. */}
         <div className="panel-group-label">{t("compareTitle")}</div>
         <div className="best-row">
+          <input value={compareQuery} onChange={(e) => setCompareQuery(e.target.value)}
+            placeholder={t("compareSearch")} aria-label={t("compareSearch")} dir="ltr" />
           <select aria-label={t("compareTitle")} value={compareSymbol ?? ""}
             onChange={(e) => setCompareSymbol(e.target.value || null)}>
             <option value="">{t("compareNone")}</option>
-            {watchlist.filter((s) => s !== symbol && s !== "DXY").map((s) => (
-              <option key={s} value={s}>{symbolInfo(s, catalogBySymbol.get(s)).label}</option>
-            ))}
+            {(() => {
+              const q = compareQuery.trim().toUpperCase();
+              const pool = [...new Set([...watchlist,
+                ...SYMBOLS.map((x) => x.symbol),
+                ...catalog.map((x) => x.symbol)])]
+                .filter((sym) => sym !== symbol && sym !== "DXY"
+                  && (!q || sym.includes(q)
+                    || symbolInfo(sym, catalogBySymbol.get(sym)).label.toUpperCase().includes(q)));
+              const shown = compareSymbol && !pool.includes(compareSymbol)
+                ? [compareSymbol, ...pool] : pool;
+              return shown.slice(0, 60).map((sym) => (
+                <option key={sym} value={sym}>{symbolInfo(sym, catalogBySymbol.get(sym)).label}</option>
+              ));
+            })()}
           </select>
           <button type="button" className={compareMode === "percent" ? "option selected" : "option"}
             aria-pressed={compareMode === "percent"} onClick={() => setCompareMode("percent")}>{t("comparePercent")}</button>
@@ -2588,16 +2613,28 @@ export function App() {
             <span>C {fmtTick(hoverCandle.close, info.tickSize)}</span>
             <span>{hoverCandle.open ? `${(((hoverCandle.close - hoverCandle.open) / hoverCandle.open) * 100).toFixed(2)}%` : ""}</span>
             <span>Vol {hoverCandle.volume.toLocaleString(locale, { maximumFractionDigits: 0 })}</span>
-            {indicators.filter((i) => i.visible && (i.kind === "ema" || i.kind === "rsi")).slice(0, 3).map((inst) => {
+            {indicators.filter((i) => i.visible
+              && ["ema", "sma", "rsi", "atr"].includes(i.kind)).slice(0, 5).map((inst) => {
               const idx = displayCandles.findIndex((c) => c.time === hoverCandle.time);
               const series = inst.kind === "ema"
                 ? emaSeries(displayCandles, inst.params.period ?? 20, inst.params.source)
-                : rsiSeries(displayCandles, inst.params.period ?? 14, inst.params.source);
+                : inst.kind === "sma"
+                  ? smaSeries(displayCandles, inst.params.period ?? 20, inst.params.source)
+                  : inst.kind === "atr"
+                    ? atrSeries(displayCandles, inst.params.period ?? 14)
+                    : rsiSeries(displayCandles, inst.params.period ?? 14, inst.params.source);
               const v = idx >= 0 ? series[idx] : null;
-              return <span key={inst.id}>{indicatorInstanceLabel(inst)} {v != null ? v.toFixed(2) : "—"}</span>;
+              return <span key={inst.id}>{indicatorInstanceLabel(inst)} {v != null ? fmtTick(v, info.tickSize) : "—"}</span>;
             })}
           </div>
         ) : <p className="plan-note">{t("dataWindowHint")}</p>}
+        {hoverCandle && indicators.some((i) => i.kind === "avwap") && (
+          <button type="button" className="option" onClick={() => {
+            updateIndicators((prev) => prev.map((i) => i.kind === "avwap"
+              ? { ...i, params: { ...i.params, anchor: hoverCandle.time } } : i));
+            showNotice(t("avwapReanchored"));
+          }}>{t("avwapReanchor")}</button>
+        )}
         <button type="button" className="option"
           onClick={() => downloadText(`${symbol}-${customInterval?.label ?? interval}.csv`, candlesToCsv(displayCandles))}>
           {t("exportCsv")}
@@ -2708,7 +2745,7 @@ export function App() {
         >
           <span className="brand-mark" aria-hidden="true">✦ ChartedLife</span>
           <strong dir="ltr">{activePaneInfo.label}{lowLiqBadge(activePaneInfo)}</strong>
-          <span dir="ltr">{activePaneInterval}{splitActive && activePane > 1
+          <span dir="ltr">{splitActive && activePane > 1 ? activePaneInterval : displayIntervalLabel}{splitActive && activePane > 1
             ? (activePaneInfo.pair && tickers[activePaneInfo.pair] ? ` · ${fmtTick(tickers[activePaneInfo.pair]!.price, activePaneInfo.tickSize)}` : "")
             : (last ? ` · ${fmtTick(last.close, info.tickSize)}` : "")}</span>
           {currentTicker && (
@@ -3407,7 +3444,7 @@ export function App() {
           aria-expanded={openPanel === "timeframe"}
           aria-haspopup="true"
         >
-          {interval}<span className="chev"><Icon name="chevron" size={16} /></span>
+          {displayIntervalLabel}<span className="chev"><Icon name="chevron" size={16} /></span>
         </button>
         <button
           className="pill"
@@ -3468,7 +3505,18 @@ export function App() {
                 </button>
               ))}
             </div>
-            {chartType === "renko" && <p className="plan-note">{t("renkoNote")}</p>}
+            {chartType === "renko" && (<>
+              <p className="plan-note">{t("renkoNote")}</p>
+              <div className="best-row" role="group" aria-label={t("renkoBrick")}>
+                {[0.1, 0.25, 0.5, 1].map((pct) => (
+                  <button key={pct} type="button" aria-pressed={renkoBrickPct === pct}
+                    className={renkoBrickPct === pct ? "option selected" : "option"}
+                    onClick={() => { setRenkoBrickPct(pct); saveJson("chartedlife.renkoBrickPct", pct); }}>
+                    {pct}%
+                  </button>
+                ))}
+              </div>
+            </>)}
             <div className="panel-group-label">{t("customInterval")}</div>
             <div className="best-row">
               <input value={customDraft} onChange={(e) => setCustomDraft(e.target.value)}
@@ -3481,8 +3529,8 @@ export function App() {
                 setOpenPanel(null);
               }}>{t("customIntervalApply")}</button>
               {customInterval && (
-                <button type="button" className="option" onClick={() => setCustomInterval(null)}>
-                  {t("compareRemove")}</button>
+                <button type="button" className="option" onClick={() => { setCustomInterval(null); setOpenPanel(null); }}>
+                  {t("customIntervalRemove")}</button>
               )}
             </div>
             <p className="plan-note">{customInterval
@@ -3696,7 +3744,7 @@ export function App() {
       </div>
 
       <div className="symbol-line">
-        <strong dir="ltr">{info.label}</strong> · <bdi dir="ltr">{interval}</bdi>
+        <strong dir="ltr">{info.label}</strong> · <bdi dir="ltr">{displayIntervalLabel}</bdi>
         {last && <> · {replay ? t("replayWord") : t("last")} <bdi dir="ltr">{fmtTick(last.close, info.tickSize)}</bdi></>}
         <span className="note">{symbolNote(info)}</span>{lowLiqBadge(info)}
         {backfilling && <span className="note" role="status">{t("loadingOlder")}</span>}
@@ -3749,7 +3797,7 @@ export function App() {
           {splitActive && (
             <div className={`split-pane-head pane-head-primary${activePane === 1 ? " pane-head-active" : ""}`}>
               <strong dir="ltr">{info.label}</strong>
-              <span dir="ltr">{interval}</span>
+              <span dir="ltr">{displayIntervalLabel}</span>
               <span className={`status status-${status}`}><span className="dot" /> {t(status === "live" ? "statusLive" : status === "loading" ? "statusLoading" : status === "reconnecting" ? "statusReconnecting" : status === "error" ? "statusError" : "statusNotConnected")}</span>
             </div>
           )}
@@ -3781,12 +3829,17 @@ export function App() {
               priceDecimals={tickSizeDecimals(info.tickSize)}
               onVisibleStartChange={onVisibleStartChange}
               onClatsStatus={handleClatsStatus}
-              onHoverCandle={setHoverCandle}
+              onHoverCandle={(c) => { if (c) setHoverCandle(c); }}
               onAddAlertAtPrice={(price) =>
                 createLevelAlert(price, t("alertFromChart"))}
               onSnapshot={() => { setShareOpen(true); setOpenPanel(null); }}
               symbol={symbol}
-              compareCandles={compareSymbol ? compareCandles : []}
+              compareCandles={compareSymbol
+                ? (customInterval && customInterval.base === interval
+                  ? aggregateCandles(compareCandles, customInterval.factor) : compareCandles) : []}
+              mainLabel={info.label}
+              customIntervalMs={customInterval && customInterval.base === interval ? customInterval.ms : undefined}
+              renkoBrickPct={renkoBrickPct}
               compareMode={compareMode}
               compareLabel={compareSymbol ? symbolInfo(compareSymbol, catalogBySymbol.get(compareSymbol)).label : ""}
               rangeSignal={rangeSignal}
@@ -4303,7 +4356,15 @@ export function App() {
                 <option value="name">{t("sortName")}</option>
               </select>
             </div>
-            <p className="plan-note">{t("watchCapNote")}</p>
+            <p className="plan-note">{t("watchCapNote")} {t("watchSortScope")}</p>
+            <div className="best-row">
+              <button type="button" className={heatmapOn ? "option selected" : "option"}
+                aria-pressed={heatmapOn}
+                onClick={() => { setHeatmapOn(!heatmapOn); saveJson("chartedlife.heatmap", !heatmapOn); }}>
+                {t("heatmap")}
+              </button>
+              {heatmapOn && <span className="plan-note">{t("heatmapLegend")}</span>}
+            </div>
             {groupWatchRows(sortWatchRows(
               watchlist.map((sym) => {
                 const inf = symbolInfo(sym, catalogBySymbol.get(sym));
@@ -4318,7 +4379,8 @@ export function App() {
                   const spark = sparks[sym] ? sparklinePoints(sparks[sym]) : "";
                   return (
                     <div key={sym} className={`watch-row${sym === symbol ? " active" : ""}`}
-                      style={tick ? { background: tick.changePct >= 0
+                      title={sym === "DXY" ? t("noteDxy") : undefined}
+                      style={heatmapOn && tick ? { background: tick.changePct >= 0
                         ? `rgba(38,166,154,${0.05 + heatIntensity(tick.changePct) * 0.16})`
                         : `rgba(239,83,80,${0.05 + heatIntensity(tick.changePct) * 0.16})` } : undefined}>
                       <button className="search-main" onClick={() => void switchSymbol(s2)}>

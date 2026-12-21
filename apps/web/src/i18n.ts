@@ -464,7 +464,7 @@ const en = {
   noteNotVerified: "Not verified — tap to check on Binance",
   // v0.18.0
   syncErrorRetry: "Sync failed — tap to retry",
-  appVersion: "ChartedLife Charts v0.30.0 · beta",
+  appVersion: "ChartedLife Charts v0.30.1 · beta",
   hintDraw: "Draw",
   hintClats: "CLATS marks",
   hintSignIn: "Sign in to sync",
@@ -636,7 +636,7 @@ const en = {
   alertFromChart: "from chart",
   typeRenko: "Renko",
   typeBaseline: "Baseline",
-  avwapSub: "VWAP anchored at add time (100 bars back)",
+  avwapSub: "Anchored VWAP — re-anchor at tapped candle in Data window",
   vrvpSub: "Visible-range profile · POC / VAH / VAL",
   compareTitle: "Compare overlay",
   compareNone: "No compare symbol",
@@ -667,7 +667,17 @@ const en = {
   sortPriceDesc: "Price high → low",
   sortPriceAsc: "Price low → high",
   favToolsBar: "Favourite tools",
-  renkoNote: "Renko brick = 0.5% of last close",
+  renkoNote: "Renko brick size (% of last close). Volume/EMA read source candles.",
+  renkoBrick: "Brick",
+  sourceCandles: "source candles",
+  compareSearch: "Search compare symbol",
+  customIntervalRemove: "Remove custom · back to native",
+  avwapAnchor: "anchor",
+  avwapReanchor: "Re-anchor AVWAP at tapped candle",
+  avwapReanchored: "AVWAP re-anchored",
+  heatmap: "Heatmap",
+  heatmapLegend: "Tint = |24h %| (green up, red down)",
+  watchSortScope: "Sort applies within each section.",
 } as const;
 
 export type StringKey = keyof typeof en;
@@ -1120,7 +1130,7 @@ const ar: Record<StringKey, string> = {
   noteNotVerified: "غير موثّق — اضغط للتحقق في Binance",
   // v0.18.0
   syncErrorRetry: "فشلت المزامنة — اضغط لإعادة المحاولة",
-  appVersion: "ChartedLife Charts v0.30.0 · تجريبي",
+  appVersion: "ChartedLife Charts v0.30.1 · تجريبي",
   hintDraw: "ارسم",
   hintClats: "علامات CLATS",
   hintSignIn: "سجّل الدخول للمزامنة",
@@ -1292,7 +1302,7 @@ const ar: Record<StringKey, string> = {
   alertFromChart: "من الرسم",
   typeRenko: "رينكو",
   typeBaseline: "خط الأساس",
-  avwapSub: "VWAP مثبت عند الإضافة (قبل ١٠٠ شمعة)",
+  avwapSub: "VWAP مثبت — أعد التثبيت عند الشمعة من نافذة البيانات",
   vrvpSub: "ملف الحجم المرئي · POC / VAH / VAL",
   compareTitle: "تراكب المقارنة",
   compareNone: "لا رمز مقارنة",
@@ -1323,7 +1333,17 @@ const ar: Record<StringKey, string> = {
   sortPriceDesc: "السعر من الأعلى",
   sortPriceAsc: "السعر من الأقل",
   favToolsBar: "الأدوات المفضلة",
-  renkoNote: "طوب رينكو = ٠٫٥٪ من آخر إغلاق",
+  renkoNote: "حجم طوب رينكو (٪ من آخر إغلاق). الحجم/EMA من الشموع الأصلية.",
+  renkoBrick: "الطوب",
+  sourceCandles: "الشموع الأصلية",
+  compareSearch: "ابحث عن رمز المقارنة",
+  customIntervalRemove: "إزالة المخصص · عودة للأصلي",
+  avwapAnchor: "المرساة",
+  avwapReanchor: "إعادة تثبيت AVWAP عند الشمعة الملموسة",
+  avwapReanchored: "أُعيد تثبيت AVWAP",
+  heatmap: "الخريطة الحرارية",
+  heatmapLegend: "اللون = |٪٢٤ ساعة| (أخضر صعود، أحمر هبوط)",
+  watchSortScope: "الفرز داخل كل قسم.",
 };
 
 const STRINGS: Record<Language, Record<StringKey, string>> = { en, ar };

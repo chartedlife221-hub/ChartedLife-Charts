@@ -8,7 +8,7 @@ import {
   triangleVertices, yToPrice, zoomView,
   extendedLineSegmentPx, fibExtensionLines, measureReadout,
   ichimokuSeries, supertrendSeries, williamsRSeries, obvSeries,
-  anchoredVwapSeries, volumeProfile, renkoCandles, renkoBrickFor, baselineSeries, compareSeries, type CompareMode,
+  anchoredVwapSeries, volumeProfile, renkoCandles, renkoBrickFromPct, baselineSeries, compareSeries, compareVisibleValues, compareScaleTicks, candleTimeRemainingMs, type CompareMode,
   visibleBarsForRange, endOffsetForTime, type RangePresetId,
   timeAxisLabelKind, measureLabelLayout, measurePillHitBox,
   chartContextActions, contextMenuPlacement, crosshairPriceTagY,
@@ -89,6 +89,11 @@ interface Props {
   compareCandles?: Candle[];
   compareMode?: CompareMode;
   compareLabel?: string;
+  mainLabel?: string;
+  /** Aggregated custom-interval width ms (countdown to its close). */
+  customIntervalMs?: number | undefined;
+  /** Renko brick size as % of last close (user setting). */
+  renkoBrickPct?: number;
 }
 
 const UP = "#26a69a";
@@ -399,7 +404,7 @@ export function ChartCanvas(p: Props) {
     const chartType = p.chartType ?? "candles";
     const display = chartType === "heikin" ? heikinAshi(p.candles) : p.candles;
     const lastY = priceToY(g.scale, last.close);
-    const countdown = formatCountdown(candleTimeRemaining(last.time, p.interval, now));
+    const countdown = formatCountdown(p.customIntervalMs ? candleTimeRemainingMs(last.time, p.customIntervalMs, now) : candleTimeRemaining(last.time, p.interval, now));
 
     ctx.font = "11.5px system-ui, sans-serif";
     // Grid: desktop nice-step lines at ~60px spacing (D3; was 6
@@ -447,7 +452,7 @@ export function ChartCanvas(p: Props) {
     // Volume
     const volTop = g.priceH;
     ctx.fillStyle = TEXT;
-    ctx.fillText(t("volume"), 58, volTop + 13);
+    ctx.fillText(chartType === "renko" || chartType === "baseline" ? `${t("volume")} · ${t("sourceCandles")}` : t("volume"), 58, volTop + 13);
     for (let i = g.start; i < g.end; i++) {
       const c = p.candles[i]!;
       const h = g.volMax ? (c.volume / g.volMax) * g.volH : 0;
@@ -526,7 +531,11 @@ export function ChartCanvas(p: Props) {
     // (time axis stays candle time; brick size labelled in App).
     if (chartType === "renko") {
       const visible = p.candles.slice(g.start, g.end);
-      const bricks = renkoCandles(visible, renkoBrickFor(p.candles));
+      const brickPct = p.renkoBrickPct ?? 0.5;
+      const brickSize = renkoBrickFromPct(p.candles, brickPct);
+      const bricks = renkoCandles(visible, brickSize);
+      ctx.fillStyle = TEXT;
+      ctx.fillText(`Renko · ${t("renkoBrick")} ${brickPct}% · ${fmt(brickSize)}`, 58, 28);
       const bw = bricks.length ? g.plotW / Math.max(bricks.length, 1) : 0;
       bricks.forEach((b, i) => {
         const x = i * bw;
@@ -544,19 +553,25 @@ export function ChartCanvas(p: Props) {
         const mn = Math.min(0, ...nums); const mx = Math.max(0, ...nums);
         const span = mx - mn || 1;
         const yOf = (v: number) => g.priceH - ((v - mn) / span) * g.priceH;
-        ctx.strokeStyle = "rgba(185,198,214,.5)"; ctx.setLineDash([4, 4]);
+        // Fill to the zero reference: teal above, red below.
+        for (const [sign, fill] of [[1, "rgba(38,198,218,.16)"], [-1, "rgba(239,83,80,.16)"]] as const) {
+          ctx.fillStyle = fill; ctx.beginPath(); let started = false;
+          vals.forEach((v, i) => { if (v === null) return; const x = g.xForIndex(g.start + i); const y = yOf(sign > 0 ? Math.max(0, v) : Math.min(0, v)); if (!started) { ctx.moveTo(x, yOf(0)); ctx.lineTo(x, y); started = true; } else ctx.lineTo(x, y); });
+          ctx.lineTo(g.xForIndex(g.end - 1), yOf(0)); ctx.closePath(); ctx.fill();
+        }
+        ctx.strokeStyle = "rgba(185,198,214,.65)"; ctx.setLineDash([4, 4]);
         ctx.beginPath(); ctx.moveTo(0, yOf(0)); ctx.lineTo(g.plotW, yOf(0)); ctx.stroke(); ctx.setLineDash([]);
-        ctx.strokeStyle = "#e8c877"; ctx.lineWidth = 1.8; ctx.beginPath();
+        ctx.fillStyle = TEXT; ctx.fillText("0%", 6, yOf(0) - 3);
+        ctx.strokeStyle = "#26c6da"; ctx.lineWidth = 1.8; ctx.beginPath();
         vals.forEach((v, i) => { if (v === null) return; const x = g.xForIndex(g.start + i); if (i === 0) ctx.moveTo(x, yOf(v)); else ctx.lineTo(x, yOf(v)); });
         ctx.stroke(); ctx.lineWidth = 1;
-        ctx.fillStyle = TEXT; ctx.fillText(`Baseline ${nums[nums.length - 1]!.toFixed(2)}%`, 58, 28);
+        ctx.fillStyle = "#26c6da"; ctx.fillText(`Baseline ${nums[nums.length - 1]!.toFixed(2)}%`, 58, 56);
       }
     }
     // v0.30 compare overlay (percent: both normalized; ratio: main/other).
     if (p.compareCandles?.length) {
       const cmp = compareSeries(p.candles, p.compareCandles, p.compareMode ?? "percent");
-      const all = [...cmp.main, ...cmp.other].slice(g.start, g.end)
-        .filter((v): v is number => v !== null);
+      const all = compareVisibleValues(cmp, g.start, g.end);
       if (all.length) {
         const mn = Math.min(...all); const mx = Math.max(...all); const span = mx - mn || 1;
         const yOf = (v: number) => g.priceH - ((v - mn) / span) * (g.priceH - 24) - 12;
@@ -569,11 +584,24 @@ export function ChartCanvas(p: Props) {
           }
           ctx.stroke(); ctx.lineWidth = 1;
         };
-        if ((p.compareMode ?? "percent") === "percent") drawLine(cmp.main, "#5aa7e8");
+        const ratio = (p.compareMode ?? "percent") === "ratio";
+        // Own-scale ticks (left, faint gridlines) so values are readable.
+        ctx.font = "10px system-ui, sans-serif";
+        for (const tick of compareScaleTicks(mn, mx)) {
+          const y = yOf(tick);
+          ctx.strokeStyle = "rgba(171,71,188,.18)"; ctx.setLineDash([2, 4]);
+          ctx.beginPath(); ctx.moveTo(44, y); ctx.lineTo(g.plotW, y); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = "#ce93d8";
+          ctx.fillText(ratio ? tick.toFixed(1) : `${tick.toFixed(1)}%`, 4, y + 3);
+        }
+        ctx.font = "11.5px system-ui, sans-serif";
+        if (!ratio) { ctx.setLineDash([5, 4]); drawLine(cmp.main, "#cfd8dc"); ctx.setLineDash([]); }
         drawLine(cmp.other, "#ab47bc");
         const lastOther = [...cmp.other].reverse().find((v) => v !== null);
         ctx.fillStyle = "#ab47bc";
-        ctx.fillText(`${p.compareLabel ?? "Compare"} ${lastOther != null ? lastOther.toFixed(2) : ""}${(p.compareMode ?? "percent") === "percent" ? "%" : " ratio"}`, 58, 42);
+        ctx.fillText(ratio
+          ? `${p.mainLabel ?? ""}/${p.compareLabel ?? "Compare"} ${t("compareRatio")} ${lastOther != null ? lastOther.toFixed(2) : ""}`
+          : `${p.compareLabel ?? "Compare"} ${lastOther != null ? lastOther.toFixed(2) : ""}%`, 58, 42);
       }
     }
     // v0.30 visible volume profile: bars from right edge, POC/VA lines.
@@ -583,16 +611,20 @@ export function ChartCanvas(p: Props) {
       if (!prof) continue;
       const maxVol = Math.max(...prof.bins.map((b) => b.volume), 1);
       for (const bin of prof.bins) {
-        const w = (bin.volume / maxVol) * Math.min(140, g.plotW * 0.22);
+        const w = (bin.volume / maxVol) * Math.min(96, g.plotW * 0.16);
         const y1 = priceToY(g.scale, bin.high); const y2 = priceToY(g.scale, bin.low);
         ctx.fillStyle = "rgba(90,167,232,.28)";
-        ctx.fillRect(g.plotW - w, y1, w, Math.max(1, y2 - y1 - 1));
+        // Inside the plot with a label lane at the right edge — never
+        // clipped by the price axis (v0.30.1 audit).
+        ctx.fillRect(g.plotW - 42 - w, y1, w, Math.max(1, y2 - y1 - 1));
       }
       for (const [price, label, color] of [[prof.poc, "POC", "#f0b90b"], [prof.vah, "VAH", "#26a69a"], [prof.val, "VAL", "#ef5350"]] as const) {
         const y = priceToY(g.scale, price);
         ctx.strokeStyle = color; ctx.setLineDash([5, 4]);
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = color; ctx.fillText(label, g.plotW - 34, y - 3);
+        ctx.fillStyle = "rgba(11,14,19,.85)";
+        ctx.fillRect(g.plotW - 40, y - 8, 38, 13);
+        ctx.fillStyle = color; ctx.fillText(label, g.plotW - 36, y + 2);
       }
     }
     // Overlay instances (EMA/VWAP duplicates included), each with its
@@ -600,6 +632,7 @@ export function ChartCanvas(p: Props) {
     // shows exactly what was knowable at that bar.
     for (const inst of p.indicators) {
       if (!inst.visible || isPaneKind(inst.kind)) continue;
+      if (chartType === "baseline") continue; // own % scale; price overlays would mislead
       const seriesList: { series: (number | null)[]; width: number; alpha: number; color?: string }[] =
         inst.kind === "ema" ? [{ series: emaSeries(p.candles, inst.params.period ?? 20, inst.params.source), width: 1.4, alpha: 1 }]
         : inst.kind === "sma" ? [{ series: smaSeries(p.candles, inst.params.period ?? 20, inst.params.source), width: 1.4, alpha: 1 }]
@@ -672,6 +705,20 @@ export function ChartCanvas(p: Props) {
       ctx.lineWidth = 1;
       ctx.globalAlpha = 1;
       }
+    }
+    // AVWAP anchor marker (v0.30.1): where the anchor sits is visible.
+    for (const inst of p.indicators) {
+      if (!inst.visible || inst.kind !== "avwap" || chartType === "baseline") continue;
+      const anchorTime = inst.params.anchor ?? p.candles[Math.max(0, g.start)]?.time;
+      if (anchorTime === undefined) continue;
+      const idx = p.candles.findIndex((c) => c.time >= anchorTime);
+      if (idx < g.start || idx >= g.end) continue;
+      const x = g.xForIndex(idx);
+      ctx.strokeStyle = inst.color; ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.moveTo(x, 18); ctx.lineTo(x, g.priceH); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = inst.color;
+      ctx.beginPath(); ctx.arc(x, 14, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillText(t("avwapAnchor"), x + 7, 17);
     }
     ctx.restore(); // end price-pane clip
     // Pane instances stack below volume in list order (cap in geom).
@@ -2282,7 +2329,8 @@ export function ChartCanvas(p: Props) {
     onCrosshairTime?.(hover && p.tool === "cursor"
       ? (p.candles[hover.index]?.time ?? null) : null);
   }, [onCrosshairTime, hover, p.candles, p.tool]);
-  const atr = atrSeries(p.candles, 14).at(-1);
+  const atrAll = atrSeries(p.candles, 14);
+  const atr = hover ? atrAll[hover.index] : atrAll.at(-1);
   const overlayLabels = p.indicators.filter((i) => i.visible && !isPaneKind(i.kind))
     .map((i) => i.kind === "ichimoku"
       ? (() => {
@@ -2293,6 +2341,13 @@ export function ChartCanvas(p: Props) {
         })()
       : i.kind === "vwap"
       ? `VWAP (UTC day)${(() => { const v = [...vwapSeries(p.candles)].reverse().find((x) => x != null); return v != null ? ` · ${fmt(v)}` : ""; })()}`
+      : i.kind === "vrvp"
+      ? (() => { const prof = volumeProfile(p.candles, i.params.period ?? 24);
+          return prof ? `VP POC ${fmt(prof.poc)} · VAH ${fmt(prof.vah)} · VAL ${fmt(prof.val)}` : indicatorInstanceLabel(i); })()
+      : i.kind === "avwap"
+      ? (() => { const s = anchoredVwapSeries(p.candles, i.params.anchor ?? 0);
+          const v = [...s].reverse().find((x) => x != null);
+          return `${indicatorInstanceLabel(i)}${v != null ? ` · ${fmt(v)}` : ""}`; })()
       : indicatorInstanceLabel(i));
   const last = p.candles.at(-1);
   // Zoom controls anchor to the MAIN pane bottom (v0.23.1), above the
@@ -2428,7 +2483,7 @@ export function ChartCanvas(p: Props) {
       {(hoverCandle && p.tool === "cursor") || (overlayLabels.length > 0 && !p.replayMode) ? (
         <div className="ohlc">
           {hoverCandle && p.tool === "cursor"
-            ? `O ${fmt(hoverCandle.open)}  H ${fmt(hoverCandle.high)}  L ${fmt(hoverCandle.low)}  C ${fmt(hoverCandle.close)}${atr != null && !p.replayMode ? `  ·  ATR14 ${atr.toFixed(2)}` : ""}`
+            ? `${new Date(hoverCandle.time).toLocaleString(dateLocale(p.lang), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}  O ${fmt(hoverCandle.open)}  H ${fmt(hoverCandle.high)}  L ${fmt(hoverCandle.low)}  C ${fmt(hoverCandle.close)}  Vol ${hoverCandle.volume.toLocaleString(dateLocale(p.lang), { maximumFractionDigits: 0 })}${atr != null && !p.replayMode ? `  ·  ATR14 ${atr.toFixed(2)}` : ""}`
             : overlayLabels.join("  ·  ")}
         </div>
       ) : null}

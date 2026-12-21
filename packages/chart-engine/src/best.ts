@@ -119,6 +119,24 @@ export function renkoCandles(candles: readonly Candle[], brickSize: number): Can
 /** Default Renko brick = 0.5% of last close (labelled in UI). */
 export const renkoBrickFor = (candles: readonly Candle[]): number =>
   candles.length ? Math.max(1e-8, candles[candles.length - 1]!.close * 0.005) : 1;
+/** Renko brick from a user-chosen % of last close (v0.30.1 setting). */
+export const renkoBrickFromPct = (candles: readonly Candle[], pct: number): number =>
+  candles.length && pct > 0
+    ? Math.max(1e-8, candles[candles.length - 1]!.close * pct / 100) : 1;
+/** Visible compare values (v0.30.1): slice EACH series — concatenating
+ *  then slicing dropped the ratio series entirely (ratio main is nulls). */
+export function compareVisibleValues(
+  cmp: { main: (number | null)[]; other: (number | null)[] },
+  start: number, end: number,
+): number[] {
+  return [...cmp.main.slice(start, end), ...cmp.other.slice(start, end)]
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+}
+/** Three own-scale tick values (min/mid/max) for compare axis labels. */
+export function compareScaleTicks(mn: number, mx: number): number[] {
+  if (!(mx > mn)) return [mn];
+  return [mn, (mn + mx) / 2, mx];
+}
 
 /** Baseline % series from first candle close of the passed slice. */
 export function baselineSeries(candles: readonly Candle[]): (number | null)[] {
