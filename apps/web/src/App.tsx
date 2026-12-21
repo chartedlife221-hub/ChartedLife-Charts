@@ -19,8 +19,10 @@ import {
   RANGE_PRESETS, rangeBarsNeeded, rangeIntervalForPreset, rangePresetState, type RangePresetId,
   shortcutAction, sortWatchRows, sparklinePoints, splitFits, validateLayouts,
   validateWatchSort, type ChartLayout, type WatchSort,
-  buildDrawingsExport, mergeImportedDrawings, mergeWatchlistSymbols,
-  normalizeGridPanes, paneCrosshairTimes, parseImportText, setGridPane,
+  buildDrawingsExport, escapeTopLayer, mergeImportedDrawings,
+  mergeWatchlistSymbols, normalizeGridPanes, paneCrosshairTimes,
+  parseImportText, resolveSyncCrosshair, setGridPane,
+  splitAlreadyWatched,
   validatePaneCount, visiblePaneCount,
   type ImportPreview, type LayoutPane, type PaneCount,
 } from "@chartedlife/chart-engine";
@@ -199,7 +201,20 @@ function ExtraPane(props: {
 }) {
   const t = makeT(props.lang);
   const info = symbolInfo(props.pane.symbol, props.catalogEntry);
-  const [candles, setCandles] = useState<Candle[]>([]);
+  // Candles tagged with their feed key (v0.29.1): on symbol change
+  // the old pane's candles never render under the new header, not
+  // even for the one render before the effect clears them.
+  const feedKey = `${props.pane.symbol}|${props.pane.interval}`;
+  const [feed, setFeed] = useState<{ key: string; candles: Candle[] }>(
+    { key: "", candles: [] });
+  const candles = feed.key === feedKey ? feed.candles : [];
+  const setCandles = (next: Candle[] |
+    ((prev: Candle[]) => Candle[])) =>
+    setFeed((prev) => ({ key: feedKey, candles:
+      typeof next === "function"
+        ? (next as (p: Candle[]) => Candle[])(
+            prev.key === feedKey ? prev.candles : [])
+        : next }));
   const [status, setStatus] = useState<FeedStatus>("loading");
   const [drawings, setDrawings] = useState<Drawing[]>(() =>
     loadDrawings(props.pane.symbol));
@@ -268,6 +283,12 @@ function ExtraPane(props: {
         <div className="empty">
           <h2>{t("feedNotConnectedYet", { label: info.label })}</h2>
           <p>{t("noFakeData")}</p>
+        </div>
+      )}
+      {info.pair && candles.length === 0 && status === "loading" && (
+        <div className="overlay skeleton pane-loading"
+          aria-label={t("loadingCandles")}>
+          <p>{t("loadingSymbol", { label: info.label })}</p>
         </div>
       )}
     </main>
@@ -348,8 +369,16 @@ export function App() {
       : validatePaneCount(loadStored("chartedlife.paneCount"),
         loadStored("chartedlife.splitOn")));
   const splitOn = paneCount > 1;
+  // Default ON for grid (v0.29.1); only explicit stored false is off.
   const [syncCrosshair, setSyncCrosshair] = useState<boolean>(() =>
-    loadStored("chartedlife.syncCrosshair") === true);
+    resolveSyncCrosshair(loadStored("chartedlife.syncCrosshair")));
+  const [gridMenuOpen, setGridMenuOpen] = useState(false);
+  const toggleSyncCrosshair = useCallback(() => {
+    setSyncCrosshair((prev) => {
+      saveJson("chartedlife.syncCrosshair", !prev);
+      return !prev;
+    });
+  }, []);
   const [crosshairSync, setCrosshairSync] = useState<
     { time: number | null; source: number }>({ time: null, source: 0 });
   const [extraPanes, setExtraPanes] = useState<LayoutPane[]>(() =>
@@ -359,6 +388,8 @@ export function App() {
       ? (loadStored("chartedlife.symbol2") as string) : "ETHUSDT"));
   const [interval2, setInterval2] = useState<Interval>(INITIAL_SHARE?.interval2 ?? "1h");
   const [candles2, setCandles2] = useState<Candle[]>([]);
+  // Feed key candles2 belongs to (v0.29.1 stale-candle guard).
+  const [candles2For, setCandles2For] = useState("");
   const [status2, setStatus2] = useState<FeedStatus>("loading");
   const [drawings2, setDrawings2] = useState<Drawing[]>([]);
   const [selected2Id, setSelected2Id] = useState<string | null>(null);
@@ -706,11 +737,13 @@ export function App() {
     if (!info2.pair) { setCandles2([]); setStatus2("not-connected"); return; }
     let live = true;
     let closeWs: (() => void) | undefined;
+    const feedKey2 = `${symbol2}|${interval2}`;
     setStatus2("loading");
     setCandles2([]);
     fetchKlines(info2.pair, interval2)
       .then((history) => {
         if (!live) return;
+        setCandles2For(feedKey2);
         setCandles2(history);
         closeWs = connectKlines(info2.pair!, interval2, (c) => {
           if (live) setCandles2((prev) => mergeHistory(prev, [c], INTERVAL_MS[interval2]).candles);
@@ -718,7 +751,7 @@ export function App() {
       })
       .catch(() => { if (live) setStatus2("error"); });
     return () => { live = false; closeWs?.(); };
-  }, [splitActive, info2, interval2]);
+  }, [splitActive, info2, interval2, symbol2]);
   const activeLayout = layouts.find((l) => l.id === activeLayoutId) ?? null;
   // Bar Replay: snapshot of candles taken on entry. The chart, EMA/RSI/
   // ATR and CLATS marks all read only the visible slice of this snapshot,
@@ -806,7 +839,10 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
-      if (e.key === "Escape") { exitReplay(); return; }
+      if (e.key === "Escape") {
+        if (helpOpen || importOpen || shareOpen) return;
+        exitReplay(); return;
+      }
       if (!replay) return;
       if (e.key === "ArrowRight") setReplay((r) => (r ? { ...r, state: replayStepForward(r.state) } : r));
       else if (e.key === "ArrowLeft") setReplay((r) => (r ? { ...r, state: replayStepBack(r.state) } : r));
@@ -817,13 +853,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [replay, replayPicking, exitReplay]);
-  useEffect(() => {
-    if (!alertsOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setAlertsOpen(false); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [alertsOpen]);
+  }, [replay, replayPicking, exitReplay, helpOpen, importOpen, shareOpen]);
   const drawingKey = `chartedlife.drawings.${symbol}`;
   const [drawings, setDrawings] = useState<Drawing[]>(() => loadDrawings(symbol));
 
@@ -940,7 +970,7 @@ export function App() {
               saveJson("chartedlife.symbol2", cloudPanes[1]!.symbol);
               setExtraPanes(cloudPanes.slice(2));
               saveJson("chartedlife.gridPanes", cloudPanes);
-              const sync = st.grid.syncCrosshair === true;
+              const sync = resolveSyncCrosshair(st.grid.syncCrosshair);
               setSyncCrosshair(sync);
               saveJson("chartedlife.syncCrosshair", sync);
             }
@@ -1247,16 +1277,41 @@ export function App() {
         case "focus":
           if (wideViewport) setFocusMode((v) => !v);
           return;
-        case "escape":
-          if (focusMode) { setFocusMode(false); return; }
-          // Esc closes the innermost layer first: sort menu, then dock.
-          if (sortMenuOpen) { setSortMenuOpen(false); return; }
-          if (wideViewport && dockTab) { closeDock(); return; }
-          setHelpOpen(false); setLayoutOpen(false); setOpenPanel(null); setShareOpen(false);
-          setSearchOpen(false); setSearchExpanded(false); setQuery("");
-          setSearchError(null); searchRef.current?.blur();
-          setSelectedId(null); setTool("cursor");
-          return;
+        case "escape": {
+          // Esc closes the topmost layer first (v0.29.1: it closed
+          // the dock under the shortcuts dialog).
+          const layer = escapeTopLayer({
+            help: helpOpen, import: importOpen, legal: legalDoc !== null,
+            share: shareOpen, profile: profileOpen,
+            gridMenu: gridMenuOpen, sortMenu: sortMenuOpen,
+            search: searchOpen || searchExpanded,
+            panel: openPanel !== null,
+            alerts: !wideViewport && alertsOpen,
+            watchlist: !wideViewport && watchlistOpen,
+            layouts: !wideViewport && layoutOpen,
+            dock: wideViewport && dockTab !== null, focus: focusMode,
+          });
+          switch (layer) {
+            case "help": setHelpOpen(false); return;
+            case "import": setImportOpen(false); return;
+            case "legal": closeLegal(); return;
+            case "share": setShareOpen(false); return;
+            case "profile": setProfileOpen(false); return;
+            case "gridMenu": setGridMenuOpen(false); return;
+            case "sortMenu": setSortMenuOpen(false); return;
+            case "search":
+              setSearchOpen(false); setSearchExpanded(false); setQuery("");
+              setSearchError(null); searchRef.current?.blur(); return;
+            case "panel": setOpenPanel(null); return;
+            case "alerts": setAlertsOpen(false); return;
+            case "watchlist": setWatchlistOpen(false); return;
+            case "layouts": setLayoutOpen(false); return;
+            case "dock": closeDock(); return;
+            case "focus": setFocusMode(false); return;
+            default:
+              setSelectedId(null); setTool("cursor"); return;
+          }
+        }
         case "search":
           e.preventDefault();
           setSearchExpanded(true); setSearchOpen(true);
@@ -1322,7 +1377,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, updateExtraPane, dockTab, closeDock, sortMenuOpen]);
+  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, updateExtraPane, dockTab, closeDock, sortMenuOpen, helpOpen, importOpen, legalDoc, closeLegal, shareOpen, profileOpen, gridMenuOpen, searchOpen, searchExpanded, openPanel, alertsOpen, watchlistOpen, layoutOpen]);
 
   // Fetch/refresh the spot catalog when search opens (or landing on a
   // catalog-only pair) and the cache is stale/absent. The ref is an
@@ -1413,6 +1468,25 @@ export function App() {
     }, 250);
     return () => window.clearTimeout(id);
   }, [query, searchOpen, catalog, catalogBySymbol]);
+
+  /** User grid choice (menu/layouts): going back to 1 keeps the
+   *  active pane's symbol/timeframe as the single chart (v0.29.1 —
+   *  previously it discarded the active view for pane 1). Layout
+   *  apply / cloud restore use choosePaneCount directly. */
+  const choosePaneCountUser = useCallback((next: PaneCount) => {
+    if (next === 1 && splitActive && activePane > 1) {
+      const pane = gridPanesAll[activePane - 1];
+      if (pane && (pane.symbol !== symbol || pane.interval !== interval)) {
+        exitReplay();
+        setCandles([]); setStatus("loading");
+        setSymbol(pane.symbol); setInterval(pane.interval);
+      }
+    }
+    choosePaneCount(next);
+    setGridMenuOpen(false);
+    if (next > 1 && !wideViewport) showNotice(t("gridPhoneNote"));
+  }, [splitActive, activePane, gridPanesAll, symbol, interval,
+    exitReplay, choosePaneCount, wideViewport, showNotice, t]);
 
   const switchSymbol = useCallback(async (target: SymbolInfo) => {
     setSearchError(null);
@@ -1513,7 +1587,7 @@ export function App() {
       saveJson("chartedlife.gridPanes", all);
     }
     choosePaneCount(count);
-    const sync = layout.syncCrosshair === true;
+    const sync = resolveSyncCrosshair(layout.syncCrosshair);
     setSyncCrosshair(sync);
     saveJson("chartedlife.syncCrosshair", sync);
     chooseChartType(layout.chartType);
@@ -2165,21 +2239,17 @@ export function App() {
     return () => document.removeEventListener("pointerdown", onPointerDown);
   }, [searchExpanded, closeSearch]);
 
-  // Collapsed controls: panels close on outside tap or Escape, like a
+  // Collapsed controls: panels close on outside tap; Escape is
+  // owned by the shortcut handler (topmost layer first), like a
   // native trading app. Selection handlers close their own panel.
   useEffect(() => {
     if (!openPanel) return;
     const onPointerDown = (e: PointerEvent) => {
       if (!(e.target as HTMLElement).closest("[data-panel-root]")) setOpenPanel(null);
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenPanel(null);
-    };
     document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
     };
   }, [openPanel]);
 
@@ -2545,17 +2615,46 @@ export function App() {
             <span className="topbar-count">{indicators.filter((i) => i.visible).length}</span>
           </button>
           <span className="topbar-spacer" />
-          <button type="button" className={splitOn ? "topbar-ghost active" : "topbar-ghost"}
-            aria-pressed={splitOn} title={t("gridView")} aria-label={t("gridView")}
-            onClick={() => {
-              const next: PaneCount = paneCount === 1 ? 2
-                : paneCount === 2 ? 4 : 1;
-              choosePaneCount(next);
-              if (next > 1 && !wideViewport) showNotice(t("gridPhoneNote"));
-            }}>
-            <Icon name="layouts" size={16} />
-            <span className="topbar-count" dir="ltr">{paneCount}</span>
-          </button>
+          <span className="grid-menu-wrap">
+            <button type="button" className={splitOn ? "topbar-ghost active" : "topbar-ghost"}
+              aria-haspopup="menu" aria-expanded={gridMenuOpen}
+              title={t("gridView")} aria-label={t("gridView")}
+              onClick={() => setGridMenuOpen((o) => !o)}>
+              <Icon name="layouts" size={16} />
+              <span className="topbar-count" dir="ltr">{paneCount}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            {gridMenuOpen && (
+              <span className="grid-menu" role="menu" aria-label={t("gridView")}>
+                {([1, 2, 4] as const).map((count) => (
+                  <button key={count} type="button" role="menuitemradio"
+                    aria-checked={paneCount === count}
+                    className={paneCount === count ? "sort-item active" : "sort-item"}
+                    onClick={() => choosePaneCountUser(count)}>
+                    {t(count === 1 ? "gridSingle" : count === 2 ? "gridSplit" : "gridFour")}
+                    {paneCount === count ? " ✓" : ""}
+                  </button>
+                ))}
+                {paneCount > 1 && (
+                  <button type="button" role="menuitemcheckbox"
+                    aria-checked={syncCrosshair}
+                    className={syncCrosshair ? "sort-item active" : "sort-item"}
+                    onClick={toggleSyncCrosshair}>
+                    {t("syncCrosshair")}{syncCrosshair ? " ✓" : ""}
+                  </button>
+                )}
+              </span>
+            )}
+          </span>
+          {paneCount > 1 && (
+            <button type="button"
+              className={syncCrosshair ? "topbar-ghost active" : "topbar-ghost"}
+              aria-pressed={syncCrosshair} title={t("syncCrosshairNote")}
+              aria-label={t("syncCrosshair")}
+              onClick={toggleSyncCrosshair}>
+              {t("syncCrosshair")}{syncCrosshair ? " ✓" : ""}
+            </button>
+          )}
           <button type="button" className={alertsOpen || dockTab === "alerts" ? "topbar-ghost active" : "topbar-ghost"}
             aria-expanded={alertsOpen} title={t("freeAlerts")}
             aria-label={t("alertsActiveAria", { n: activeAlertCount })}
@@ -2815,24 +2914,39 @@ export function App() {
             onClick={() => previewImport(importText)}>
             {t("importPreviewBtn")}
           </button>
+          <button className="option import-cancel"
+            onClick={() => {
+              setImportOpen(false); setImportPreview(null);
+              setImportReplaceArmed(false);
+            }}>
+            {t("cancel")}
+          </button>
           {importText.trim() && importPreview === null && (
             <p className="plan-note" role="status">{t("importNothing")}</p>
           )}
-          {importPreview?.kind === "watchlist" && (
+          {importPreview?.kind === "watchlist" && (() => {
+            const split = splitAlreadyWatched(
+              importPreview.mapped.map((m) => m.symbol), watchlist);
+            return (
             <div className="import-preview" role="status">
               <p>{t("importMapped", { n: importPreview.mapped.length })}</p>
               <p dir="ltr">{importPreview.mapped.map((m) => m.symbol).join(", ")}</p>
+              {split.already.length > 0 && (
+                <p>{t("importAlreadyWatched",
+                  { list: split.already.join(", ") })}</p>
+              )}
               {importPreview.unmapped.length > 0 && (
                 <p>{t("importUnmapped",
                   { list: importPreview.unmapped.join(", ") })}</p>
               )}
               <button className="option selected"
-                disabled={importPreview.mapped.length === 0}
+                disabled={split.fresh.length === 0}
                 onClick={() => applyImport("merge")}>
-                {t("importApplyMerge")}
+                {t("importApplyWatchlist", { n: split.fresh.length })}
               </button>
             </div>
-          )}
+            );
+          })()}
           {importPreview && importPreview.kind !== "watchlist" && (
             <div className="import-preview" role="status">
               <p>{t("importDrawingsSummary", {
@@ -2887,12 +3001,7 @@ export function App() {
               <button key={count} type="button"
                 className={paneCount === count ? "option selected" : "option"}
                 aria-pressed={paneCount === count}
-                onClick={() => {
-                  choosePaneCount(count);
-                  if (count > 1 && !wideViewport) {
-                    showNotice(t("gridPhoneNote"));
-                  }
-                }}>
+                onClick={() => choosePaneCountUser(count)}>
                 {t(count === 1 ? "gridSingle" : count === 2 ? "gridSplit" : "gridFour")}
               </button>
             ))}
@@ -2936,11 +3045,7 @@ export function App() {
             <button
               className={syncCrosshair ? "option on" : "option"}
               aria-pressed={syncCrosshair}
-              onClick={() => {
-                const next = !syncCrosshair;
-                setSyncCrosshair(next);
-                saveJson("chartedlife.syncCrosshair", next);
-              }}
+              onClick={toggleSyncCrosshair}
             >
               {t("syncCrosshair")}{syncCrosshair ? " ✓" : ""}
               <small className="option-sub">{t("syncCrosshairNote")}</small>
@@ -3801,7 +3906,8 @@ export function App() {
               <ChartCanvas
                 lang={lang}
                 key={`split-${symbol2}-${interval2}-${importNonce}`}
-                candles={candles2}
+                candles={candles2For === `${symbol2}|${interval2}`
+                  ? candles2 : []}
                 interval={interval2}
                 tool={tool}
                 onToolChange={setTool}
@@ -3826,6 +3932,14 @@ export function App() {
               <div className="empty">
                 <h2>{t("feedNotConnectedYet", { label: info2.label })}</h2>
                 <p>{t("noFakeData")}</p>
+              </div>
+            )}
+            {info2.pair && status2 === "loading"
+              && (candles2For !== `${symbol2}|${interval2}`
+                || candles2.length === 0) && (
+              <div className="overlay skeleton pane-loading"
+                aria-label={t("loadingCandles")}>
+                <p>{t("loadingSymbol", { label: info2.label })}</p>
               </div>
             )}
           </main>
@@ -3959,6 +4073,15 @@ export function App() {
               onClick={() => { setWatchlistOpen(false); setSearchExpanded(true); setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 60); }}
             >
               <Icon name="search" size={18} /> {t("addSymbol")}
+            </button>
+            <button
+              className="option watchlist-import"
+              onClick={() => {
+                if (wideViewport) closeDock(); else setWatchlistOpen(false);
+                setImportOpen(true);
+              }}
+            >
+              {t("importData")}
             </button>
           </aside>
           </>

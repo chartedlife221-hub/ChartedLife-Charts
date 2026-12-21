@@ -2575,3 +2575,27 @@ header{overflow:visible}
 .import-preview{margin-top:10px;padding:10px;border-radius:10px;
   border:1px solid var(--border);background:rgba(255,255,255,.03)}
 .import-preview p{margin:4px 0;overflow-wrap:anywhere}
+
+/* v0.29.1 crosshair + import entry */
+.grid-menu-wrap{position:relative;display:inline-flex}
+.grid-menu{position:absolute;top:calc(100% + 6px);inset-inline-start:0;
+  z-index:120;min-width:190px;padding:4px;border-radius:8px;
+  background:#171e2a;border:1px solid rgba(255,255,255,.13);
+  box-shadow:0 16px 40px rgba(0,0,0,.5)}
+.grid-menu .sort-item{display:block;width:100%;height:32px;
+  min-height:32px;text-align:start;border:0;border-radius:6px;
+  background:transparent;color:var(--muted);font-size:12.5px;
+  padding:0 10px;cursor:pointer}
+.grid-menu .sort-item:hover{background:rgba(255,255,255,.05);
+  color:var(--text)}
+.grid-menu .sort-item.active{color:var(--accent)}
+@media(min-width:900px){
+  /* Full active-pane border above the canvas (inset box-shadow on
+     the pane was painted under the opaque canvas — header-only). */
+  .pane{position:relative}
+  .pane-active::after{content:"";position:absolute;inset:0;
+    border:2px solid var(--accent);pointer-events:none;z-index:40}
+}
+.pane-loading{z-index:30}
+.watchlist-import{margin-top:8px}
+.import-cancel{margin-top:8px}

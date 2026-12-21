@@ -63,7 +63,8 @@ export function validateLayouts(value: unknown): ChartLayout[] {
       indicators: validateIndicatorInstances(raw.indicators) ?? [],
       showClats: raw.showClats === true,
       drawingsVisible: raw.drawingsVisible !== false,
-      ...(raw.syncCrosshair === true ? { syncCrosshair: true } : {}),
+      ...(typeof raw.syncCrosshair === "boolean"
+        ? { syncCrosshair: raw.syncCrosshair } : {}),
       updatedAt: typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0,
     });
   }
@@ -96,7 +97,8 @@ export function createLayout(
     indicators: validateIndicatorInstances(capture.indicators) ?? [],
     showClats: capture.showClats,
     drawingsVisible: capture.drawingsVisible,
-    ...(capture.syncCrosshair ? { syncCrosshair: true } : {}),
+    ...(typeof capture.syncCrosshair === "boolean"
+      ? { syncCrosshair: capture.syncCrosshair } : {}),
     updatedAt: now,
   }];
 }
@@ -640,4 +642,35 @@ export function paneCrosshairTimes(
 ): (number | null)[] {
   return Array.from({ length: paneCount }, (_, i) =>
     i === sourceIndex ? time : sync ? time : null);
+}
+/** Synced crosshair defaults ON for grid (v0.29.1 audit: default-off
+ *  + toggle buried in Layouts read as broken). Only an explicit
+ *  stored false turns it off; legacy layouts/cloud without the
+ *  field resolve to on. */
+export function resolveSyncCrosshair(value: unknown): boolean {
+  return value !== false;
+}
+
+/** Escape closes the topmost layer first (v0.29.1: Esc closed the
+ *  dock under the shortcuts dialog). Priority: modal dialogs,
+ *  then menus/search/panels, then dock, then focus/deselect. */
+export type EscapeLayer =
+  | "help" | "import" | "legal" | "share" | "profile" | "gridMenu"
+  | "sortMenu" | "search" | "panel" | "alerts" | "watchlist"
+  | "layouts" | "dock" | "focus" | "none";
+export interface EscapeOpenState {
+  help?: boolean; import?: boolean; legal?: boolean; share?: boolean;
+  profile?: boolean; gridMenu?: boolean; sortMenu?: boolean;
+  search?: boolean; panel?: boolean; alerts?: boolean;
+  watchlist?: boolean; layouts?: boolean; dock?: boolean;
+  focus?: boolean;
+}
+export function escapeTopLayer(open: EscapeOpenState): EscapeLayer {
+  const order: Exclude<EscapeLayer, "none">[] = [
+    "help", "import", "legal", "share", "profile", "gridMenu",
+    "sortMenu", "search", "panel", "alerts", "watchlist",
+    "layouts", "dock", "focus",
+  ];
+  for (const layer of order) if (open[layer]) return layer;
+  return "none";
 }

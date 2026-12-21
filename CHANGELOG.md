@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.29.1 — crosshair + import entry (2026-12-21)
+- Synced crosshair root-caused (default-off, toggle buried in
+  Layouts): now defaults ON for grid (explicit off preserved in
+  storage/layouts/cloud), toggle visible in the top bar and grid
+  menu whenever grid > 1, gold dashed line at the same time in
+  every other pane, clears on leave.
+- Import entry in the Watch panel/dock and phone watchlist sheet;
+  explicit Cancel button; watchlist apply label is context-aware
+  ("Add N to watchlist"); preview flags symbols already in the
+  watchlist and disables apply when nothing is new.
+- Grid button opens a 1/2/4 menu (no blind cycle); back to 1
+  keeps the active pane's symbol/timeframe; active pane gets a
+  full border above the canvas; symbol change shows a loading
+  state with no stale candles under the new header; Escape closes
+  the topmost dialog/panel first.
+
 ## v0.29.0 — gap batch 2: 4-pane grid + import (2026-12-21)
 - 4-pane grid desktop >=900px (1/2/4 layouts, 2x2): each pane own
   symbol/timeframe, active pane clear and owns search/timeframe

@@ -15,7 +15,7 @@ describe("v0.26.1 D2.1 repair wiring", () => {
     expect(app).toContain('wideViewport && dockTab === "watch"');
     expect(app).not.toContain("dockWatch && wideViewport");
     expect(app).not.toContain('className="content docked"');
-    expect(app).toContain("if (sortMenuOpen) { setSortMenuOpen(false); return; }");
+    expect(app).toContain('case "sortMenu": setSortMenuOpen(false); return;');
     expect(app).toContain("shiftKey: e.shiftKey");
     // one width everywhere: margin = tabs = panel = 300px
     expect(d21).toContain(".app.dock-open .content{margin-inline-end:300px}");
@@ -55,11 +55,11 @@ describe("v0.26.1 D2.1 repair wiring", () => {
     expect(d21).toContain("header .signin-label{display:none}");
     expect(d21).toContain("header .profile-btn{flex:0 0 44px;width:44px");
     expect(d21).toContain("flex-wrap:nowrap");
-    expect(makeT("en")("appVersion")).toContain("v0.29.0");
-    expect(makeT("ar")("appVersion")).toContain("v0.29.0");
+    expect(makeT("en")("appVersion")).toContain("v0.29.1");
+    expect(makeT("ar")("appVersion")).toContain("v0.29.1");
     expect(makeT("en")("alertsShort")).toBe("Alerts");
     expect(makeT("ar")("alertsShort")).not.toBe("Alerts");
-    expect(readme).toContain("v0.29.0 beta");
+    expect(readme).toContain("v0.29.1 beta");
     expect(changelog).toContain("## v0.29.0");
   });
 });

@@ -242,6 +242,19 @@ export function mergeImportedDrawings(
 }
 
 /** Merge mapped symbols into the watchlist (cap 50, deduped). */
+/** Split mapped import symbols into fresh vs already-in-watchlist
+ *  so the preview can flag duplicates before apply (v0.29.1). */
+export function splitAlreadyWatched(
+  mapped: readonly string[], watchlist: readonly string[],
+): { fresh: string[]; already: string[] } {
+  const have = new Set(watchlist.map((x) => x.toUpperCase()));
+  const fresh: string[] = []; const already: string[] = [];
+  for (const sym of mapped) {
+    (have.has(sym.toUpperCase()) ? already : fresh).push(sym);
+  }
+  return { fresh, already };
+}
+
 export function mergeWatchlistSymbols(
   existing: readonly string[], symbols: readonly string[],
 ): { watchlist: string[]; added: number; skipped: number } {

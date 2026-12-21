@@ -26,9 +26,8 @@ describe("v0.24.2 close-button + Arabic header fix", () => {
     expect(app).toContain('className="share-panel"');
   });
   it("Esc closes the share menu", () => {
-    expect(app).toContain(
-      "setHelpOpen(false); setLayoutOpen(false); setOpenPanel(null); setShareOpen(false);",
-    );
+    // v0.29.1: Esc closes topmost layer; share is its own case.
+    expect(app).toContain('case "share": setShareOpen(false); return;');
   });
   it("compact header: brand hidden, five-control grid, LTR symbol", () => {
     expect(css).toContain("header{grid-template-columns:minmax(0,1fr) 44px 44px 44px max-content}");
@@ -43,9 +42,9 @@ describe("v0.24.2 close-button + Arabic header fix", () => {
     );
   });
   it("version v0.24.2 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.29.0");
-    expect(makeT("ar")("appVersion")).toContain("v0.29.0");
-    expect(readme).toContain("v0.29.0 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.29.1");
+    expect(makeT("ar")("appVersion")).toContain("v0.29.1");
+    expect(readme).toContain("v0.29.1 beta");
     expect(changelog).toContain("## v0.24.2");
   });
 });

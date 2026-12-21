@@ -19,6 +19,6 @@ describe("v0.21.1 chevrons removed completely", () => {
     expect(i18n.match(/clatsCounts:/g)).toHaveLength(2);
   });
   it("version superseded by v0.22.0 EN/AR", () => {
-    expect(i18n.match(/v0\.29.0/g)).toHaveLength(2);
+    expect(i18n.match(/v0\.29.1/g)).toHaveLength(2);
   });
 });
