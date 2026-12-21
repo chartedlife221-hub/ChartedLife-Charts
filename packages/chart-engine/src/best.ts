@@ -132,6 +132,42 @@ export function compareVisibleValues(
   return [...cmp.main.slice(start, end), ...cmp.other.slice(start, end)]
     .filter((v): v is number => v !== null && Number.isFinite(v));
 }
+/** Single source for VP lines AND legend (v0.30.2): both must call
+ *  this with the VISIBLE slice — legend previously used all candles
+ *  while lines used visible, so values disagreed with drawn lines. */
+export function volumeProfileVisible(
+  candles: readonly Candle[], start: number, end: number, rows = 24,
+): VolumeProfile | null {
+  return volumeProfile(candles.slice(Math.max(0, start), Math.max(0, end)), rows);
+}
+/** Line prices in legend order; legend text is built from these. */
+export function vpLinePrices(prof: VolumeProfile): { label: string; price: number }[] {
+  return [
+    { label: "POC", price: prof.poc },
+    { label: "VAH", price: prof.vah },
+    { label: "VAL", price: prof.val },
+  ];
+}
+/** Baseline scale with zero strictly interior (v0.30.2): all-negative
+ *  series previously put zero at the plot top edge, fill to the top. */
+export function baselineScale(nums: readonly number[]): { mn: number; mx: number } {
+  const lo = Math.min(0, ...nums); const hi = Math.max(0, ...nums);
+  const span = (hi - lo) || 1; const pad = span * 0.14;
+  return { mn: lo - pad, mx: hi + pad };
+}
+/** Compare tick labels formatted for the left axis lane. */
+export function compareTickLabels(mn: number, mx: number, mode: CompareMode): string[] {
+  return compareScaleTicks(mn, mx).map((v) =>
+    mode === "ratio" ? v.toFixed(2) : `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`);
+}
+/** Data-window persistence (v0.30.2): on coarse pointers only a tap
+ *  changes the pinned candle; hover/panel-open never overrides it. */
+export function dataWindowNext<T>(prev: T | null, next: T | null,
+  source: "tap" | "hover", coarsePointer: boolean): T | null {
+  if (next === null) return prev;
+  if (coarsePointer && source !== "tap") return prev;
+  return next;
+}
 /** Three own-scale tick values (min/mid/max) for compare axis labels. */
 export function compareScaleTicks(mn: number, mx: number): number[] {
   if (!(mx > mn)) return [mn];

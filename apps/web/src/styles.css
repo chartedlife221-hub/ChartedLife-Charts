@@ -2619,3 +2619,12 @@ header{overflow:visible}
   .watch-row .search-main{min-width:0}
   .watch-cols{display:flex;gap:10px;flex-wrap:wrap}
 }
+
+/* v0.30.2 watchlist dock: sparkline yields so symbol/volume never clip in 300px */
+.app.dock-open .watch-row{grid-template-columns:minmax(0,1fr) 24px}
+.app.dock-open .watch-row .sparkline{display:none}
+.app.dock-open .watch-row .search-main{grid-template-columns:minmax(64px,1fr) 62px 52px 46px;gap:6px;font-size:12px}
+.app.dock-open .watch-row .search-main>span:first-child{white-space:nowrap;overflow:visible}
+.app.dock-open .watch-vol{min-width:46px;overflow:visible;text-overflow:clip}
+.app.dock-open .watch-last,.app.dock-open .watch-chg{white-space:nowrap;overflow:visible}
+@media (max-width:640px){.ohlc{top:52px}}

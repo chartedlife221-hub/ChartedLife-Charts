@@ -12,7 +12,7 @@ a better charting experience for an international trading audience.
 Arabic and English are supported today; more languages are planned.
 It is not yet a complete TradingView replacement.
 
-## What works today (v0.30.1 beta)
+## What works today (v0.30.2 beta)
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
   DOGE, ADA and other majors, Binance public feed) plus the **full

@@ -9,7 +9,7 @@ const c = (time: number, close: number): Candle => ({
   time, open: close, high: close + 1, low: close - 1, close, volume: 10,
 });
 
-describe("v0.30.1 repair math", () => {
+describe("v0.30.2 repair math", () => {
   it("ratio compare visible values survive slicing (root cause)", () => {
     const main = Array.from({ length: 10 }, (_, i) => c(i, 100 + i));
     const other = Array.from({ length: 10 }, (_, i) => c(i, 50));

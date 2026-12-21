@@ -8,7 +8,7 @@ import {
   triangleVertices, yToPrice, zoomView,
   extendedLineSegmentPx, fibExtensionLines, measureReadout,
   ichimokuSeries, supertrendSeries, williamsRSeries, obvSeries,
-  anchoredVwapSeries, volumeProfile, renkoCandles, renkoBrickFromPct, baselineSeries, compareSeries, compareVisibleValues, compareScaleTicks, candleTimeRemainingMs, type CompareMode,
+  anchoredVwapSeries, volumeProfileVisible, vpLinePrices, renkoCandles, renkoBrickFromPct, baselineSeries, baselineScale, compareSeries, compareVisibleValues, compareScaleTicks, compareTickLabels, candleTimeRemainingMs, type CompareMode,
   visibleBarsForRange, endOffsetForTime, type RangePresetId,
   timeAxisLabelKind, measureLabelLayout, measurePillHitBox,
   chartContextActions, contextMenuPlacement, crosshairPriceTagY,
@@ -67,6 +67,8 @@ interface Props {
   priceDecimals?: number | undefined;
   /** Crosshair candle for the desktop status strip (null at idle). */
   onHoverCandle?: (c: Candle | null) => void;
+  /** Tap/click pinned candle for data window (v0.30.2). */
+  onTapCandle?: (c: Candle) => void;
   /** Desktop context menu: price alert at the exact clicked price. */
   onAddAlertAtPrice?: (price: number) => void;
   /** Desktop context menu: open the snapshot/share panel. */
@@ -535,7 +537,7 @@ export function ChartCanvas(p: Props) {
       const brickSize = renkoBrickFromPct(p.candles, brickPct);
       const bricks = renkoCandles(visible, brickSize);
       ctx.fillStyle = TEXT;
-      ctx.fillText(`Renko · ${t("renkoBrick")} ${brickPct}% · ${fmt(brickSize)}`, 58, 28);
+      ctx.fillText(`Renko · ${t("renkoBrick")} ${brickPct}% · ${fmt(brickSize)}`, 58, 86); // lane below pills+legend (v0.30.2)
       const bw = bricks.length ? g.plotW / Math.max(bricks.length, 1) : 0;
       bricks.forEach((b, i) => {
         const x = i * bw;
@@ -550,7 +552,7 @@ export function ChartCanvas(p: Props) {
       const vals = baselineSeries(p.candles.slice(g.start, g.end));
       const nums = vals.filter((v): v is number => v !== null);
       if (nums.length) {
-        const mn = Math.min(0, ...nums); const mx = Math.max(0, ...nums);
+        const { mn, mx } = baselineScale(nums); // zero interior
         const span = mx - mn || 1;
         const yOf = (v: number) => g.priceH - ((v - mn) / span) * g.priceH;
         // Fill to the zero reference: teal above, red below.
@@ -559,13 +561,14 @@ export function ChartCanvas(p: Props) {
           vals.forEach((v, i) => { if (v === null) return; const x = g.xForIndex(g.start + i); const y = yOf(sign > 0 ? Math.max(0, v) : Math.min(0, v)); if (!started) { ctx.moveTo(x, yOf(0)); ctx.lineTo(x, y); started = true; } else ctx.lineTo(x, y); });
           ctx.lineTo(g.xForIndex(g.end - 1), yOf(0)); ctx.closePath(); ctx.fill();
         }
-        ctx.strokeStyle = "rgba(185,198,214,.65)"; ctx.setLineDash([4, 4]);
-        ctx.beginPath(); ctx.moveTo(0, yOf(0)); ctx.lineTo(g.plotW, yOf(0)); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = TEXT; ctx.fillText("0%", 6, yOf(0) - 3);
+        ctx.strokeStyle = "rgba(185,198,214,.85)"; ctx.lineWidth = 1.2; ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(54, yOf(0)); ctx.lineTo(g.plotW, yOf(0)); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+        ctx.fillStyle = "rgba(11,14,19,.88)"; ctx.fillRect(56, yOf(0) - 8, 30, 15);
+        ctx.fillStyle = "#e6edf5"; ctx.fillText("0%", 61, yOf(0) + 3);
         ctx.strokeStyle = "#26c6da"; ctx.lineWidth = 1.8; ctx.beginPath();
         vals.forEach((v, i) => { if (v === null) return; const x = g.xForIndex(g.start + i); if (i === 0) ctx.moveTo(x, yOf(v)); else ctx.lineTo(x, yOf(v)); });
         ctx.stroke(); ctx.lineWidth = 1;
-        ctx.fillStyle = "#26c6da"; ctx.fillText(`Baseline ${nums[nums.length - 1]!.toFixed(2)}%`, 58, 56);
+        ctx.fillStyle = "#26c6da"; ctx.fillText(`Baseline ${nums[nums.length - 1]!.toFixed(2)}%`, 58, 86); // lane below pills
       }
     }
     // v0.30 compare overlay (percent: both normalized; ratio: main/other).
@@ -586,14 +589,20 @@ export function ChartCanvas(p: Props) {
         };
         const ratio = (p.compareMode ?? "percent") === "ratio";
         // Own-scale ticks (left, faint gridlines) so values are readable.
-        ctx.font = "10px system-ui, sans-serif";
-        for (const tick of compareScaleTicks(mn, mx)) {
+        // Left axis lane INSIDE plot, right of the tool rail (v0.30.2:
+        // ticks at x=4 sat under the rail and were invisible).
+        ctx.font = "bold 10.5px system-ui, sans-serif";
+        const tickVals = compareScaleTicks(mn, mx);
+        const tickLabels = compareTickLabels(mn, mx, ratio ? "ratio" : "percent");
+        tickVals.forEach((tick, ti) => {
           const y = yOf(tick);
-          ctx.strokeStyle = "rgba(171,71,188,.18)"; ctx.setLineDash([2, 4]);
-          ctx.beginPath(); ctx.moveTo(44, y); ctx.lineTo(g.plotW, y); ctx.stroke(); ctx.setLineDash([]);
-          ctx.fillStyle = "#ce93d8";
-          ctx.fillText(ratio ? tick.toFixed(1) : `${tick.toFixed(1)}%`, 4, y + 3);
-        }
+          ctx.strokeStyle = "rgba(171,71,188,.22)"; ctx.setLineDash([2, 4]);
+          ctx.beginPath(); ctx.moveTo(108, y); ctx.lineTo(g.plotW, y); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = "rgba(32,16,40,.88)"; ctx.fillRect(56, y - 8, 50, 15);
+          ctx.strokeStyle = "rgba(171,71,188,.55)"; ctx.strokeRect(56.5, y - 7.5, 49, 14);
+          ctx.fillStyle = "#e1bee7";
+          ctx.fillText(tickLabels[ti]!, 60, y + 3.5);
+        });
         ctx.font = "11.5px system-ui, sans-serif";
         if (!ratio) { ctx.setLineDash([5, 4]); drawLine(cmp.main, "#cfd8dc"); ctx.setLineDash([]); }
         drawLine(cmp.other, "#ab47bc");
@@ -601,13 +610,14 @@ export function ChartCanvas(p: Props) {
         ctx.fillStyle = "#ab47bc";
         ctx.fillText(ratio
           ? `${p.mainLabel ?? ""}/${p.compareLabel ?? "Compare"} ${t("compareRatio")} ${lastOther != null ? lastOther.toFixed(2) : ""}`
-          : `${p.compareLabel ?? "Compare"} ${lastOther != null ? lastOther.toFixed(2) : ""}%`, 58, 42);
+          : `${p.compareLabel ?? "Compare"} ${lastOther != null ? lastOther.toFixed(2) : ""}%`, 58,
+          chartType === "renko" || chartType === "baseline" ? 104 : 86); // stacked lane, never under pills
       }
     }
     // v0.30 visible volume profile: bars from right edge, POC/VA lines.
     for (const inst of p.indicators) {
       if (!inst.visible || inst.kind !== "vrvp") continue;
-      const prof = volumeProfile(p.candles.slice(g.start, g.end), inst.params.period ?? 24);
+      const prof = volumeProfileVisible(p.candles, g.start, g.end, inst.params.period ?? 24);
       if (!prof) continue;
       const maxVol = Math.max(...prof.bins.map((b) => b.volume), 1);
       for (const bin of prof.bins) {
@@ -618,7 +628,8 @@ export function ChartCanvas(p: Props) {
         // clipped by the price axis (v0.30.1 audit).
         ctx.fillRect(g.plotW - 42 - w, y1, w, Math.max(1, y2 - y1 - 1));
       }
-      for (const [price, label, color] of [[prof.poc, "POC", "#f0b90b"], [prof.vah, "VAH", "#26a69a"], [prof.val, "VAL", "#ef5350"]] as const) {
+      const vpColors: Record<string, string> = { POC: "#f0b90b", VAH: "#26a69a", VAL: "#ef5350" };
+      for (const { price, label } of vpLinePrices(prof)) { const color = vpColors[label]!;
         const y = priceToY(g.scale, price);
         ctx.strokeStyle = color; ctx.setLineDash([5, 4]);
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke(); ctx.setLineDash([]);
@@ -2039,6 +2050,11 @@ export function ChartCanvas(p: Props) {
       return;
     }
 
+    // Pin tapped candle for data window (v0.30.2); hover never overrides on touch.
+    if (x <= g.plotW && y <= g.priceH) {
+      const idx = Math.max(0, Math.min(p.candles.length - 1, Math.round(g.indexForX(x))));
+      if (p.candles[idx]) p.onTapCandle?.(p.candles[idx]);
+    }
     // Cursor: endpoint drag > body drag > pan.
     const hit = hitEndpoint(x, y);
     if (hit) {
@@ -2331,7 +2347,8 @@ export function ChartCanvas(p: Props) {
   }, [onCrosshairTime, hover, p.candles, p.tool]);
   const atrAll = atrSeries(p.candles, 14);
   const atr = hover ? atrAll[hover.index] : atrAll.at(-1);
-  const overlayLabels = p.indicators.filter((i) => i.visible && !isPaneKind(i.kind))
+  const overlayLabels = p.indicators.filter((i) => i.visible && !isPaneKind(i.kind)
+    && (p.chartType !== "baseline" || i.kind === "vrvp")) // v0.30.2: no EMA legend when not drawn
     .map((i) => i.kind === "ichimoku"
       ? (() => {
           const ich = ichimokuSeries(p.candles, i.params.fast ?? 9, i.params.slow ?? 26, i.params.signal ?? 52);
@@ -2342,8 +2359,8 @@ export function ChartCanvas(p: Props) {
       : i.kind === "vwap"
       ? `VWAP (UTC day)${(() => { const v = [...vwapSeries(p.candles)].reverse().find((x) => x != null); return v != null ? ` · ${fmt(v)}` : ""; })()}`
       : i.kind === "vrvp"
-      ? (() => { const prof = volumeProfile(p.candles, i.params.period ?? 24);
-          return prof ? `VP POC ${fmt(prof.poc)} · VAH ${fmt(prof.vah)} · VAL ${fmt(prof.val)}` : indicatorInstanceLabel(i); })()
+      ? (() => { const gv = geom(); const prof = volumeProfileVisible(p.candles, gv.start, gv.end, i.params.period ?? 24);
+          return prof ? `VP ${vpLinePrices(prof).map((l) => `${l.label} ${fmt(l.price)}`).join(" · ")}` : indicatorInstanceLabel(i); })()
       : i.kind === "avwap"
       ? (() => { const s = anchoredVwapSeries(p.candles, i.params.anchor ?? 0);
           const v = [...s].reverse().find((x) => x != null);

@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.30.2 — focused repair (2026-12-21)
+- VP legend == drawn POC/VAH/VAL lines (single visible-slice source).
+- Compare secondary ticks inside plot right of rail, colour-matched pills.
+- Phone data window pins tapped candle (hover/panel never override),
+  Kuwait GMT+3 label; legend lanes stacked below pills.
+- Watchlist dock: sparkline yields, symbol/volume never clip in 300px.
+- Renko label lane below legend; Baseline zero interior + 0% pill,
+  fill stops at zero, EMA legend hidden when not drawn.
+
 ## v0.30.1 — repair batch (2026-12-21)
 - Ratio compare visible (slice root cause), %/ratio own-scale ticks,
   colour-matched legend, compare symbol search over full catalog.

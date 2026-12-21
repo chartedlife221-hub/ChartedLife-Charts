@@ -69,11 +69,11 @@ describe("v0.29.0 D3 feel polish wiring", () => {
   });
 
   it("version v0.29.0 EN/AR + docs + ctx strings", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.1");
+    expect(makeT("en")("appVersion")).toContain("v0.30.2");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.2");
     expect(makeT("en")("ctxAlertAt", { price: "100" })).toContain("100");
     expect(makeT("ar")("ctxHlineHere")).not.toBe(makeT("en")("ctxHlineHere"));
-    expect(readme).toContain("v0.30.1 beta");
+    expect(readme).toContain("v0.30.2 beta");
     expect(changelog).toContain("## v0.29.0");
   });
 });

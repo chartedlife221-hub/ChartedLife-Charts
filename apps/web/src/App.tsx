@@ -25,7 +25,7 @@ import {
   splitAlreadyWatched,
   validatePaneCount, visiblePaneCount,
   type ImportPreview, type LayoutPane, type PaneCount,
-  aggregateCandles, candlesToCsv, explainAlert, heatIntensity, journalR,
+  aggregateCandles, candlesToCsv, dataWindowNext, explainAlert, heatIntensity, journalR,
   journalToCsv, parseCustomInterval, validateIndicatorTemplates,
   validateJournal, validateStyleTemplates,
   type AlertExplanation, type CompareMode, type CustomInterval,
@@ -2606,7 +2606,7 @@ export function App() {
         <div className="panel-group-label">{t("dataWindow")}</div>
         {hoverCandle ? (
           <div className="data-window" dir="ltr">
-            <span>{new Date(hoverCandle.time).toLocaleString(locale)}</span>
+            <span>{new Date(hoverCandle.time).toLocaleString(locale, { timeZone: "Asia/Kuwait" })} GMT+3</span>
             <span>O {fmtTick(hoverCandle.open, info.tickSize)}</span>
             <span>H {fmtTick(hoverCandle.high, info.tickSize)}</span>
             <span>L {fmtTick(hoverCandle.low, info.tickSize)}</span>
@@ -3829,7 +3829,9 @@ export function App() {
               priceDecimals={tickSizeDecimals(info.tickSize)}
               onVisibleStartChange={onVisibleStartChange}
               onClatsStatus={handleClatsStatus}
-              onHoverCandle={(c) => { if (c) setHoverCandle(c); }}
+              onHoverCandle={(c) => setHoverCandle((prev) => dataWindowNext(prev, c, "hover",
+                typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches))}
+              onTapCandle={(c) => setHoverCandle((prev) => dataWindowNext(prev, c, "tap", true))}
               onAddAlertAtPrice={(price) =>
                 createLevelAlert(price, t("alertFromChart"))}
               onSnapshot={() => { setShareOpen(true); setOpenPanel(null); }}
