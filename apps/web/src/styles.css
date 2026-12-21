@@ -2628,3 +2628,29 @@ header{overflow:visible}
 .app.dock-open .watch-vol{min-width:46px;overflow:visible;text-overflow:clip}
 .app.dock-open .watch-last,.app.dock-open .watch-chg{white-space:nowrap;overflow:visible}
 @media (max-width:640px){.ohlc{top:52px}}
+
+/* v0.30.3 persona repair */
+/* Toast lane above selected-drawing toolbar + panels: delete toast
+   never covers the Delete button (Malik). */
+.toast-stack{z-index:120}
+main:has(.drawing-toolbar.docked) .toast-stack{bottom:176px}
+@media(max-width:640px){main:has(.drawing-toolbar.docked) .toast-stack{bottom:190px}}
+/* Compare %/Ratio segmented control never wraps/orphans (Clara). */
+.compare-mode{display:inline-flex;flex-wrap:nowrap;gap:4px;flex:none}
+.compare-mode .option{white-space:nowrap}
+/* Native controls match dark custom look (Clara). */
+select,input[type="file"],input[type="date"]{background:rgba(255,255,255,.06);color:inherit;border:1px solid rgba(148,163,184,.35);border-radius:8px;color-scheme:dark}
+input[type="file"]::file-selector-button{background:rgba(201,162,75,.16);color:var(--gold-soft,#e8c877);border:0;border-radius:6px;padding:6px 10px;margin-inline-end:8px;cursor:pointer}
+/* Secondary grey text contrast floor (Grace). */
+:root{--muted:#b3c1d1}
+footer,.plan-note,.alerts-note,.dt-alert-note{color:#b3c1d1}
+/* Footer/status disclaimer wraps, never clipped mid-word (Layla). */
+.footer-copy{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.45}
+.status-note{overflow:visible;text-overflow:clip;max-width:420px;white-space:normal}
+/* Legend colour keys (Clara/Grace). */
+.legend-item{display:inline-flex;align-items:center;gap:5px;margin-inline-end:12px}
+.legend-key{display:inline-block;width:14px;height:3px;border-radius:2px;flex:none}
+/* Stale frozen price visibly marked (Malik/Clara). */
+.price-stale{opacity:.55;text-decoration:line-through dotted}
+/* Drawing-tools section headings findable (Clara). */
+.tools-sheet .panel-group-label{margin-top:14px;padding-top:10px;border-top:1px solid rgba(148,163,184,.18);font-weight:750;color:#c9d6e4}

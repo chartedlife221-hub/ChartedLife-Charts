@@ -7,11 +7,11 @@ const canvas = readFileSync(new URL("../src/chart/ChartCanvas.tsx", import.meta.
 const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
 const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
 
-describe("v0.30.2 best-of-best wiring", () => {
+describe("v0.30.3 best-of-best wiring", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.2");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.2");
-    expect(readme).toContain("v0.30.2 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.30.3");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.3");
+    expect(readme).toContain("v0.30.3 beta");
     expect(changelog).toContain("## v0.30.0");
   });
   it("compare, renko/baseline, avwap/vrvp render paths", () => {

@@ -6,12 +6,12 @@ const canvas = readFileSync(new URL("../src/chart/ChartCanvas.tsx", import.meta.
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
 const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
-describe("v0.30.2 focused repair wiring", () => {
+describe("v0.30.2 focused repair wiring (version superseded)", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.2");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.2");
-    expect(readme).toContain("v0.30.2 beta");
-    expect(changelog).toContain("## v0.30.2");
+    expect(makeT("en")("appVersion")).toContain("v0.30.3");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.3");
+    expect(readme).toContain("v0.30.3 beta");
+    expect(changelog).toContain("## v0.30.3");
   });
   it("VP single source, compare ticks in plot, baseline zero", () => {
     expect(canvas).toContain("volumeProfileVisible(p.candles, g.start, g.end");
@@ -24,7 +24,7 @@ describe("v0.30.2 focused repair wiring", () => {
   });
   it("data window pin, lanes, watchlist sparkline yields", () => {
     expect(app).toContain("onTapCandle");
-    expect(app).toContain('timeZone: "Asia/Kuwait"');
+    expect(app).toContain('"Asia/Kuwait"');
     expect(app).toContain("GMT+3");
     expect(canvas).toContain("p.onTapCandle?.(p.candles[idx])");
     expect(css).toContain(".app.dock-open .watch-row .sparkline{display:none}");

@@ -209,8 +209,10 @@ export function AlertsPanel(props: Props) {
                 <input
                   value={priceText}
                   inputMode="decimal"
+                  dir="ltr"
                   aria-label={t("alertPrice")}
                   onChange={(e) => { setPriceText(e.target.value); setFormError(null); }}
+                  onBlur={() => { const v = Number(priceText.replace(/,/g, "")); if (Number.isFinite(v) && v > 0) setPriceText(formatAlertPrice(v)); }}
                 />
               </label>
             )}

@@ -21,6 +21,7 @@ import {
 import type { LayerDrawing } from "./clatsLayer.js";
 import type { SelectedBounds } from "./DrawingToolbar.js";
 import { Icon } from "../ui/icons.js";
+import { formatBidiDateTime } from "../ui/personaFixes.js";
 import { makeT, type Language } from "../i18n.js";
 
 export type { Tool } from "@chartedlife/chart-engine";
@@ -101,7 +102,7 @@ interface Props {
 const UP = "#26a69a";
 const DOWN = "#ef5350";
 const GRID = "rgba(148,163,184,.09)";
-const TEXT = "#b9c6d6";
+const TEXT = "#c3d0df"; // v0.30.3 contrast floor for axis labels
 const DRAW_COLOR = "#f0b90b"; // legacy default / handle accent
 const AXIS_W = 72; // desktop; axisWidthPx(size.w) narrows it on small phones
 const TIME_AXIS_H = 22;
@@ -1413,7 +1414,7 @@ export function ChartCanvas(p: Props) {
     const labelEvery = Math.max(1, Math.ceil(view.visible / maxLabels));
     ctx.font = "11.5px system-ui, sans-serif";
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
-    const tzLabel = tz === "Asia/Kuwait" ? "Kuwait GMT+3" : tz.replace("_", " ");
+    const tzLabel = tz === "Asia/Kuwait" ? (p.lang === "ar" ? "الكويت GMT+3" : "Kuwait GMT+3") : tz.replace("_", " ");
     ctx.font = "10px system-ui, sans-serif";
     const tzReserve = 50 + ctx.measureText(tzLabel).width + 10;
     const timeCandidates: { x: number; w: number; label: string; day: number }[] = [];
@@ -1450,7 +1451,7 @@ export function ChartCanvas(p: Props) {
     // Timezone honesty: axis times are device-local; label them in
     // the time-axis row itself (below volume, never over its bars).
     ctx.font = "10px system-ui, sans-serif";
-    ctx.fillStyle = "rgba(159,176,194,.85)";
+    ctx.fillStyle = "rgba(185,200,216,.95)";
     ctx.fillText(tzLabel, 50, timeAxisBaselineY(g.plotH));
 
     // D3 crosshair axis tags (desktop fine-pointer only): price tag
@@ -2349,7 +2350,7 @@ export function ChartCanvas(p: Props) {
   const atr = hover ? atrAll[hover.index] : atrAll.at(-1);
   const overlayLabels = p.indicators.filter((i) => i.visible && !isPaneKind(i.kind)
     && (p.chartType !== "baseline" || i.kind === "vrvp")) // v0.30.2: no EMA legend when not drawn
-    .map((i) => i.kind === "ichimoku"
+    .map((i) => ({ color: i.kind === "vrvp" ? "#f0b90b" : i.color, label: i.kind === "ichimoku"
       ? (() => {
           const ich = ichimokuSeries(p.candles, i.params.fast ?? 9, i.params.slow ?? 26, i.params.signal ?? 52);
           const tV = [...ich.tenkan].reverse().find((v) => v != null);
@@ -2365,7 +2366,7 @@ export function ChartCanvas(p: Props) {
       ? (() => { const s = anchoredVwapSeries(p.candles, i.params.anchor ?? 0);
           const v = [...s].reverse().find((x) => x != null);
           return `${indicatorInstanceLabel(i)}${v != null ? ` · ${fmt(v)}` : ""}`; })()
-      : indicatorInstanceLabel(i));
+      : indicatorInstanceLabel(i) }));
   const last = p.candles.at(-1);
   // Zoom controls anchor to the MAIN pane bottom (v0.23.1), above the
   // volume/indicator panes — never over the RSI pane's right end.
@@ -2500,12 +2501,18 @@ export function ChartCanvas(p: Props) {
       {(hoverCandle && p.tool === "cursor") || (overlayLabels.length > 0 && !p.replayMode) ? (
         <div className="ohlc">
           {hoverCandle && p.tool === "cursor"
-            ? `${new Date(hoverCandle.time).toLocaleString(dateLocale(p.lang), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}  O ${fmt(hoverCandle.open)}  H ${fmt(hoverCandle.high)}  L ${fmt(hoverCandle.low)}  C ${fmt(hoverCandle.close)}  Vol ${hoverCandle.volume.toLocaleString(dateLocale(p.lang), { maximumFractionDigits: 0 })}${atr != null && !p.replayMode ? `  ·  ATR14 ${atr.toFixed(2)}` : ""}`
-            : overlayLabels.join("  ·  ")}
+            ? `${formatBidiDateTime(hoverCandle.time, dateLocale(p.lang) ?? "en")}  O ${fmt(hoverCandle.open)}  H ${fmt(hoverCandle.high)}  L ${fmt(hoverCandle.low)}  C ${fmt(hoverCandle.close)}  Vol ${hoverCandle.volume.toLocaleString(dateLocale(p.lang), { maximumFractionDigits: 0 })}${atr != null && !p.replayMode ? `  ·  ATR14 ${atr.toFixed(2)}` : ""}`
+            : overlayLabels.map((l) => (
+                <span key={l.label} className="legend-item">
+                  <span className="legend-key" style={{ background: l.color }} />{l.label}
+                </span>))}
         </div>
       ) : null}
       {overlayLabels.length > 0 && !p.replayMode && (
-        <div className="ohlc-legend" aria-hidden="true">{overlayLabels.join("  ·  ")}</div>
+        <div className="ohlc-legend" aria-hidden="true">{overlayLabels.map((l) => (
+          <span key={l.label} className="legend-item">
+            <span className="legend-key" style={{ background: l.color }} />{l.label}
+          </span>))}</div>
       )}
       {textEdit && (
         <form

@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.30.3 — persona repair batch (2026-12-21)
+- Single-active phone panels (Profile/Layouts/Watchlist/Alerts swap,
+  never stack); toast lane above selected-drawing toolbar.
+- Arabic bidi date-time isolate (footer/status/data window/hover),
+  legal date isolate, disclaimer wraps, range "All" localised,
+  duplicate Kuwait timezone removed from status strip.
+- Compare helper text matches %/ratio mode; segmented control
+  never wraps. Single feed-status source: dead ticker can never
+  show LIVE; frozen price marked stale.
+- Legend colour keys (EMA/AVWAP/VP), native select/file/date dark
+  styling, tools-panel section headings, secondary-text contrast
+  floor, alert price input thousands separator on blur.
+
 ## v0.30.2 — focused repair (2026-12-21)
 - VP legend == drawn POC/VAH/VAL lines (single visible-slice source).
 - Compare secondary ticks inside plot right of rail, colour-matched pills.

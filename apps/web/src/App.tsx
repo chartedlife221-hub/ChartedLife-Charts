@@ -51,6 +51,7 @@ import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
 import { AlertsPanel, formatAlertPrice, type NewAlertInput } from "./alerts/AlertsPanel.js";
 import { Icon, type IconName } from "./ui/icons.js";
 import { makeT, type StringKey } from "./i18n.js";
+import { compareHelperKey, feedStatusView, formatBidiDateTime, nextPhonePanels, priceIsStale, type PhonePanel } from "./ui/personaFixes.js";
 
 const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }[] = [
   {
@@ -2344,8 +2345,37 @@ export function App() {
       )}
     </>
   );
-  const togglePanel = (panel: NonNullable<typeof openPanel>) =>
+  // v0.30.3 persona repair: single-active phone panels — opening
+  // one swaps, never stacks (Profile under Layouts defect).
+  const phonePanelsNow = (): Set<PhonePanel> => new Set([
+    ...(watchlistOpen ? ["watchlist" as const] : []),
+    ...(layoutOpen ? ["layouts" as const] : []),
+    ...(alertsOpen ? ["alerts" as const] : []),
+    ...(profileOpen ? ["profile" as const] : []),
+    ...(shareOpen ? ["share" as const] : []),
+    ...(helpOpen ? ["help" as const] : []),
+    ...(openPanel ? ["panel" as const] : []),
+  ]);
+  const applyPhonePanels = (next: Set<PhonePanel>) => {
+    setWatchlistOpen(next.has("watchlist"));
+    setLayoutOpen(next.has("layouts"));
+    setAlertsOpen(next.has("alerts"));
+    setProfileOpen(next.has("profile"));
+    setShareOpen(next.has("share"));
+    setHelpOpen(next.has("help"));
+    if (!next.has("panel")) setOpenPanel(null);
+  };
+  const togglePhonePanel = (name: PhonePanel) => {
+    if (wideViewport) return false;
+    applyPhonePanels(nextPhonePanels(phonePanelsNow(), name));
+    return true;
+  };
+  // v0.30.3: one status source for pill, pulse, strip and alerts.
+  const statusView = feedStatusView(status, tickerLive);
+  const togglePanel = (panel: NonNullable<typeof openPanel>) => {
+    if (!wideViewport && openPanel !== panel) applyPhonePanels(new Set(["panel"]));
     setOpenPanel((prev) => (prev === panel ? null : panel));
+  };
 
   // Search closes itself when nothing was typed: outside tap, blur,
   // or Escape collapses it back to the icon and stays on this page.
@@ -2594,19 +2624,21 @@ export function App() {
               ));
             })()}
           </select>
+          <span className="compare-mode" role="group" aria-label={t("compareTitle")}>
           <button type="button" className={compareMode === "percent" ? "option selected" : "option"}
             aria-pressed={compareMode === "percent"} onClick={() => setCompareMode("percent")}>{t("comparePercent")}</button>
           <button type="button" className={compareMode === "ratio" ? "option selected" : "option"}
             aria-pressed={compareMode === "ratio"} onClick={() => setCompareMode("ratio")}>{t("compareRatio")}</button>
+          </span>
           {compareSymbol && (
             <button type="button" className="option" onClick={() => setCompareSymbol(null)}>{t("compareRemove")}</button>
           )}
         </div>
-        <p className="plan-note">{t("compareNote")}</p>
+        <p className="plan-note">{t(compareHelperKey(compareMode))}</p>
         <div className="panel-group-label">{t("dataWindow")}</div>
         {hoverCandle ? (
           <div className="data-window" dir="ltr">
-            <span>{new Date(hoverCandle.time).toLocaleString(locale, { timeZone: "Asia/Kuwait" })} GMT+3</span>
+            <span><bdi>{formatBidiDateTime(hoverCandle.time, locale, "Asia/Kuwait")}</bdi> GMT+3</span>
             <span>O {fmtTick(hoverCandle.open, info.tickSize)}</span>
             <span>H {fmtTick(hoverCandle.high, info.tickSize)}</span>
             <span>L {fmtTick(hoverCandle.low, info.tickSize)}</span>
@@ -2946,13 +2978,13 @@ export function App() {
           <button type="button" className={alertsOpen || dockTab === "alerts" ? "topbar-ghost active" : "topbar-ghost"}
             aria-expanded={alertsOpen} title={t("freeAlerts")}
             aria-label={t("alertsActiveAria", { n: activeAlertCount })}
-            onClick={() => { if (wideViewport) { if (dockTab === "alerts") closeDock(); else openDock("alerts"); } else { setAlertsOpen((o) => !o); setOpenPanel(null); } }}>
+            onClick={() => { if (wideViewport) { if (dockTab === "alerts") closeDock(); else openDock("alerts"); } else togglePhonePanel("alerts"); }}>
             <Icon name="bell" size={16} />
             {activeAlertCount > 0 && <span className="topbar-count">{activeAlertCount}</span>}
           </button>
           <button type="button" className={shareOpen ? "topbar-ghost active" : "topbar-ghost"}
             aria-expanded={shareOpen} title={t("shareTitle")} aria-label={t("shareAria")}
-            onClick={() => { setShareOpen((o) => !o); setOpenPanel(null); }}>
+            onClick={() => { if (!togglePhonePanel("share")) { setShareOpen((o) => !o); setOpenPanel(null); } }}>
             {t("shareChart")}
           </button>
         </div>
@@ -2961,7 +2993,7 @@ export function App() {
           aria-label={t("layouts")}
           title={t("layouts")}
           aria-expanded={layoutOpen}
-          onClick={() => { if (wideViewport) { if (dockTab === "layouts") closeDock(); else openDock("layouts"); } else setLayoutOpen((o) => !o); setProfileOpen(false); }}
+          onClick={() => { if (wideViewport) { if (dockTab === "layouts") closeDock(); else openDock("layouts"); } else togglePhonePanel("layouts"); }}
         >
           <Icon name="layouts" size={18} /><span className="watchlist-label">{activeLayout ? activeLayout.name : t("layouts")}</span>
         </button>
@@ -2970,14 +3002,14 @@ export function App() {
           aria-label={t("shortcuts")}
           title={`${t("shortcuts")} (?)`}
           aria-expanded={helpOpen}
-          onClick={() => setHelpOpen((o) => !o)}
+          onClick={() => { if (!togglePhonePanel("help")) setHelpOpen((o) => !o); }}
         >
           <span aria-hidden="true">?</span>
         </button>
         <button
           className={watchlistOpen || dockTab === "watch" ? "watchlist-btn active" : "watchlist-btn"}
           aria-label={t("watchlist")}
-          onClick={() => { if (wideViewport) { if (dockTab === "watch") closeDock(); else openDock("watch"); } else setWatchlistOpen(!watchlistOpen); }}
+          onClick={() => { if (wideViewport) { if (dockTab === "watch") closeDock(); else openDock("watch"); } else togglePhonePanel("watchlist"); }}
           aria-expanded={watchlistOpen}
         >
           <Icon name="star" size={18} /><span className="watchlist-label">{t("watchlist")}</span>
@@ -2986,12 +3018,12 @@ export function App() {
           className="profile-btn"
           aria-label={cloudUser ? `${t("profile")} ${cloudUser.email ?? t("signedIn")}` : profile ? `${t("profile")} ${profile}` : t("signIn")}
           aria-expanded={profileOpen}
-          onClick={() => setProfileOpen(!profileOpen)}
+          onClick={() => { if (!togglePhonePanel("profile")) setProfileOpen(!profileOpen); }}
         >
           {cloudUser ? (cloudUser.email ?? "C").slice(0, 1).toUpperCase() : profile ? profile.slice(0, 1).toUpperCase() : <><Icon name="user" size={18} /><span className="signin-label">{t("signIn")}</span></>}
         </button>
-        <div className={`status status-${replay ? "replay" : status}`}>
-          <span className="dot" /> {replay ? "REPLAY" : t(status === "live" ? "statusLive" : status === "loading" ? "statusLoading" : status === "reconnecting" ? "statusReconnecting" : status === "error" ? "statusError" : "statusNotConnected")}
+        <div className={`status status-${replay ? "replay" : statusView}`}>
+          <span className="dot" /> {replay ? "REPLAY" : t(statusView === "live" ? "statusLive" : statusView === "loading" ? "statusLoading" : statusView === "reconnecting" ? "statusReconnecting" : statusView === "error" ? "statusError" : "statusNotConnected")}
         </div>
       </header>
       {(replay || replayPicking) && last ? (
@@ -3000,7 +3032,7 @@ export function App() {
           <strong dir="ltr">{fmtTick(last.close, info.tickSize)}</strong>{lowLiqBadge(info)}
           <span className="pulse-live">
             {replay
-              ? `${new Date(last.time).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · ${t("replayAlertsPaused")}`
+              ? `${formatBidiDateTime(last.time, locale)} · ${t("replayAlertsPaused")}`
               : t("replayPickHint")}
           </span>
           {pulseFx}
@@ -3008,10 +3040,10 @@ export function App() {
       ) : (
       <section className={pulseExpanded ? "pulse-strip expanded" : "pulse-strip collapsed"} aria-label={t("pulse")}>
         <span className="pulse-tag">{t("pulse")}</span>
-        <strong dir="ltr">{last ? fmtTick(last.close, info.tickSize) : "—"}</strong>{lowLiqBadge(info)}
+        <strong dir="ltr" className={priceIsStale(status, tickerLive) ? "price-stale" : undefined}>{last ? fmtTick(last.close, info.tickSize) : "—"}</strong>{lowLiqBadge(info)}
         {currentTicker && <span dir="ltr" className={currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}>{currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%</span>}
         <button type="button" className="pulse-toggle" aria-expanded={pulseExpanded} aria-label={t(pulseExpanded ? "pulseCollapse" : "pulseExpand")} onClick={() => setPulseExpanded((v) => !v)}>{pulseExpanded ? "▴" : "▾"}</button>
-        <span className="pulse-live">{status === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance")) : status === "not-connected" ? t("feedNotConnected") : status === "reconnecting" ? t("reconnecting") : t("loading")}</span>
+        <span className="pulse-live">{statusView === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance")) : statusView === "not-connected" ? t("feedNotConnected") : statusView === "reconnecting" ? t("staleFeed") : t("loading")}</span>
         <span
           className={pulseAvg === null ? "pulse-mood" : pulseAvg >= 0 ? "chg-up" : "chg-down"}
           title={t("avgTitle")}
@@ -4055,7 +4087,7 @@ export function App() {
             </button>
             <button
               className={alertsOpen ? "rail-btn on alerts-rail-btn" : "rail-btn alerts-rail-btn"}
-              onClick={() => { if (wideViewport) openDock("alerts"); else { setAlertsOpen((o) => !o); setOpenPanel(null); } }}
+              onClick={() => { if (wideViewport) openDock("alerts"); else togglePhonePanel("alerts"); }}
               aria-expanded={alertsOpen}
               aria-label={t("alertsActiveAria", { n: activeAlertCount })}
               title={t("freeAlerts")}
@@ -4458,7 +4490,7 @@ export function App() {
             symbolLabel={info.label}
             currentPrice={!replay && info.pair && liveLast ? liveLast.close : null}
             replayPaused={replay !== null}
-            streamDown={!tickerLive}
+            streamDown={priceIsStale(status, tickerLive) || status === "error"}
             hlines={drawings
               .filter((d) => d.kind === "hline" && !d.hidden)
               .map((d) => ({ id: d.id, price: d.a.price, text: d.text }))}
@@ -4495,16 +4527,16 @@ export function App() {
         </nav>
       )}
       <div className="status-strip" role="status">
-        <span className={`status-feed status-${replay ? "replay" : status}`}>
+        <span className={`status-feed status-${replay ? "replay" : statusView}`}>
           <span className="dot" />
-          {replay ? "REPLAY" : status === "live"
+          {replay ? "REPLAY" : statusView === "live"
             ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance"))
-            : status === "not-connected" ? t("feedNotConnected")
-            : status === "reconnecting" ? t("reconnecting") : t("loading")}
+            : statusView === "not-connected" ? t("feedNotConnected")
+            : statusView === "reconnecting" ? t("staleFeed") : t("loading")}
         </span>
-        <span className="status-ohlc" dir="ltr">
+        <span className="status-ohlc">
           {hoverCandle
-            ? `${new Date(hoverCandle.time).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}  O ${fmtTick(hoverCandle.open, info.tickSize)}  H ${fmtTick(hoverCandle.high, info.tickSize)}  L ${fmtTick(hoverCandle.low, info.tickSize)}  C ${fmtTick(hoverCandle.close, info.tickSize)}  ${hoverCandle.open ? `${(((hoverCandle.close - hoverCandle.open) / hoverCandle.open) * 100).toFixed(2)}%` : ""}`
+            ? `${formatBidiDateTime(hoverCandle.time, locale)}  O ${fmtTick(hoverCandle.open, info.tickSize)}  H ${fmtTick(hoverCandle.high, info.tickSize)}  L ${fmtTick(hoverCandle.low, info.tickSize)}  C ${fmtTick(hoverCandle.close, info.tickSize)}  ${hoverCandle.open ? `${(((hoverCandle.close - hoverCandle.open) / hoverCandle.open) * 100).toFixed(2)}%` : ""}`
             : ""}
         </span>
         {nearest && nearestNear && (
@@ -4523,14 +4555,13 @@ export function App() {
               aria-pressed={activeRange === r.id}
               title={`${t("rangeLabel")} ${r.id}`}
               onClick={() => applyRangePreset(r.id)}>
-              {r.id}
+              {r.id === "All" ? t("allTimeframes") : r.id}
             </button>
           ))}
         </span>
         {rangeNote && <span className="status-range-note" role="status">{rangeNote}</span>}
         <span className="status-right">
           <span>{drawings.length === 1 ? t("statusDrawingOne") : t("statusDrawings", { n: drawings.length })}</span>
-          <span>{t("statusTimezone")}</span>
           <button className="status-link" onClick={() => openLegal("privacy")}>{t("privacy")}</button>
           <button className="status-link" onClick={() => openLegal("terms")}>{t("terms")}</button>
           <button className="status-link" aria-label={t("language")}

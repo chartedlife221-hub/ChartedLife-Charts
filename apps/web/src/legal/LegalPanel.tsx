@@ -23,7 +23,7 @@ export function LegalPanel({ doc, lang, onClose, onSwitch }: {
           <h3>{doc === "privacy" ? t("privacyPolicy") : t("termsOfUse")}</h3>
           <button className="panel-close" aria-label={t("close")} onClick={onClose}>✕</button>
         </div>
-        <p className="legal-updated">{t("legalUpdated")}</p>
+        <p className="legal-updated" dir="auto"><bdi>{t("legalUpdated")}</bdi></p>
         {doc === "privacy" ? <Privacy t={t} /> : <Terms t={t} />}
         <div className="legal-actions">
           <button className="option" onClick={() => onSwitch(doc === "privacy" ? "terms" : "privacy")}>

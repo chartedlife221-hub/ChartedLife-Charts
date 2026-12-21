@@ -8,12 +8,12 @@ const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
 const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
 
-describe("v0.30.2 repair wiring", () => {
+describe("v0.30.3 repair wiring", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.2");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.2");
-    expect(readme).toContain("v0.30.2 beta");
-    expect(changelog).toContain("## v0.30.2");
+    expect(makeT("en")("appVersion")).toContain("v0.30.3");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.3");
+    expect(readme).toContain("v0.30.3 beta");
+    expect(changelog).toContain("## v0.30.3");
   });
   it("ratio/compare, custom interval, persistent data window", () => {
     expect(canvas).toContain("compareVisibleValues(cmp, g.start, g.end)");
