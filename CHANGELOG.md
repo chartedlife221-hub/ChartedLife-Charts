@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.27.1 — D3.1 alert-line polish (2026-12-21)
+- Active alerts are visible on the chart (both surfaces): price
+  alerts render a dashed gold line at the level with a bell badge
+  and axis price tag; trendline alerts follow their line; RSI
+  alerts render their threshold in the RSI pane (never a fake
+  price line). Off-plot alerts show an honest edge pill with
+  direction + price. Tapping/clicking a line, badge, tag or pill
+  opens Alerts (dock on desktop, sheet on phone); deleting an
+  alert removes its line immediately. Selected horizontal lines
+  also get an axis price tag.
+- Axis rhythm: price grid steps include 1.5x so spacing lands
+  ~60px (was ~40px in the audit range); time labels are
+  epoch-aligned with edge labels skipped, not clamped/displaced.
+- Alerts dock fits the frame: internal scroll with bottom
+  padding/scroll-padding, denser form — Pause/Delete row is
+  never half-clipped at 959px height.
+- Copy price closes the menu after a brief copied state and
+  restores the crosshair; crosshair reappears after a drag;
+  volume-pane hover keeps the time tag (price tag stays in the
+  price pane); button zoom/reset/realtime ease over 180ms and
+  panel/dock motion is a readable cubic-bezier (reduced-motion
+  honoured throughout).
+- Drawing toolbar is a single row on desktop, clear of the time
+  axis, description in the button title. Watchlist last-price
+  column widened (BTC unellipsised at 300px dock), Arabic Pulse
+  labels never split, and thousands commas are consistent across
+  axis/crosshair/live/header (Arabic Latin numerals).
+
 ## v0.27.0 — D3 desktop feel polish (2026-12-21)
 - Crosshair axis tags on desktop (fine pointer): price tag on the
   price axis and time tag on the time axis, centred exactly on the

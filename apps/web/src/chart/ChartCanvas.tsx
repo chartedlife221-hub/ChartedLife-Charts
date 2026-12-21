@@ -7,7 +7,9 @@ import {
   axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, hlineExtentOf, hlineSpanPx, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   chartContextActions, contextMenuPlacement, crosshairPriceTagY,
-  crosshairTimeTagX, priceGridLines, type ChartContextAction,
+  crosshairTimeTagX, priceGridLines, alertRenderLines,
+  alertLevelVisibility, alertTagTops, alignedTimeLabelIndices,
+  type ChartContextAction, type PriceAlert,
   type Anchor, type Candle, type ChartType, type ChartView, type Drawing, type DrawingKind, type Tool,
   type DrawingStyle, type IndicatorInstance, type Interval,
 } from "@chartedlife/chart-engine";
@@ -64,6 +66,13 @@ interface Props {
   onAddAlertAtPrice?: (price: number) => void;
   /** Desktop context menu: open the snapshot/share panel. */
   onSnapshot?: () => void;
+  /** Open symbol + its alerts: active alert lines render on-chart
+   *  (v0.27.1 — an alert you cannot see is an alert you cannot
+   *  trust). Deleting an alert removes its line immediately. */
+  symbol?: string;
+  alerts?: PriceAlert[];
+  /** Tap/click on an alert line, badge, tag or edge pill. */
+  onAlertLineClick?: () => void;
 }
 
 const UP = "#26a69a";
@@ -83,22 +92,40 @@ type Drag =
       range: { min: number; max: number }; priceH: number;
       lastX: number; lastY: number; lastT: number; vx: number; vy: number;
       /** Deferred selection applied only on a true tap (CLATS/empty). */
-      startT: number; pendingSelect?: string | null | undefined }
-  | { type: "price-axis"; y: number; range: { min: number; max: number } }
+      startT: number; pendingSelect?: string | null | undefined;
+      /** Tap started on an alert line: opens alerts, drag still pans. */
+      pendingAlert?: boolean }
+  | { type: "price-axis"; y: number; range: { min: number; max: number };
+      startT: number; alertTap?: boolean }
   | { type: "time-axis"; x: number; view: ChartView }
   | { type: "endpoint"; id: string; which: "a" | "b" | "c" }
   | { type: "body"; id: string; start: Anchor; orig: Drawing };
 
 const dateLocale = (lang: Language) => (lang === "ar" ? "ar-KW-u-nu-latn" : undefined);
-const fmtMagnitude = (v: number) => (v >= 100 ? v.toFixed(2) : v >= 1 ? v.toFixed(4) : v.toPrecision(4));
+/** Grouped thousands everywhere (v0.27.1): axis/crosshair/live/tags
+ *  match the header/watchlist "46,200.42" — audit found axis bare.
+ *  Arabic keeps Latin numerals + comma grouping (ar-KW-u-nu-latn). */
+const fmtMagnitude = (v: number, locale?: string) => {
+  const abs = Math.abs(v);
+  if (abs >= 100) return v.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (abs >= 1) return v.toLocaleString(locale, { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  return v.toPrecision(4);
+};
 /** Tick-size decimals when the catalog knows them, else magnitude. */
-const makeFmt = (decimals?: number) => decimals === undefined
-  ? fmtMagnitude
+const makeFmt = (decimals?: number, locale?: string) => decimals === undefined
+  ? (v: number) => fmtMagnitude(v, locale)
+  : (v: number) => v.toLocaleString(locale, {
+      minimumFractionDigits: decimals, maximumFractionDigits: decimals,
+    });
+/** Ungrouped for clipboard copy (paste into inputs/alerts cleanly). */
+const makeFmtRaw = (decimals?: number) => decimals === undefined
+  ? (v: number) => (Math.abs(v) >= 100 ? v.toFixed(2) : Math.abs(v) >= 1 ? v.toFixed(4) : v.toPrecision(4))
   : (v: number) => v.toFixed(decimals);
 
 export function ChartCanvas(p: Props) {
   const t = makeT(p.lang);
-  const fmt = makeFmt(p.priceDecimals);
+  const fmt = makeFmt(p.priceDecimals, dateLocale(p.lang));
+  const fmtRaw = makeFmtRaw(p.priceDecimals);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 500 });
@@ -153,8 +180,10 @@ export function ChartCanvas(p: Props) {
   // D3 desktop right-click context menu (fine pointer only; phone
   // long-press behaviour unchanged).
   const [ctxMenu, setCtxMenu] = useState<
-    { x: number; y: number; price: number; time: number } | null>(null);
+    { x: number; y: number; price: number; time: number;
+      hx: number; hy: number } | null>(null);
   const [ctxCopied, setCtxCopied] = useState(false);
+  const ctxCopyTimer = useRef<number | null>(null);
   const ctxMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!ctxMenu) return;
@@ -340,6 +369,13 @@ export function ChartCanvas(p: Props) {
     }
     const g = geom();
     const last = p.candles.at(-1)!;
+    // v0.27.1 alert lines: active alerts on this symbol render as
+    // dashed lines + bell badge + axis tag (both surfaces — trust).
+    // Hidden in replay (evaluation paused there, honest). RSI
+    // thresholds render in the RSI pane, never as a fake price line.
+    const alertLines = p.replayMode ? []
+      : alertRenderLines(p.alerts ?? [], p.symbol ?? "", now);
+    const ALERT_COLOR = "#f0b90b";
     const chartType = p.chartType ?? "candles";
     const display = chartType === "heikin" ? heikinAshi(p.candles) : p.candles;
     const lastY = priceToY(g.scale, last.close);
@@ -961,7 +997,71 @@ export function ChartCanvas(p: Props) {
     }
     for (const d of p.drawings) if (!d.hidden) drawOne(d, false);
     if (draft) drawOne(draft, true);
+    // Alert lines above drawings (they are live commitments), still
+    // price-pane clipped; badges/tags/edge pills paint later.
+    for (const line of alertLines) {
+      if (line.kind === "rsi") continue;
+      ctx.save();
+      ctx.strokeStyle = ALERT_COLOR;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      if (line.kind === "trendline" && line.trendline) {
+        const A = xyOf(g, line.trendline.a);
+        const B = xyOf(g, line.trendline.b);
+        const slope = B.x === A.x ? 0 : (B.y - A.y) / (B.x - A.x);
+        ctx.moveTo(0, A.y - slope * A.x);
+        ctx.lineTo(g.plotW, A.y + slope * (g.plotW - A.x));
+      } else {
+        const y = priceToY(g.scale, line.price);
+        ctx.moveTo(0, y); ctx.lineTo(g.plotW, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.restore(); // end drawings price-pane clip
+    // Bell badges at the right end of each on-plot alert line.
+    for (const line of alertLines) {
+      if (line.kind === "rsi") continue;
+      const y = priceToY(g.scale, line.price);
+      if (y < 10 || y > g.priceH - 10) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(g.plotW - 14, y, 9, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(11,14,19,.92)"; ctx.fill();
+      ctx.strokeStyle = ALERT_COLOR; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.font = "9px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("🔔", g.plotW - 14, y + 3.5);
+      ctx.restore();
+    }
+    // RSI alert threshold in its pane (matching period preferred).
+    for (const line of alertLines) {
+      if (line.kind !== "rsi" || line.rsiThreshold === undefined) continue;
+      const paneIdx = g.panes.findIndex((i) => i.kind === "rsi"
+        && (i.params.period ?? 14) === (line.rsiPeriod ?? 14));
+      const idx = paneIdx >= 0 ? paneIdx
+        : g.panes.findIndex((i) => i.kind === "rsi");
+      if (idx < 0) continue; // no RSI pane: no fake price line
+      const top = g.priceH + g.volH + idx * g.paneH;
+      const y = top + g.paneH - (line.rsiThreshold / 100) * g.paneH;
+      ctx.save();
+      ctx.strokeStyle = ALERT_COLOR; ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 1.2; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(g.plotW, y); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      const label = `🔔 RSI ${line.rsiThreshold}`;
+      ctx.font = "600 10px system-ui, sans-serif";
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = "rgba(11,14,19,.92)";
+      ctx.beginPath();
+      ctx.roundRect(g.plotW - w - 4, y - 9, w, 18, 4); ctx.fill();
+      ctx.strokeStyle = ALERT_COLOR; ctx.stroke();
+      ctx.fillStyle = ALERT_COLOR; ctx.textAlign = "center";
+      ctx.fillText(label, g.plotW - w / 2 - 4, y + 3.5);
+      ctx.restore();
+    }
 
     // Select shown labels at their exact anchors. Deterministic
     // priority order (user label/text 6 alwaysShow > user price/vline
@@ -1028,7 +1128,7 @@ export function ChartCanvas(p: Props) {
     ctx.fillStyle = TEXT;
     for (const price of gridPrices) {
       const ay = priceToY(g.scale, price) + 4;
-      if (ay < 54) continue; // top label sits behind the pill row
+      if (ay < 12) continue; // only the truly clipped top label
       if (ay > feedYPre - 2 && ay < feedYPre + stackH + 6) continue;
       ctx.fillText(fmt(price), g.plotW + 8, ay);
     }
@@ -1051,7 +1151,12 @@ export function ChartCanvas(p: Props) {
     const tzReserve = 50 + ctx.measureText(tzLabel).width + 10;
     const timeCandidates: { x: number; w: number; label: string; day: number }[] = [];
     let lastLabelDay = -1;
-    for (let i = g.start; i < g.end; i += labelEvery) {
+    // Epoch-aligned cadence (v0.27.1): regular rhythm while panning,
+    // edge labels skipped instead of clamped/displaced.
+    const labelIndices = alignedTimeLabelIndices(
+      p.candles.map((c) => c.time), INTERVAL_MS[p.interval],
+      labelEvery, g.start, g.end);
+    for (const i of labelIndices) {
       const c = p.candles[i];
       if (!c) continue;
       const d = new Date(c.time);
@@ -1062,9 +1167,10 @@ export function ChartCanvas(p: Props) {
         : (withDate ? `${d.toLocaleDateString(dateLocale(p.lang), { month: "short", day: "numeric" })} · ` : "") +
           d.toLocaleTimeString(dateLocale(p.lang), { hour: "2-digit", minute: "2-digit" });
       const w = ctx.measureText(label).width;
-      const x = Math.max(tzReserve, Math.min(g.xForIndex(i) - w / 2, g.plotW - w - 4));
-      timeCandidates.push({ x, w, label, day });
+      const x = g.xForIndex(i) - w / 2;
       lastLabelDay = day;
+      if (x < tzReserve || x + w > g.plotW - 4) continue;
+      timeCandidates.push({ x, w, label, day });
     }
     ctx.fillStyle = TEXT;
     for (const t of filterSpacedLabels(timeCandidates, 8))
@@ -1081,19 +1187,23 @@ export function ChartCanvas(p: Props) {
     // Hidden on leave (hover null) and for touch (coarse pointer).
     const fineHover = typeof window !== "undefined"
       && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    // Price tag only inside the price pane; time tag also over
+    // volume/indicator panes (v0.27.1 — volume hover dropped both).
     if (desktopFrame && fineHover && hover && p.tool === "cursor"
-        && hover.x <= g.plotW && hover.y <= g.priceH) {
+        && hover.x <= g.plotW && hover.y <= g.plotH - TIME_AXIS_H) {
       const tag = axisTagRect(g.plotW, g.axisW);
-      const py = crosshairPriceTagY(hover.y, g.priceH, 20);
-      ctx.fillStyle = "#2a3446";
-      ctx.beginPath(); ctx.roundRect(tag.x, py, tag.w, 20, 4); ctx.fill();
-      ctx.strokeStyle = "rgba(240,185,11,.55)"; ctx.stroke();
-      ctx.fillStyle = "#e8eef6";
-      ctx.font = "bold 11.5px system-ui, sans-serif";
-      if (ctx.measureText(fmt(hover.price)).width > g.axisW - 10)
-        ctx.font = "bold 10px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(fmt(hover.price), tag.x + tag.w / 2, py + 14);
+      if (hover.y <= g.priceH) {
+        const py = crosshairPriceTagY(hover.y, g.priceH, 20);
+        ctx.fillStyle = "#2a3446";
+        ctx.beginPath(); ctx.roundRect(tag.x, py, tag.w, 20, 4); ctx.fill();
+        ctx.strokeStyle = "rgba(240,185,11,.55)"; ctx.stroke();
+        ctx.fillStyle = "#e8eef6";
+        ctx.font = "bold 11.5px system-ui, sans-serif";
+        if (ctx.measureText(fmt(hover.price)).width > g.axisW - 10)
+          ctx.font = "bold 10px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(fmt(hover.price), tag.x + tag.w / 2, py + 14);
+      }
       const hoverCandleT = p.candles[hover.index];
       if (hoverCandleT) {
         const d = new Date(hoverCandleT.time);
@@ -1109,6 +1219,65 @@ export function ChartCanvas(p: Props) {
         ctx.fillStyle = "#e8eef6";
         ctx.fillText(label, tx + tw / 2, g.plotH - 7);
       }
+      ctx.textAlign = "left";
+      ctx.font = "11.5px system-ui, sans-serif";
+    }
+
+    // Alert axis tags + selected hline tag (v0.27.1): exact line y,
+    // shifted only to clear the live-chip stack / each other.
+    // Off-plot alerts get an edge pill with direction + price —
+    // never a clamped line pretending to be at the edge.
+    {
+      const tagEntries: { y: number; text: string; color: string }[] = [];
+      let edgeTop = 0; let edgeBottom = 0;
+      for (const line of alertLines) {
+        if (line.kind === "rsi") continue;
+        const vis = alertLevelVisibility(line.price, g.scale.min, g.scale.max);
+        if (vis === "on") {
+          tagEntries.push({ y: priceToY(g.scale, line.price),
+            text: fmt(line.price), color: ALERT_COLOR });
+        } else {
+          const label = `🔔 ${vis === "above" ? "↑" : "↓"} ${fmt(line.price)}`;
+          ctx.save();
+          ctx.font = "600 10.5px system-ui, sans-serif";
+          const w = ctx.measureText(label).width + 14;
+          const slot = vis === "above" ? edgeTop++ : edgeBottom++;
+          const y = vis === "above" ? 6 + slot * 24
+            : g.priceH - 26 - slot * 24;
+          ctx.fillStyle = "rgba(11,14,19,.92)";
+          ctx.beginPath();
+          ctx.roundRect(g.plotW - w - 6, y, w, 20, 10); ctx.fill();
+          ctx.strokeStyle = ALERT_COLOR; ctx.lineWidth = 1.2; ctx.stroke();
+          ctx.fillStyle = ALERT_COLOR; ctx.textAlign = "center";
+          ctx.fillText(label, g.plotW - w / 2 - 6, y + 14);
+          ctx.restore();
+        }
+      }
+      const selHline = p.drawings.find((d) =>
+        d.id === p.selectedId && d.kind === "hline" && !d.hidden);
+      if (selHline && selHline.a.price >= g.scale.min
+          && selHline.a.price <= g.scale.max) {
+        tagEntries.push({ y: priceToY(g.scale, selHline.a.price),
+          text: fmt(selHline.a.price),
+          color: drawingStyle(selHline).color });
+      }
+      const tops = alertTagTops(tagEntries.map((e) => e.y), g.priceH,
+        { top: stackTopPre, bottom: stackTopPre + stackH });
+      tagEntries.forEach((entry, i) => {
+        const tag = axisTagRect(g.plotW, g.axisW);
+        ctx.save();
+        ctx.fillStyle = "rgba(11,14,19,.94)";
+        ctx.beginPath();
+        ctx.roundRect(tag.x, tops[i]!, tag.w, 20, 4); ctx.fill();
+        ctx.strokeStyle = entry.color; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = entry.color;
+        ctx.font = "bold 11px system-ui, sans-serif";
+        if (ctx.measureText(entry.text).width > g.axisW - 8)
+          ctx.font = "bold 9.5px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(entry.text, tag.x + tag.w / 2, tops[i]! + 14);
+        ctx.restore();
+      });
       ctx.textAlign = "left";
       ctx.font = "11.5px system-ui, sans-serif";
     }
@@ -1210,7 +1379,7 @@ export function ChartCanvas(p: Props) {
         handle(A.x, priceToY(g.scale, defaultPositionStop(draft.kind, draft.a.price, draft.b.price)), true);
       }
     }
-  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, p.showSessions, p.priceDecimals, size, view.visible, xyOf]);
+  }, [draft, flash, geom, hover, now, p.candles, p.drawings, p.overlay, p.interval, p.selectedId, p.indicators, p.style, p.tool, p.feedStatus, p.replayMode, p.lang, p.chartType, p.showSessions, p.priceDecimals, p.alerts, p.symbol, size, view.visible, xyOf]);
 
   // ---- interaction -----------------------------------------------------
   const localPos = (e: React.PointerEvent) => {
@@ -1249,6 +1418,52 @@ export function ChartCanvas(p: Props) {
 
   const pickDrawing = (x: number, y: number): Drawing | null =>
     pickFrom(p.drawings, x, y) ?? pickFrom(p.overlay ?? [], x, y);
+
+  /** Tap target: alert line/badge/tag/edge pill/RSI threshold.
+   *  Generous radius on touch, precise with a mouse. */
+  const alertHit = (x: number, y: number): boolean => {
+    if (p.replayMode || !p.onAlertLineClick) return false;
+    const lines = alertRenderLines(p.alerts ?? [], p.symbol ?? "", Date.now());
+    if (lines.length === 0) return false;
+    const g = geom();
+    const tol = window.matchMedia("(pointer: coarse)").matches ? 16 : 10;
+    let edgeTop = 0; let edgeBottom = 0;
+    for (const line of lines) {
+      if (line.kind === "rsi") {
+        if (line.rsiThreshold === undefined) continue;
+        const paneIdx = g.panes.findIndex((i) => i.kind === "rsi"
+          && (i.params.period ?? 14) === (line.rsiPeriod ?? 14));
+        const idx = paneIdx >= 0 ? paneIdx
+          : g.panes.findIndex((i) => i.kind === "rsi");
+        if (idx < 0) continue;
+        const top = g.priceH + g.volH + idx * g.paneH;
+        const ly = top + g.paneH - (line.rsiThreshold / 100) * g.paneH;
+        if (x <= g.plotW && Math.abs(y - ly) <= tol) return true;
+        continue;
+      }
+      const ly = priceToY(g.scale, line.price);
+      const vis = alertLevelVisibility(line.price, g.scale.min, g.scale.max);
+      if (vis !== "on") {
+        const slot = vis === "above" ? edgeTop++ : edgeBottom++;
+        const py = vis === "above" ? 6 + slot * 24 : g.priceH - 26 - slot * 24;
+        if (x >= g.plotW - 150 && x <= g.plotW && y >= py - 4 && y <= py + 24)
+          return true;
+        continue;
+      }
+      // Axis tag (right of plot) or bell badge / line inside plot.
+      if (x > g.plotW && Math.abs(y - ly) <= tol + 4) return true;
+      if (x > g.plotW) continue;
+      if (line.kind === "trendline" && line.trendline) {
+        const A = xyOf(g, line.trendline.a);
+        const B = xyOf(g, line.trendline.b);
+        const slope = B.x === A.x ? 0 : (B.y - A.y) / (B.x - A.x);
+        const dist = distanceToSegment(x, y, 0, A.y - slope * A.x,
+          g.plotW, A.y + slope * (g.plotW - A.x));
+        if (dist <= tol) return true;
+      } else if (Math.abs(y - ly) <= tol) return true;
+    }
+    return false;
+  };
 
   const pickFrom = (list: readonly Drawing[], x: number, y: number): Drawing | null => {
     const g = geom();
@@ -1350,17 +1565,51 @@ export function ChartCanvas(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.replayMode]);
 
+  // Eased view transitions for button zoom/reset (v0.27.1: audit
+  // found snap-only motion). Wheel/pinch stay direct (continuous
+  // input), reduced-motion is instant.
+  const viewAnimRef = useRef<number | null>(null);
+  const animateViewTo = useCallback((
+    target: ChartView, targetRange: { min: number; max: number } | null,
+  ) => {
+    if (viewAnimRef.current != null) cancelAnimationFrame(viewAnimRef.current);
+    viewAnimRef.current = null;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setView(target); setManualRange(targetRange); return;
+    }
+    const fromView = view;
+    const fromRange = manualRange;
+    const t0 = performance.now();
+    const DURATION = 180;
+    const frame = (t: number) => {
+      const k = Math.min(1, (t - t0) / DURATION);
+      const ease = 1 - (1 - k) ** 3;
+      setView({
+        visible: fromView.visible + (target.visible - fromView.visible) * ease,
+        endOffset: fromView.endOffset + (target.endOffset - fromView.endOffset) * ease,
+      });
+      if (fromRange && targetRange) {
+        setManualRange({
+          min: fromRange.min + (targetRange.min - fromRange.min) * ease,
+          max: fromRange.max + (targetRange.max - fromRange.max) * ease,
+        });
+      } else if (k >= 1) setManualRange(targetRange);
+      viewAnimRef.current = k < 1 ? requestAnimationFrame(frame) : null;
+    };
+    viewAnimRef.current = requestAnimationFrame(frame);
+  }, [view, manualRange]);
+
   const resetView = useCallback(() => {
     stopInertia();
     viewTouchedRef.current = false;
-    setView(defaultView(size.w));
-    setManualRange(null);
-  }, [size.w, stopInertia]);
+    animateViewTo(defaultView(size.w), null);
+  }, [size.w, stopInertia, animateViewTo]);
 
-  const zoomBy = useCallback((factor: number, frac = 0.85) => {
+  const zoomBy = useCallback((factor: number, frac = 0.85, animate = false) => {
     viewTouchedRef.current = true;
-    setView((v) => zoomView(v, factor, frac, p.candles.length));
-  }, [p.candles.length]);
+    if (animate) animateViewTo(zoomView(view, factor, frac, p.candles.length), manualRange);
+    else setView((v) => zoomView(v, factor, frac, p.candles.length));
+  }, [p.candles.length, animateViewTo, view, manualRange]);
 
   const placeDraft = (dft: Draft) => {
     const g = geom();
@@ -1392,7 +1641,8 @@ export function ChartCanvas(p: Props) {
     p.onToolChange("cursor");
   };
 
-  const startPan = (x: number, y: number, pendingSelect?: string | null | undefined): Drag => {
+  const startPan = (x: number, y: number, pendingSelect?: string | null | undefined):
+    Extract<Drag, { type: "pan" }> => {
     const g = geom();
     return { type: "pan", x, y, view, moved: false,
       range: { min: g.scale.min, max: g.scale.max }, priceH: Math.max(1, g.priceH),
@@ -1403,6 +1653,8 @@ export function ChartCanvas(p: Props) {
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button === 2) return; // context menu owns right-click
     stopInertia();
+    if (viewAnimRef.current != null) cancelAnimationFrame(viewAnimRef.current);
+    viewAnimRef.current = null;
     const { x, y } = localPos(e);
     pointersRef.current.set(e.pointerId, { x, y });
     canvasRef.current?.setPointerCapture(e.pointerId);
@@ -1431,7 +1683,9 @@ export function ChartCanvas(p: Props) {
 
     // Axis drags (TradingView style), cursor tool only.
     if (p.tool === "cursor" && x > g.plotW) {
-      dragRef.current = { type: "price-axis", y, range: { min: g.scale.min, max: g.scale.max } };
+      dragRef.current = { type: "price-axis", y,
+        range: { min: g.scale.min, max: g.scale.max },
+        startT: performance.now(), alertTap: alertHit(x, y) };
       return;
     }
     if (p.tool === "cursor" && y > plotH - TIME_AXIS_H) {
@@ -1491,6 +1745,11 @@ export function ChartCanvas(p: Props) {
       } else {
         dragRef.current = startPan(x, y);
       }
+    } else if (!picked && alertHit(x, y)) {
+      // Alert line tap opens alerts; a drag from it still pans.
+      const drag = startPan(x, y);
+      drag.pendingAlert = true;
+      dragRef.current = drag;
     } else {
       // CLATS mark or empty chart: defer selection to pointer-up.
       // A drag/pan starting on a mark must never pop its explanation;
@@ -1626,13 +1885,26 @@ export function ChartCanvas(p: Props) {
     const drag = dragRef.current;
     dragRef.current = null;
     p.onDraggingChange?.(false);
-    if (drag?.type === "pan" && drag.pendingSelect !== undefined &&
+    // Crosshair reappears after a drag without waiting for the next
+    // move (v0.27.1 audit defect), fine pointer only.
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      const g = geom();
+      setHover({ x, y, index: Math.round(g.indexForX(x)),
+        price: yToPrice(g.scale, y) });
+    }
+    if (drag?.type === "pan" && drag.pendingAlert &&
+        isTapGesture(x - drag.x, y - drag.y, performance.now() - drag.startT)) {
+      p.onAlertLineClick?.();
+    } else if (drag?.type === "price-axis" && drag.alertTap &&
+        isTapGesture(0, y - drag.y, performance.now() - drag.startT)) {
+      p.onAlertLineClick?.();
+    } else if (drag?.type === "pan" && drag.pendingSelect !== undefined &&
         isTapGesture(x - drag.x, y - drag.y, performance.now() - drag.startT)) {
       p.onSelect(drag.pendingSelect);
     }
     // Inertia: a flick keeps gliding and settles, TradingView-style.
     if (drag?.type === "pan" && drag.moved &&
-        Math.hypot(drag.vx, drag.vy) > 0.08 &&
+        Math.hypot(drag.vx, drag.vy) > 0.04 &&
         !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const g = geom();
       let vx = drag.vx; let vy = drag.vy;
@@ -1743,15 +2015,29 @@ export function ChartCanvas(p: Props) {
     const anchor = anchorAt(x, y);
     const placed = contextMenuPlacement(x, y, size.w, size.h, 232, 196, g.axisW);
     setCtxCopied(false);
-    setCtxMenu({ ...placed, price: anchor.price, time: anchor.time });
+    setCtxMenu({ ...placed, price: anchor.price, time: anchor.time, hx: x, hy: y });
   };
   const runCtxAction = (action: ChartContextAction) => {
     if (!ctxMenu) return;
     const { price, time } = ctxMenu;
     if (action === "copyPrice") {
-      void navigator.clipboard?.writeText(fmt(price))
-        .then(() => setCtxCopied(true)).catch(() => setCtxMenu(null));
-      return; // stay open briefly showing the copied state
+      const { hx, hy } = ctxMenu;
+      void navigator.clipboard?.writeText(fmtRaw(price))
+        .then(() => {
+          setCtxCopied(true);
+          // Brief copied state, then close + restore crosshair at
+          // the click point (audit: menu hung open, crosshair gone).
+          if (ctxCopyTimer.current != null)
+            window.clearTimeout(ctxCopyTimer.current);
+          ctxCopyTimer.current = window.setTimeout(() => {
+            setCtxMenu(null);
+            const g = geom();
+            setHover({ x: hx, y: hy,
+              index: Math.round(g.indexForX(hx)),
+              price: yToPrice(g.scale, hy) });
+          }, 650);
+        }).catch(() => setCtxMenu(null));
+      return;
     }
     setCtxMenu(null);
     if (action === "alert") p.onAddAlertAtPrice?.(price);
@@ -1766,9 +2052,8 @@ export function ChartCanvas(p: Props) {
       p.onSelect(d.id);
     } else if (action === "reset") {
       stopInertia();
-      setView((v) => ({ ...defaultView(size.w), visible: v.visible }));
       viewTouchedRef.current = false;
-      setManualRange(null);
+      animateViewTo({ ...defaultView(size.w), visible: view.visible }, null);
     } else if (action === "snapshot") p.onSnapshot?.();
   };
   const ctxLabel = (action: ChartContextAction): string =>
@@ -1883,15 +2168,14 @@ export function ChartCanvas(p: Props) {
         </div>
       )}
       <div className="chart-controls" style={{ bottom: controlsBottom }}>
-        <button aria-label={t("zoomIn")} title={t("zoomIn")} onClick={() => zoomBy(0.7)}><Icon name="plus" /></button>
-        <button aria-label={t("zoomOut")} title={t("zoomOut")} onClick={() => zoomBy(1.43)}><Icon name="minus" /></button>
+        <button aria-label={t("zoomIn")} title={t("zoomIn")} onClick={() => zoomBy(0.7, 0.85, true)}><Icon name="plus" /></button>
+        <button aria-label={t("zoomOut")} title={t("zoomOut")} onClick={() => zoomBy(1.43, 0.85, true)}><Icon name="minus" /></button>
         <button aria-label={t("resetView")} title={t("resetView")} onClick={resetView}><Icon name="reset" /></button>
       </div>
       {awayFromRealtime && (
         <button className="realtime-btn" style={{ bottom: controlsBottom + 48 }} onClick={() => {
           stopInertia();
-          setView((v) => ({ ...v, endOffset: 0 }));
-          setManualRange(null);
+          animateViewTo({ ...view, endOffset: 0 }, null);
         }}>
           {view.endOffset > 0.5 ? t("goRealtime") : t("autoScale")}
         </button>

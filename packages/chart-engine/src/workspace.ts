@@ -304,10 +304,12 @@ export function defaultDockTab(
  *  derive from this constant — never reserve it twice. */
 export const DOCK_WIDTH_PX = 300;
 /** Watchlist dock row column budget inside the 300px dock:
- *  padding 8+8, symbol flexible (min 72), last 58, % 50, spark 40,
- *  remove 24, gaps 6x3. Fixed sum 214, leaving 94px for symbol. */
+ *  padding 8+8, symbol flexible (min 72), last 70, % 50, spark 34,
+ *  remove 24, gaps 6x3. Fixed sum 212, leaving 88px for symbol.
+ *  v0.27.1: last widened 58->70 (BTC "46,037.12" ellipsised at
+ *  13px semibold tabular ≈65px), spark narrowed 40->34. */
 export const DOCK_WATCH_COLUMNS = {
-  padding: 8, symbolMin: 72, last: 58, change: 50, spark: 40,
+  padding: 8, symbolMin: 72, last: 70, change: 50, spark: 34,
   remove: 24, gap: 6,
 } as const;
 export function dockWatchSymbolPx(dockWidthPx: number = DOCK_WIDTH_PX): number {
@@ -376,7 +378,10 @@ export function priceGridLines(
   const mag = 10 ** Math.floor(Math.log10(rawStep));
   let step = mag;
   let bestErr = Infinity;
-  for (const m of [1, 2, 2.5, 5, 10]) {
+  // 1.5 included (v0.27.1): with only 1/2/2.5/5 the audit range
+  // (1700 over ~800px) forced 100-steps at ~40px spacing; a 150
+  // step lands ~60-70px, closest to target without sparse 200s.
+  for (const m of [1, 1.5, 2, 2.5, 5, 10]) {
     const candidate = m * mag;
     const spacing = (candidate / range) * priceH;
     const err = Math.abs(spacing - targetPx);
@@ -415,4 +420,34 @@ export function contextMenuPlacement(
   if (top + menuH > wrapH - 8) top = y - menuH;
   top = Math.max(8, Math.min(top, Math.max(8, wrapH - menuH - 8)));
   return { x: left, y: top };
+}
+
+/* ---- D3.1 polish (v0.27.1) --------------------------------------- */
+/**
+ * Time-axis label indices on a regular cadence aligned to epoch
+ * multiples of intervalMs*labelEvery, so panning never changes the
+ * rhythm and edge labels are skipped (not clamped into a displaced
+ * first/last label that then eats its neighbour — audit defect).
+ */
+export function alignedTimeLabelIndices(
+  times: readonly number[], intervalMs: number, labelEvery: number,
+  start: number, end: number,
+): number[] {
+  const every = Math.max(1, Math.trunc(labelEvery));
+  const span = intervalMs * every;
+  if (!(span > 0)) return [];
+  const out: number[] = [];
+  const from = Math.max(0, start);
+  // Seed with the bucket before the window so the first label is
+  // bucket-aligned, never the (unaligned) window start itself.
+  let lastBucket = from > 0 ? Math.floor(times[from - 1]! / span)
+    : Math.floor(times[from]! / span) - (times[from]! % span === 0 ? 1 : 0);
+  for (let i = from; i < Math.min(times.length, end); i++) {
+    const bucket = Math.floor(times[i]! / span);
+    if (bucket !== lastBucket) {
+      out.push(i);
+      lastBucket = bucket;
+    }
+  }
+  return out;
 }

@@ -2778,6 +2778,12 @@ export function App() {
               onAddAlertAtPrice={(price) =>
                 createLevelAlert(price, t("alertFromChart"))}
               onSnapshot={() => { setShareOpen(true); setOpenPanel(null); }}
+              symbol={symbol}
+              alerts={alerts}
+              onAlertLineClick={() => {
+                if (wideViewport) openDock("alerts");
+                else { setAlertsOpen(true); setOpenPanel(null); }
+              }}
             />
           ) : (
             <div className="empty">
@@ -3231,6 +3237,9 @@ export function App() {
                 chartType={chartType}
                 showSessions={showSessions}
                 priceDecimals={tickSizeDecimals(info2.tickSize)}
+                symbol={symbol2}
+                alerts={alerts}
+                onAlertLineClick={() => openDock("alerts")}
               />
             ) : (
               <div className="empty">

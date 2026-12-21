@@ -5,7 +5,7 @@ import {
   dockTabBudgetPx, priceGridLines,
 } from "../src/workspace.js";
 
-describe("v0.27.0 D3 feel polish logic", () => {
+describe("v0.27.1 D3 feel polish logic", () => {
   it("dock tab budget: full Watchlist label fits the 300px dock", () => {
     expect(dockTabBudgetPx()).toBe(0);
     const tabs = Object.values(DOCK_TAB_WIDTHS).reduce((a, b) => a + b, 0);

@@ -31,7 +31,7 @@ describe("v0.26.1 D2.1 repair logic", () => {
     const fixed = c.padding * 2 + c.last + c.change + c.spark
       + c.remove + c.gap * 3;
     expect(fixed + dockWatchSymbolPx()).toBe(DOCK_WIDTH_PX);
-    expect(dockWatchSymbolPx()).toBe(94);
+    expect(dockWatchSymbolPx()).toBe(88);
     expect(dockWatchSymbolPx()).toBeGreaterThanOrEqual(c.symbolMin);
   });
 

@@ -302,3 +302,95 @@ export function rearmAlert(alert: PriceAlert): PriceAlert {
   const { triggeredAt: _t, triggerPrice: _p, expired: _e, expiresAt: _x, ...rest } = alert;
   return { ...rest, state: "active" };
 }
+
+/* ---- Alert line rendering model (v0.27.1 D3.1) ------------------- */
+/**
+ * What the chart draws for one active alert on the open symbol.
+ * Price conditions (above/below/touch/cross/pct) are a dashed line
+ * at the resolved level; trendline follows its copied anchors
+ * (value at `now` for the axis tag); RSI has no price level — its
+ * threshold belongs in the RSI pane, never faked as a price line
+ * at the creation reference.
+ */
+export interface AlertRenderLine {
+  id: string;
+  condition: AlertCondition;
+  kind: "level" | "trendline" | "rsi";
+  /** Level for level/trendline (trendline = value at now); NaN for RSI. */
+  price: number;
+  trendline?: TrendlineAlertRef;
+  rsiPeriod?: number;
+  rsiThreshold?: number;
+  rsiDirection?: "above" | "below";
+}
+
+export function alertRenderLines(
+  alerts: readonly PriceAlert[], symbol: string, now: number,
+): AlertRenderLine[] {
+  const out: AlertRenderLine[] = [];
+  for (const a of alerts) {
+    if (a.symbol !== symbol || a.state !== "active") continue;
+    if (a.expiresAt !== undefined && now >= a.expiresAt) continue;
+    if (a.condition === "trendline" && a.trendline) {
+      const value = trendlineValueAt(a.trendline.a, a.trendline.b, now);
+      if (value === null || !(value > 0)) continue;
+      out.push({
+        id: a.id, condition: a.condition, kind: "trendline",
+        price: value, trendline: a.trendline,
+      });
+    } else if (a.condition === "rsi") {
+      if (a.rsiThreshold === undefined) continue;
+      out.push({
+        id: a.id, condition: a.condition, kind: "rsi", price: NaN,
+        rsiPeriod: a.rsiPeriod ?? 14, rsiThreshold: a.rsiThreshold,
+        rsiDirection: a.rsiDirection ?? "above",
+      });
+    } else {
+      const level = alertLevel(a);
+      if (!Number.isFinite(level) || level <= 0) continue;
+      out.push({ id: a.id, condition: a.condition, kind: "level", price: level });
+    }
+  }
+  return out;
+}
+
+/** Where a level sits vs the visible price range. Off-plot alerts
+ *  get an honest edge indicator instead of a clamped fake line. */
+export function alertLevelVisibility(
+  price: number, min: number, max: number,
+): "on" | "above" | "below" {
+  if (price > max) return "above";
+  if (price < min) return "below";
+  return "on";
+}
+
+/**
+ * Axis-tag tops for alert/selected-line tags: centred on their
+ * exact line y where possible, shifted only to avoid the reserved
+ * live-chip stack and each other (min 22px separation). The line
+ * itself never moves — only its tag yields.
+ */
+export function alertTagTops(
+  ys: readonly number[], priceH: number,
+  reserved: { top: number; bottom: number } | null, tagH = 20,
+): number[] {
+  const minGap = tagH + 2;
+  const clampTop = (y: number) =>
+    Math.max(0, Math.min(Math.max(0, priceH - tagH), y - tagH / 2));
+  const order = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
+  const tops = new Array<number>(ys.length).fill(0);
+  let cursor = -Infinity;
+  for (const { y, i } of order) {
+    let top = Math.max(clampTop(y), cursor);
+    if (reserved && top < reserved.bottom && top + tagH > reserved.top) {
+      // Prefer below the live stack; above only if below overflows.
+      top = reserved.bottom + 2;
+      if (top + tagH > priceH) top = reserved.top - minGap;
+      top = Math.max(top, cursor);
+    }
+    top = Math.min(top, Math.max(0, priceH - tagH));
+    tops[i] = top;
+    cursor = top + minGap;
+  }
+  return tops;
+}

@@ -2422,3 +2422,77 @@ header{overflow:visible}
   .topbar-ghost,.tf-seg-btn,.dock-tab,.rail-btn,.sort-item,
   .chart-ctx-menu button,.chart-controls{transition:none}
 }
+
+/* v0.27.1 D3.1 alert-line polish (desktop >=900px unless noted).
+   Alert lines are canvas; this layer fixes dock height fit,
+   watchlist last-price column, toolbar single row, motion feel. */
+@media(min-width:900px){
+  /* Dock panels fit the frame exactly: internal scroll with bottom
+     padding/scroll-padding so the last row (Pause/Delete) is never
+     half-clipped at the fold (audit defect at 959px height). */
+  .app.dock-open .watchlist-drawer,.app.dock-open .alerts-drawer,
+  .app.dock-open .layout-panel,.app.dock-open .panel-clats{
+    height:auto;max-height:none;box-sizing:border-box;
+    padding-bottom:20px;scroll-padding-bottom:20px}
+  .app.dock-open .alerts-drawer .alert-row:last-of-type{
+    margin-bottom:4px}
+  /* Alerts form density so the list starts higher in the dock */
+  .app.dock-open .alerts-field input{min-height:38px;padding:7px 10px;
+    font-size:14px}
+  .app.dock-open .alerts-cond{gap:6px;margin:6px 0}
+  .app.dock-open .alerts-cond .option{min-height:34px}
+  .app.dock-open .alerts-note{font-size:12px;line-height:1.5}
+  /* Watch columns v0.27.1 budget: symbol 88 + last 70 + % 50 +
+     spark 34 + remove 24 + gaps 18 + padding 16 = 300 dock.
+     BTC last price fits unellipsised at 13px tabular. */
+  .app.dock-open .watch-row{grid-template-columns:minmax(0,1fr) 34px 24px}
+  .app.dock-open .watch-row .search-main{
+    grid-template-columns:minmax(72px,1fr) 70px 50px}
+  .app.dock-open .watch-last{white-space:nowrap;overflow:visible}
+  .app.dock-open .watch-row .sparkline{width:34px}
+  .app.dock-open .spark-empty{width:34px}
+  /* Arabic Pulse: labels like "GOLD perp" never split across lines */
+  .watch-pulse-line bdi{white-space:nowrap;unicode-bidi:isolate}
+  .watch-pulse-line{unicode-bidi:plaintext}
+  /* Drawing toolbar: single row on desktop, clear of time axis.
+     Description note moves to the button title (persistent note
+     wrapped Delete onto a second row and covered volume/axis). */
+  .drawing-toolbar.docked{bottom:30px;max-height:none}
+  .drawing-toolbar.docked.expanded{max-height:min(40dvh,340px)}
+  .drawing-toolbar.docked .dt-row{flex-wrap:nowrap;overflow-x:auto;
+    scrollbar-width:none;row-gap:0}
+  .drawing-toolbar.docked .dt-btn{flex:0 0 52px;width:52px;
+    min-width:52px;max-width:52px}
+  .drawing-toolbar.docked .dt-alert{flex:0 1 176px;min-width:132px}
+  .drawing-toolbar.docked .dt-alert-note{display:none}
+  /* Motion that reads as easing, not snapping: 180ms cubic-bezier,
+     dock slides from its edge (RTL mirrored), panels from origin. */
+  @keyframes d31-panel-in{from{opacity:0;transform:translateY(-6px) scale(.99)}
+    to{opacity:1;transform:none}}
+  @keyframes d31-dock-in{from{opacity:0;transform:translateX(14px)}
+    to{opacity:1;transform:none}}
+  @keyframes d31-dock-in-rtl{from{opacity:0;transform:translateX(-14px)}
+    to{opacity:1;transform:none}}
+  .control-bar .panel,.share-panel,.tools-sheet,.sort-menu,
+  .profile-panel,.help-panel,.chart-ctx-menu{
+    animation:d31-panel-in 180ms cubic-bezier(.2,.8,.2,1);
+    transform-origin:top center}
+  .dock-tabs,.app.dock-open .watchlist-drawer,
+  .app.dock-open .alerts-drawer,.app.dock-open .layout-panel,
+  .app.dock-open .panel-clats{
+    animation:d31-dock-in 180ms cubic-bezier(.2,.8,.2,1)}
+  [dir="rtl"] .dock-tabs,[dir="rtl"] .app.dock-open .watchlist-drawer,
+  [dir="rtl"] .app.dock-open .alerts-drawer,
+  [dir="rtl"] .app.dock-open .layout-panel,
+  [dir="rtl"] .app.dock-open .panel-clats{
+    animation-name:d31-dock-in-rtl}
+  header .search-box.expanded{
+    animation:d3-palette-in 180ms cubic-bezier(.2,.8,.2,1)}
+}
+@media(min-width:900px) and (prefers-reduced-motion:reduce){
+  .control-bar .panel,.share-panel,.tools-sheet,.sort-menu,
+  .profile-panel,.help-panel,.chart-ctx-menu,.dock-tabs,
+  .app.dock-open .watchlist-drawer,.app.dock-open .alerts-drawer,
+  .app.dock-open .layout-panel,.app.dock-open .panel-clats,
+  header .search-box.expanded{animation:none}
+}
