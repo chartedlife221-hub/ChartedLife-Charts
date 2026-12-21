@@ -365,6 +365,51 @@ export async function validateSymbol(pair: string): Promise<void> {
   }
 }
 
+/** Parse Binance 24hr ticker rows (spot or futures) into Tickers.
+ *  Malformed rows are skipped — never invented values. */
+export function parseTickerSnapshots(rows: unknown): Record<string, Ticker> {
+  const out: Record<string, Ticker> = {};
+  if (!Array.isArray(rows)) return out;
+  for (const r of rows as Record<string, unknown>[]) {
+    const sym = typeof r?.symbol === "string" ? r.symbol : null;
+    const price = Number(r?.lastPrice);
+    const changePct = Number(r?.priceChangePercent);
+    if (sym && Number.isFinite(price) && price > 0 && Number.isFinite(changePct)) {
+      out[sym] = { price, changePct };
+    }
+  }
+  return out;
+}
+
+/**
+ * One-shot 24h ticker snapshots for palette LAST/% columns (v0.26.1).
+ * The miniTicker WS only pushes on change and reconnects whenever the
+ * visible set changes, so columns sat at "—" in the live audit; a REST
+ * snapshot populates them immediately and the WS keeps them live.
+ * Best-effort: failures return {} and columns stay honestly "—".
+ */
+export async function fetchTickerSnapshots(
+  pairsIn: string[], fetchFn: typeof fetch = fetch,
+): Promise<Record<string, Ticker>> {
+  const unique = [...new Set(pairsIn)].slice(0, 40);
+  const spot = unique.filter((p) => marketOf(p) === "spot");
+  const futures = unique.filter((p) => marketOf(p) === "futures");
+  const jobs: Promise<Record<string, Ticker>>[] = [];
+  if (spot.length) {
+    const q = encodeURIComponent(JSON.stringify(spot));
+    jobs.push(fetchFn(`${TICKER_24H_URL}?symbols=${q}`)
+      .then(async (r) => (r.ok ? parseTickerSnapshots(await r.json() as unknown) : {}))
+      .catch(() => ({})));
+  }
+  for (const pair of futures) {
+    jobs.push(fetchFn(`https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=${pair}`)
+      .then(async (r) => (r.ok ? parseTickerSnapshots([await r.json() as unknown]) : {}))
+      .catch(() => ({})));
+  }
+  const parts = await Promise.all(jobs);
+  return Object.assign({}, ...parts);
+}
+
 /** Watchlist mini-tickers for the given Binance pairs. Returns a closer. */
 export function connectWatchlist(
   pairsIn: string[],

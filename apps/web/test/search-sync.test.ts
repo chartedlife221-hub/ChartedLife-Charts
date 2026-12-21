@@ -15,7 +15,7 @@ const tail = css.slice(css.lastIndexOf("v0.19.7: search results visible"));
 describe("search dropdown + sync label guard", () => {
   it("final block un-clips header after every overflow:hidden header rule", () => {
     const finalBlock = css.lastIndexOf("v0.19.7: search results visible");
-    expect(finalBlock).toBeGreaterThan(css.lastIndexOf("overflow:hidden}"));
+    expect(css.lastIndexOf("header{overflow:visible}")).toBeGreaterThan(css.lastIndexOf("overflow:hidden}"));
     expect(tail).toContain("header{overflow:visible}");
     expect(tail).toContain(".top-stack{position:relative;z-index:90;overflow:visible}");
   });

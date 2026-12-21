@@ -439,7 +439,7 @@ const en = {
   noteNotVerified: "Not verified — tap to check on Binance",
   // v0.18.0
   syncErrorRetry: "Sync failed — tap to retry",
-  appVersion: "ChartedLife Charts v0.26.0 · beta",
+  appVersion: "ChartedLife Charts v0.26.1 · beta",
   hintDraw: "Draw",
   hintClats: "CLATS marks",
   hintSignIn: "Sign in to sync",
@@ -547,6 +547,7 @@ const en = {
   scEscape: "Close panel / deselect",
   scFocus: "Focus mode (chart only)",
   dockTabs: "Side panel",
+  alertsShort: "Alerts",
   scHelp: "This help",
   copyImage: "Copy image (PNG)",
   imageCopied: "Chart image copied",
@@ -999,7 +1000,7 @@ const ar: Record<StringKey, string> = {
   noteNotVerified: "غير موثّق — اضغط للتحقق في Binance",
   // v0.18.0
   syncErrorRetry: "فشلت المزامنة — اضغط لإعادة المحاولة",
-  appVersion: "ChartedLife Charts v0.26.0 · تجريبي",
+  appVersion: "ChartedLife Charts v0.26.1 · تجريبي",
   hintDraw: "ارسم",
   hintClats: "علامات CLATS",
   hintSignIn: "سجّل الدخول للمزامنة",
@@ -1107,6 +1108,7 @@ const ar: Record<StringKey, string> = {
   scEscape: "أغلق اللوحة / ألغِ التحديد",
   scFocus: "وضع التركيز (الرسم فقط)",
   dockTabs: "اللوحة الجانبية",
+  alertsShort: "التنبيهات",
   scHelp: "هذه المساعدة",
   copyImage: "انسخ الصورة (PNG)",
   imageCopied: "نُسخت صورة الرسم",

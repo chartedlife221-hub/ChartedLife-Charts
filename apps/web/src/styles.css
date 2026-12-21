@@ -2219,3 +2219,108 @@ header .symbol-btn strong,header .symbol-btn span{
   header .profile-btn{flex:none}
   header .search-box{flex:none}
 }
+
+/* v0.26.1 D2.1 repair. Root causes fixed, not offsets:
+   (1) dock width was reserved twice (content margin 300 + in-flow
+       320px drawer) and dock panels set left/right:auto after
+       inset-inline-end:0, cancelling their anchor;
+   (2) palette container was display:flex, putting input and
+       results side by side;
+   (3) watchlist stayed mounted via legacy dockWatch on tab switch.
+   Geometry: dock 300 = margin 300 = tabs 300 = panel 300.
+   Watch row: padding 8+8 + symbol 94 + last 58 + % 50 + spark 40
+   + remove 24 + gaps 18 = 300. */
+@media(min-width:900px){
+  .app.dock-open .content{margin-inline-end:300px}
+  .dock-tabs{width:300px;box-sizing:border-box}
+  .dock-tab{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis}
+  .app.dock-open .watchlist-drawer,.app.dock-open .alerts-drawer,
+  .app.dock-open .layout-panel,.app.dock-open .panel-clats{
+    position:fixed;top:84px;bottom:24px;inset-inline-end:0;
+    inset-inline-start:auto;width:300px;max-width:300px;min-width:300px;
+    box-sizing:border-box;margin:0;padding:12px 8px;z-index:94;
+    overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;
+    scrollbar-color:rgba(255,255,255,.22) transparent}
+  .app.dock-open .watchlist-drawer::-webkit-scrollbar,
+  .app.dock-open .alerts-drawer::-webkit-scrollbar,
+  .app.dock-open .layout-panel::-webkit-scrollbar,
+  .app.dock-open .panel-clats::-webkit-scrollbar{width:8px}
+  .app.dock-open .watchlist-drawer::-webkit-scrollbar-thumb,
+  .app.dock-open .alerts-drawer::-webkit-scrollbar-thumb,
+  .app.dock-open .layout-panel::-webkit-scrollbar-thumb,
+  .app.dock-open .panel-clats::-webkit-scrollbar-thumb{
+    background:rgba(255,255,255,.18);border-radius:4px}
+  /* Watch columns budgeted to the 300px dock (see header comment) */
+  .app.dock-open .watch-row{display:grid;gap:6px;padding:0;
+    grid-template-columns:minmax(0,1fr) 40px 24px}
+  .app.dock-open .watch-row .search-main{display:grid;gap:6px;padding:0;
+    grid-template-columns:minmax(72px,1fr) 58px 50px}
+  .app.dock-open .watch-row .sparkline{width:40px;height:16px}
+  .app.dock-open .spark-empty{width:40px;height:16px}
+  .app.dock-open .watch-row .icon-btn{width:24px;min-width:24px;
+    height:24px;min-height:24px;padding:0;justify-self:end}
+  /* Palette: one centred grid unit, input header + results below */
+  header .search-box.expanded{display:grid;width:min(640px,92vw);
+    grid-template-columns:minmax(0,1fr) 36px;align-items:center;
+    overflow:hidden}
+  header .search-box.expanded input{grid-column:1;min-width:0;width:100%;
+    border-radius:8px}
+  header .search-box.expanded .search-cancel{grid-column:2;width:36px;
+    height:36px;min-height:36px;padding:0}
+  header .search-box.expanded .search-results{grid-column:1/-1;width:100%;
+    max-width:100%;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;
+    scrollbar-color:rgba(255,255,255,.22) transparent}
+  header .search-box.expanded .search-results::-webkit-scrollbar{width:8px}
+  header .search-box.expanded .search-results::-webkit-scrollbar-thumb{
+    background:rgba(255,255,255,.18);border-radius:4px}
+  /* Indicators anchored under its top-bar button, + never overlaps */
+  .control-bar .panel-indicators{inset-inline-start:clamp(520px,44vw,880px);
+    scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+  .control-bar .panel-indicators::-webkit-scrollbar{width:8px}
+  .control-bar .panel-indicators::-webkit-scrollbar-thumb{
+    background:rgba(255,255,255,.18);border-radius:4px}
+  .ind-catalog-main>span{flex:1;min-width:0;overflow:hidden;
+    text-overflow:ellipsis}
+  .ind-catalog-main>svg{flex:none}
+  .ind-catalog-row .fav-star{flex:none}
+  /* Rail: grouped at top, visible label+shortcut tooltips */
+  .tool-rail{justify-content:flex-start;gap:4px}
+  .rail-btn{position:relative}
+  .rail-btn[data-tip]:hover::after,.rail-btn[data-tip]:focus-visible::after{
+    content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;
+    transform:translateY(-50%);z-index:120;white-space:nowrap;
+    padding:5px 9px;border-radius:7px;font-size:12px;color:var(--text);
+    background:#1b2331;border:1px solid rgba(255,255,255,.14);
+    box-shadow:0 10px 28px rgba(0,0,0,.5);pointer-events:none}
+  /* Split: headers clear rail, active pane obvious */
+  .pane-head-primary{padding-inline-start:58px}
+  .pane-head-active{background:rgba(240,185,11,.12)}
+  .pane-head-active strong{color:var(--accent)}
+  .pane-active{box-shadow:inset 0 0 0 2px var(--accent)}
+  /* Control bar clear of the dock */
+  .app.dock-open .control-bar{right:calc(300px + 14px)}
+  [dir="rtl"] .app.dock-open .control-bar{right:14px;left:calc(300px + 14px)}
+}
+/* Phone header budget (360px): padding 16 + gaps 16 + search 44 +
+   layouts 44 + watchlist 44 + profile 44 = 208, symbol gets 152.
+   390px: symbol 182. 540px: symbol 332. Icon-only, never clipped. */
+@media(max-width:900px){
+  header{display:flex;flex-wrap:nowrap;align-items:center;width:100%;
+    max-width:100dvw;box-sizing:border-box;padding-inline:8px;gap:4px}
+  header .symbol-btn{flex:1 1 0;min-width:0;overflow:hidden}
+  header .search-box.collapsed{flex:0 0 44px;width:44px;min-width:44px;
+    max-width:44px;overflow:hidden}
+  header .watchlist-btn,header .layouts-btn{flex:0 0 44px;width:44px;
+    min-width:44px;max-width:44px;padding:0;justify-content:center}
+  header .watchlist-label{display:none}
+  header .profile-btn{flex:0 0 44px;width:44px;min-width:44px;
+    max-width:44px;padding:0;justify-content:center;overflow:hidden}
+  header .signin-label{display:none}
+  header .shortcuts-btn,header .status{display:none}
+  .content{min-height:0}
+  .content main{min-height:0}
+  footer{flex:none}
+}
+/* Reassert v0.19.7: phone header never clips search results. */
+header{overflow:visible}

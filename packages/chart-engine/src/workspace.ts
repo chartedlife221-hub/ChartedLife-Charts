@@ -121,7 +121,7 @@ export type ShortcutAction =
 
 export interface ShortcutEvent {
   key: string;
-  ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean;
+  ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean;
   /** Tag name of the event target, e.g. INPUT/TEXTAREA/SELECT. */
   targetTag?: string | null;
   targetEditable?: boolean;
@@ -160,8 +160,15 @@ export function shortcutAction(e: ShortcutEvent): ShortcutAction | null {
     const interval = INTERVALS[Number(key) - 1];
     return interval ? { type: "interval", interval } : null;
   }
-  // Focus mode is Shift+F (key "F"); plain f stays Fibonacci.
-  if (key === "F") return { type: "focus" };
+  // Focus mode is Shift+F and takes precedence over Fibonacci.
+  // Some browsers/automation report key "f" with shiftKey set rather
+  // than "F", so honour the modifier explicitly (v0.26.1 repair:
+  // live audit saw Shift+F select Fibonacci). Plain f stays Fib;
+  // other Shift+letter combos are not tool shortcuts.
+  if (key === "F" || (e.shiftKey && key.toLowerCase() === "f")) {
+    return { type: "focus" };
+  }
+  if (e.shiftKey) return null;
   const tool = TOOL_KEYS[key.toLowerCase()];
   return tool ? { type: "tool", tool } : null;
 }
@@ -290,4 +297,37 @@ export function defaultDockTab(
   if (stored === "closed") return null;
   if (stored) return stored;
   return widthPx >= 1600 ? "watch" : null;
+}
+
+/* ---- Dock geometry + single-active logic (v0.26.1 D2.1) -------- */
+/** The one dock width. Chart margin, tab bar and panel width all
+ *  derive from this constant — never reserve it twice. */
+export const DOCK_WIDTH_PX = 300;
+/** Watchlist dock row column budget inside the 300px dock:
+ *  padding 8+8, symbol flexible (min 72), last 58, % 50, spark 40,
+ *  remove 24, gaps 6x3. Fixed sum 214, leaving 94px for symbol. */
+export const DOCK_WATCH_COLUMNS = {
+  padding: 8, symbolMin: 72, last: 58, change: 50, spark: 40,
+  remove: 24, gap: 6,
+} as const;
+export function dockWatchSymbolPx(dockWidthPx: number = DOCK_WIDTH_PX): number {
+  const c = DOCK_WATCH_COLUMNS;
+  return dockWidthPx - c.padding * 2 - c.last - c.change - c.spark
+    - c.remove - c.gap * 3;
+}
+/** Exactly one dock panel visible for a tab; none when closed. */
+export function dockPanelsVisible(
+  tab: DockTab | null,
+): Record<DockTab, boolean> {
+  return {
+    watch: tab === "watch", alerts: tab === "alerts",
+    layouts: tab === "layouts", clats: tab === "clats",
+  };
+}
+/** Palette: popular rows never duplicate the recent section. */
+export function dedupePalettePopular<T extends { symbol: string }>(
+  recentSymbols: readonly string[], popular: readonly T[],
+): T[] {
+  const recent = new Set(recentSymbols);
+  return popular.filter((r) => !recent.has(r.symbol));
 }

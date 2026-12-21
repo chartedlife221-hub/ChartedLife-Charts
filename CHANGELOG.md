@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.26.1 — D2.1 dock/palette/focus repair (2026-12-21)
+- Dock is one real 300px container: chart margin, tab bar and panel
+  width all derive from the same constant (no double reservation or
+  empty void); tab switching replaces content (exactly one panel,
+  one gold tab), Collapse/Close/Esc always work (Esc closes the sort
+  menu first), no legacy dock mode. Watchlist columns budgeted to
+  fit 300px with full symbols; Arabic dock mirrors with identical
+  geometry.
+- Focus mode Shift+F honours the Shift modifier explicitly and
+  takes precedence over Fibonacci; help lists Shift+F; Esc exits
+  focus (and deselects the tool when not in focus).
+- Command palette is one centred 640px grid unit (input header,
+  results below, same width), thin dark scrollbars, LAST/% populate
+  from a REST 24h ticker snapshot plus live stream, and Popular no
+  longer duplicates Recent.
+- Split pane headers clear the rail, active pane has a gold header
+  tint + border, and the top bar (symbol/interval/segmented control)
+  reflects and targets the active pane.
+- Rail icons group at the top with visible label+shortcut tooltips;
+  Indicators dropdown aligns under its button with no label overlap.
+- Phone header budget computed: icon-only controls (44px each) so
+  sign-in/profile sits fully inside 360/390/540px viewports in
+  English and Arabic; footer language button no longer clipped.
+
 ## v0.26.0 — D2 dock + panels (2026-12-21)
 - Desktop (>=900px) tabbed right dock (300px): Watchlist / Alerts /
   Layouts / CLATS tabs, collapsible, non-modal, never blurs the

@@ -29,15 +29,16 @@ describe("v0.22.3 reselect no-op guards", () => {
     const clear = app.indexOf("setCandles([]);", guard);
     expect(guard).toBeGreaterThan(-1);
     expect(clear).toBeGreaterThan(guard);
-    // Favourites row + full grid + v0.26.0 segmented top bar all
+    // Favourites row + full grid + v0.26.1 segmented top bar all
     // route through the guard; no inline clear-and-setInterval remains.
-    expect(app.match(/onClick=\{\(\) => switchInterval\(i\)\}/g)).toHaveLength(3);
+    expect(app.match(/onClick=\{\(\) => switchInterval\(i\)\}/g)).toHaveLength(2);
+    expect(app).toContain("if (i !== interval2)");
     expect(app).not.toContain('setInterval(i); setOpenPanel(null)');
   });
 
   it("version v0.22.3 in EN/AR + changelog entry", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.26.0");
-    expect(makeT("ar")("appVersion")).toContain("v0.26.0");
+    expect(makeT("en")("appVersion")).toContain("v0.26.1");
+    expect(makeT("ar")("appVersion")).toContain("v0.26.1");
     expect(changelog).toContain("## v0.22.3");
     expect(changelog).toContain("reselect");
   });

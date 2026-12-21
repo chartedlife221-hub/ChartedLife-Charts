@@ -15,7 +15,7 @@ import {
   type Candle, type ChartType, type Drawing, type DrawingStyle, type Favourites, type Interval, type PriceAlert,
   type FxCache, type IndicatorInstance, type IndicatorSource, type ReplayState,
   MAX_LAYOUTS, createLayout, deleteLayout, groupWatchRows, renameLayout,
-  clampPaletteIndex, defaultDockTab, movePaletteIndex, paletteVenue, validateDockTab, type DockTab,
+  clampPaletteIndex, dedupePalettePopular, defaultDockTab, dockPanelsVisible, movePaletteIndex, paletteVenue, validateDockTab, type DockTab,
   shortcutAction, sortWatchRows, sparklinePoints, splitFits, validateLayouts,
   validateWatchSort, type ChartLayout, type WatchSort,
 } from "@chartedlife/chart-engine";
@@ -27,7 +27,7 @@ import { AskPanel, type ChatMessage } from "./chat/AskPanel.js";
 import { askClats } from "./chat/askData.js";
 import {
   INTERVALS, POPULAR_COUNT, SYMBOLS, connectKlines, connectWatchlist,
-  fetchKlines, fetchSpotCatalog, isGoldProxySymbol, needsValidation, symbolDisplayName, symbolInfo,
+  fetchKlines, fetchSpotCatalog, fetchTickerSnapshots, isGoldProxySymbol, needsValidation, symbolDisplayName, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
@@ -244,7 +244,7 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [watchSort, setWatchSort] = useState<WatchSort>(() =>
     validateWatchSort(loadStored("chartedlife.watchSort")));
-  const [dockWatch, setDockWatch] = useState<boolean>(() =>
+  const [, setDockWatch] = useState<boolean>(() =>
     loadStored("chartedlife.dockWatch") === true);
   // v0.26.0 D2: tabbed right dock (desktop). Stored choice wins;
   // default open only >=1600px. Panels keep their own state/logic —
@@ -870,6 +870,22 @@ export function App() {
       setTickers((prev) => ({ ...prev, [pair]: t })), setTickerLive),
     [watchPairsKey],
   );
+  // Palette LAST/% snapshot (v0.26.1): REST 24h tickers populate the
+  // columns immediately on open/results change; WS keeps them live.
+  const palettePairsKey = searchOpen
+    ? [...searchResults.map((r) => r.pair), ...recentSymbols.map((sym) => symbolInfo(sym, catalogBySymbol.get(sym)).pair)]
+        .filter((x): x is string => !!x).slice(0, 40).join(",")
+    : "";
+  useEffect(() => {
+    if (!palettePairsKey) return;
+    let live = true;
+    void fetchTickerSnapshots(palettePairsKey.split(",")).then((snap) => {
+      if (live && Object.keys(snap).length) {
+        setTickers((prev) => ({ ...snap, ...prev }));
+      }
+    });
+    return () => { live = false; };
+  }, [palettePairsKey]);
 
   useEffect(() => {
     const seq = ++seqRef.current;
@@ -941,18 +957,26 @@ export function App() {
   // D2 dock wiring: opening a tab shows exactly that panel; closing
   // the dock closes all four. Desktop only — phone sheets unchanged.
   const openDock = useCallback((tab: DockTab) => {
+    // Single-active: exactly one dock panel visible (v0.26.1 — the
+    // watchlist previously stayed mounted via legacy dockWatch when
+    // switching tabs, stacking two panels and two gold tabs).
+    const vis = dockPanelsVisible(tab);
     setDockTab(tab);
     saveJson("chartedlife.dockTab", tab);
-    setWatchlistOpen(tab === "watch");
-    setAlertsOpen(tab === "alerts");
-    setLayoutOpen(tab === "layouts");
-    setOpenPanel(tab === "clats" ? "clats" : null);
-    if (tab === "watch") { setDockWatch(true); saveJson("chartedlife.dockWatch", true); }
+    setWatchlistOpen(vis.watch);
+    setAlertsOpen(vis.alerts);
+    setLayoutOpen(vis.layouts);
+    setOpenPanel(vis.clats ? "clats" : null);
+    setDockWatch(vis.watch);
+    saveJson("chartedlife.dockWatch", vis.watch);
+    setSortMenuOpen(false);
   }, []);
   const closeDock = useCallback(() => {
     setDockTab(null);
     saveJson("chartedlife.dockTab", "closed");
     setWatchlistOpen(false); setAlertsOpen(false); setLayoutOpen(false);
+    setDockWatch(false); saveJson("chartedlife.dockWatch", false);
+    setSortMenuOpen(false);
     setOpenPanel((cur) => (cur === "clats" ? null : cur));
   }, []);
   // First mount / crossing into desktop: honour the dock tab.
@@ -969,7 +993,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const action = shortcutAction({
-        key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey,
+        key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, shiftKey: e.shiftKey,
         targetTag: target?.tagName ?? null,
         targetEditable: target?.isContentEditable === true,
       });
@@ -980,7 +1004,9 @@ export function App() {
           return;
         case "escape":
           if (focusMode) { setFocusMode(false); return; }
-          if (wideViewport && dockTab) closeDock();
+          // Esc closes the innermost layer first: sort menu, then dock.
+          if (sortMenuOpen) { setSortMenuOpen(false); return; }
+          if (wideViewport && dockTab) { closeDock(); return; }
           setHelpOpen(false); setLayoutOpen(false); setOpenPanel(null); setShareOpen(false);
           setSearchOpen(false); setSearchExpanded(false); setQuery("");
           setSearchError(null); searchRef.current?.blur();
@@ -1047,7 +1073,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, dockTab, closeDock]);
+  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, dockTab, closeDock, sortMenuOpen]);
 
   // Fetch/refresh the spot catalog when search opens (or landing on a
   // catalog-only pair) and the cache is stale/absent. The ref is an
@@ -1607,7 +1633,7 @@ export function App() {
   // Watchlist sparklines: real last-24 hourly closes, fetched only
   // while the watchlist is open/docked, cached per symbol in-session.
   useEffect(() => {
-    if (!watchlistOpen && !(dockWatch && wideViewport)) return;
+    if (!watchlistOpen && !(wideViewport && dockTab === "watch")) return;
     let live = true;
     for (const sym of watchlist) {
       if (sparks[sym]) continue;
@@ -1623,7 +1649,7 @@ export function App() {
     }
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watchlistOpen, dockWatch, wideViewport, watchlist]);
+  }, [watchlistOpen, dockTab, wideViewport, watchlist]);
 
   // Share chart (v0.12.0): image = exactly the visible chart canvas plus
   // a branded footer strip; link = view settings only (symbol, timeframe,
@@ -1905,8 +1931,10 @@ export function App() {
           title={t("searchSymbol")}
         >
           <span className="brand-mark" aria-hidden="true">✦ ChartedLife</span>
-          <strong dir="ltr">{info.label}{lowLiqBadge(info)}</strong>
-          <span dir="ltr">{interval}{last ? ` · ${fmtTick(last.close, info.tickSize)}` : ""}</span>
+          <strong dir="ltr">{(splitActive && activePane === 2 ? info2 : info).label}{lowLiqBadge(splitActive && activePane === 2 ? info2 : info)}</strong>
+          <span dir="ltr">{splitActive && activePane === 2 ? interval2 : interval}{splitActive && activePane === 2
+            ? (info2.pair && tickers[info2.pair] ? ` · ${fmtTick(tickers[info2.pair]!.price, info2.tickSize)}` : "")
+            : (last ? ` · ${fmtTick(last.close, info.tickSize)}` : "")}</span>
           {currentTicker && (
             <span dir="ltr" className={`topbar-chg ${currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}`}>
               {currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%
@@ -1994,7 +2022,7 @@ export function App() {
               {query.trim() && searchResults.length > 0 && !searchResults.some((s) => s.verified !== false || validated.has(s.symbol)) && (
                 <div className="search-note">{t("noVerifiedMatch")}</div>
               )}
-              {searchResults.map((s, idx) => {
+              {(query.trim() ? searchResults : dedupePalettePopular(recentSymbols, searchResults)).map((s, idx) => {
                 const tick = !replay && s.pair ? tickers[s.pair] : undefined;
                 return (
                   <div key={s.symbol} className={`search-row${idx === clampPaletteIndex(paletteIndex, searchResults.length) ? " palette-sel" : ""}`}
@@ -2040,9 +2068,13 @@ export function App() {
           <nav className="tf-seg" aria-label={t("timeframe")}>
             {(["1m", "5m", "15m", "1h", "4h", "1d", "1w"] as const).map((i) => (
               <button key={i} type="button" dir="ltr"
-                className={i === interval ? "tf-seg-btn active" : "tf-seg-btn"}
-                aria-pressed={i === interval}
-                onClick={() => switchInterval(i)}>{i}</button>
+                className={i === (splitActive && activePane === 2 ? interval2 : interval) ? "tf-seg-btn active" : "tf-seg-btn"}
+                aria-pressed={i === (splitActive && activePane === 2 ? interval2 : interval)}
+                onClick={() => {
+                  if (splitActive && activePane === 2) {
+                    if (i !== interval2) { setCandles2([]); setStatus2("loading"); setInterval2(i); }
+                  } else switchInterval(i);
+                }}>{i}</button>
             ))}
             <button type="button" className="tf-seg-btn" aria-haspopup="true"
               aria-expanded={openPanel === "timeframe"}
@@ -2690,7 +2722,7 @@ export function App() {
           {t("dataGapLong", { n: gaps.length })}
         </div>
       )}
-      <div className={dockWatch && wideViewport ? "content docked" : "content"}>
+      <div className="content">
         <div className={splitActive ? "chart-split split-on" : "chart-split"}>
         <main
           onPointerDownCapture={(e) => {
@@ -2708,7 +2740,7 @@ export function App() {
             : undefined}
         >
           {splitActive && (
-            <div className="split-pane-head pane-head-primary">
+            <div className={`split-pane-head pane-head-primary${activePane === 1 ? " pane-head-active" : ""}`}>
               <strong dir="ltr">{info.label}</strong>
               <span dir="ltr">{interval}</span>
               <span className={`status status-${status}`}><span className="dot" /> {t(status === "live" ? "statusLive" : status === "loading" ? "statusLoading" : status === "reconnecting" ? "statusReconnecting" : status === "error" ? "statusError" : "statusNotConnected")}</span>
@@ -2883,7 +2915,7 @@ export function App() {
               onClick={() => chooseTool("cursor")}
               aria-label={t("cursorCancel")}
               aria-pressed={tool === "cursor"}
-              title={`${t("toolCursor")} (C)`}
+              title={`${t("toolCursor")} (C)`} data-tip={`${t("toolCursor")} · C`}
             >
               <Icon name="cursor" />
             </button>
@@ -2893,7 +2925,7 @@ export function App() {
               aria-expanded={openPanel === "tools"}
               aria-haspopup="true"
               aria-label={t("drawingToolsCurrent", { label: currentToolLabel })}
-              title={currentToolLabel}
+              title={currentToolLabel} data-tip={currentToolLabel}
             >
               <Icon name="tools" />
               {tool !== "cursor" && tool !== "fib" && tool !== "hline" && tool !== "text" && <span className="rail-dot" aria-hidden="true" />}
@@ -2903,7 +2935,7 @@ export function App() {
               onClick={() => chooseTool("fib")}
               aria-label={t(finePointer ? "clickAgainDeselect" : "tapAgainDeselect", { label: t("toolFib") })}
               aria-pressed={tool === "fib"}
-              title={`${t("toolFib")} (F)`}
+              title={`${t("toolFib")} (F)`} data-tip={`${t("toolFib")} · F`}
             >
               <Icon name="fib" />
             </button>
@@ -2912,7 +2944,7 @@ export function App() {
               onClick={() => chooseTool("hline")}
               aria-label={t(finePointer ? "clickAgainDeselect" : "tapAgainDeselect", { label: t("toolHlineLong") })}
               aria-pressed={tool === "hline"}
-              title={`${t("toolHlineLong")} (H)`}
+              title={`${t("toolHlineLong")} (H)`} data-tip={`${t("toolHlineLong")} · H`}
             >
               <Icon name="hline" />
             </button>
@@ -2921,7 +2953,7 @@ export function App() {
               onClick={() => chooseTool("text")}
               aria-label={t(finePointer ? "clickAgainDeselect" : "tapAgainDeselect", { label: t("toolText") })}
               aria-pressed={tool === "text"}
-              title={`${t("toolText")} (X)`}
+              title={`${t("toolText")} (X)`} data-tip={`${t("toolText")} · X`}
             >
               <Icon name="text" />
             </button>
@@ -2930,7 +2962,7 @@ export function App() {
               onClick={startReplayPicking}
               aria-pressed={replay !== null}
               aria-label={replay ? t("exitReplay") : t(finePointer ? "barReplayFreeClick" : "barReplayFree")}
-              title={t("barReplayTitle")}
+              title={t("barReplayTitle")} data-tip={t("barReplayTitle")}
             >
               <Icon name="replay" />
             </button>
@@ -3173,7 +3205,7 @@ export function App() {
         </main>
         {splitActive && (
           <main className={`split-pane pane${activePane === 2 ? " pane-active" : ""}`} onPointerDownCapture={() => setActivePane(2)} aria-label={`${t("secondChart")} ${info2.label} ${interval2}`}>
-            <div className="split-pane-head">
+            <div className={`split-pane-head${activePane === 2 ? " pane-head-active" : ""}`}>
               <strong dir="ltr">{info2.label}</strong>
               <span dir="ltr">{interval2}</span>
               <span className={`status status-${status2}`}><span className="dot" /> {t(status2 === "live" ? "statusLive" : status2 === "loading" ? "statusLoading" : status2 === "reconnecting" ? "statusReconnecting" : status2 === "error" ? "statusError" : "statusNotConnected")}</span>
@@ -3207,12 +3239,12 @@ export function App() {
         )}
         </div>
 
-        {(watchlistOpen || (dockWatch && wideViewport)) && (
+        {((wideViewport && dockTab === "watch") || (!wideViewport && watchlistOpen)) && (
           <>
-          {!(dockWatch && wideViewport) && (
+          {!wideViewport && (
             <button className="drawer-backdrop" aria-label={t("closeWatchlist")} onClick={() => setWatchlistOpen(false)} />
           )}
-          <aside className={dockWatch && wideViewport ? "watchlist-drawer docked" : "watchlist-drawer"} aria-label={t("watchlist")}>
+          <aside className={wideViewport ? "watchlist-drawer docked" : "watchlist-drawer"} aria-label={t("watchlist")}>
             <div className="drawer-head">
               <strong>{t("watchlist")} ({watchlist.length}/50) · 24h</strong>
               <button className="icon-btn drawer-close" aria-label={t("closeWatchlist")} onClick={() => { if (wideViewport) closeDock(); else { setWatchlistOpen(false); setDockWatch(false); saveJson("chartedlife.dockWatch", false); } }}><Icon name="close" size={18} /></button>
@@ -3255,16 +3287,6 @@ export function App() {
                 <option value="changeAsc">{t("sortChangeAsc")}</option>
                 <option value="name">{t("sortName")}</option>
               </select>
-              {wideViewport && (
-                <button className={dockWatch ? "option on" : "option"} aria-pressed={dockWatch}
-                  onClick={() => {
-                    const next = !dockWatch;
-                    setDockWatch(next);
-                    saveJson("chartedlife.dockWatch", next);
-                  }}>
-                  {dockWatch ? t("undockWatchlist") : t("dockWatchlist")}
-                </button>
-              )}
             </div>
             <p className="plan-note">{t("watchCapNote")}</p>
             {groupWatchRows(sortWatchRows(
@@ -3282,7 +3304,7 @@ export function App() {
                   return (
                     <div key={sym} className={`watch-row${sym === symbol ? " active" : ""}`}>
                       <button className="search-main" onClick={() => void switchSymbol(s2)}>
-                        <span dir="ltr">{s2.label}</span>{lowLiqBadge(s2)}
+                        <span dir="ltr" title={s2.label}>{s2.symbol === "DXY" ? "DXY" : s2.label}</span>{lowLiqBadge(s2)}
                         {rowSubline(s2, tick)}
                         <span className="watch-cols" aria-hidden="true">
                           <span className="watch-last" dir="ltr">{tick ? fmtTick(tick.price, s2.tickSize) : "—"}</span>
@@ -3291,12 +3313,12 @@ export function App() {
                           </span>
                         </span>
                       </button>
-                      {spark && (
+                      {spark ? (
                         <svg className="sparkline" width="56" height="18" viewBox="0 0 56 18" aria-hidden="true">
                           <polyline points={spark} fill="none" strokeWidth="1.5"
                             stroke={tick && tick.changePct < 0 ? "#ef5350" : "#26a69a"} />
                         </svg>
-                      )}
+                      ) : <span className="sparkline spark-empty" aria-hidden="true" />}
                       <button
                         className="icon-btn"
                         aria-label={t("removeFromWatchlist", { label: s2.label })}
@@ -3357,7 +3379,7 @@ export function App() {
 
       {wideViewport && dockTab && !focusMode && (
         <nav className="dock-tabs" aria-label={t("dockTabs")}>
-          {([["watch", t("watchlist")], ["alerts", t("priceAlerts")],
+          {([["watch", t("watchlist")], ["alerts", t("alertsShort")],
             ["layouts", t("layouts")], ["clats", "CLATS"]] as [DockTab, string][]).map(([tab, label]) => (
             <button key={tab} type="button" role="tab" aria-selected={dockTab === tab}
               className={dockTab === tab ? "dock-tab active" : "dock-tab"}
