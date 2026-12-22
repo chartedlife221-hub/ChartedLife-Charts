@@ -22,7 +22,8 @@ TradingView ahead on data breadth, Pine/community and server
 alerts. Basic figures checked Dec 2026; plans change. No ads on
 Charts; not a complete TradingView replacement.
 
-## What works today (v0.32.2 beta)
+## What works today (v0.33.0 beta)
+- R2-B desktop depth: 6-pane grid + colour-linked panes, screener-lite over Binance catalog snapshot (RSI/%/volume, top-200 by volume, RSI daily top-40, tap opens; client snapshot, not live whole-market), pitchfork + fib channel (19 drawing tools), TradingView layout/drawings JSON honestly refused as undocumented (watchlist TXT + own JSON import remain). Server alerts still flag-off/not live.
 - PWA: installable app (manifest + two-tier logo: tier-1 HD rendered header/og/app icons, tier-2 silhouette favicon, theme = tile navy), offline cached shell with honest offline/stale label, update prompt; market data is never cached or shown as live offline.
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
@@ -51,7 +52,7 @@ Charts; not a complete TradingView replacement.
   templates, favourite-tools bar, watchlist price sort + volume
   column + heatmap-lite, replay paper journal (export CSV, paper
   only), deterministic alert-explanation card.
-- Saved layouts (up to 20) with 1/2/4-chart grid on desktop
+- Saved layouts (up to 20) with 1/2/4/6-chart grid (6 = 3×2 wide / 2×3 tall, colour-linked symbol sync) on desktop
   (>=900px; phone stays single-chart honestly and remembers the
   grid), each pane its own symbol/timeframe + per-symbol drawings,
   optional synced crosshair time, desktop keyboard

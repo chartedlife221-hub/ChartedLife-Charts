@@ -13,16 +13,16 @@ const changelog = read("../../../CHANGELOG.md");
 
 describe("v0.32.1 R2-A improvement batch", () => {
   it("version EN/AR + docs + SW cache bump", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.32.2");
-    expect(makeT("ar")("appVersion")).toContain("v0.32.2");
-    expect(readme).toContain("v0.32.2 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.33.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.33.0");
+    expect(readme).toContain("v0.33.0 beta");
     expect(changelog).toContain("## v0.32.1");
-    expect(PWA_VERSION).toBe("v0.32.2");
-    expect(sw).toContain('const VERSION = "v0.32.2"');
+    expect(PWA_VERSION).toBe("v0.33.0");
+    expect(sw).toContain('const VERSION = "v0.33.0"');
   });
-  it("honest counts: 17 tools, 20 indicator kinds, cap 500", () => {
+  it("honest counts: 19 tools, 20 indicator kinds, cap 500", () => {
     expect(INDICATOR_CATALOG).toHaveLength(20);
-    expect(makeT("en")("trustDrawings")).toContain("17 drawing tools");
+    expect(makeT("en")("trustDrawings")).toContain("19 drawing tools");
     expect(makeT("en")("trustDrawings")).toContain("500");
     expect(makeT("en")("trustRowIndicators")).toContain("20 kinds");
     expect(makeT("ar")("trustRowIndicators")).toContain("20");

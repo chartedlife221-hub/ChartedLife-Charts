@@ -21,7 +21,7 @@ import {
   validateWatchSort, type ChartLayout, type WatchSort,
   buildDrawingsExport, escapeTopLayer, mergeImportedDrawings,
   mergeWatchlistSymbols, normalizeGridPanes, paneCrosshairTimes,
-  parseImportText, resolveSyncCrosshair, setGridPane,
+  parseImportText, resolveSyncCrosshair, setGridPane, applyLinkedSymbol, gridOrientation, validateLinkGroup, LINK_GROUPS, type LinkGroup, type ScreenerInputRow,
   splitAlreadyWatched,
   validatePaneCount, visiblePaneCount,
   type ImportPreview, type LayoutPane, type PaneCount,
@@ -44,7 +44,7 @@ import { AskPanel, type ChatMessage } from "./chat/AskPanel.js";
 import { askClats } from "./chat/askData.js";
 import {
   INTERVALS, POPULAR_COUNT, SYMBOLS, connectKlines, connectWatchlist,
-  fetchKlines, fetchSpotCatalog, fetchTickerSnapshots, isGoldProxySymbol, needsValidation, symbolDisplayName, symbolInfo,
+  fetchKlines, fetchSpotCatalog, fetchTickerSnapshots, fetchScreenerTickers, isGoldProxySymbol, needsValidation, symbolDisplayName, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
@@ -59,6 +59,7 @@ import {
   serverAlertUiState, serverAlertsEnabled, syncServerAlerts,
 } from "./alerts/serverAlerts.js";
 import { Icon, type IconName } from "./ui/icons.js";
+import { ScreenerPanel } from "./screener/ScreenerPanel.js";
 import { makeT, type StringKey } from "./i18n.js";
 import { installEntryState, isIosDevice, isStandaloneDisplay, registerServiceWorker, type BeforeInstallPromptEvent } from "./pwa.js";
 import { compareHelperKey, displayStatusView, feedStatusView, formatBidiDateTime, nextPhonePanels, priceIsStale, STALE_SHOW_AFTER_MS, type PhonePanel } from "./ui/personaFixes.js";
@@ -73,6 +74,7 @@ const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }
       { id: "vline", label: "toolVline" },
       { id: "arrow", label: "toolArrow" },
       { id: "channel", label: "toolChannel" },
+      { id: "pitchfork", label: "toolPitchfork" },
       { id: "ray", label: "toolRay" },
       { id: "extended", label: "toolExtended" },
     ],
@@ -98,6 +100,7 @@ const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }
     tools: [
       { id: "fib", label: "toolFib" },
       { id: "fibext", label: "toolFibExt" },
+      { id: "fibchannel", label: "toolFibChannel" },
       { id: "measure", label: "toolMeasure" },
       { id: "text", label: "toolText" },
     ],
@@ -109,7 +112,7 @@ const TOOL_ICONS: Record<Tool, IconName> = {
   arrow: "arrow", channel: "channel", rectangle: "rectangle", ellipse: "ellipse",
   triangle: "triangle", fib: "fib", text: "text",
   longposition: "longposition", shortposition: "shortposition",
-  ray: "ray", extended: "extended", fibext: "fibext", measure: "measure", arc: "arc",
+  ray: "ray", extended: "extended", fibext: "fibext", measure: "measure", arc: "arc", pitchfork: "pitchfork", fibchannel: "fibchannel",
 };
 
 const COLORS = [
@@ -453,6 +456,26 @@ export function App() {
     { time: number | null; source: number }>({ time: null, source: 0 });
   const [extraPanes, setExtraPanes] = useState<LayoutPane[]>(() =>
     normalizeGridPanes(loadStored("chartedlife.gridPanes")).slice(2));
+  // v0.33 colour-linked panes: same colour = symbol changes together.
+  const [paneLinks, setPaneLinks] = useState<LinkGroup[]>(() => {
+    const stored = loadStored("chartedlife.paneLinks");
+    const fromPanes = normalizeGridPanes(loadStored("chartedlife.gridPanes"))
+      .map((x) => validateLinkGroup(x.linkGroup));
+    return Array.from({ length: 6 }, (_, i) =>
+      validateLinkGroup(Array.isArray(stored) ? stored[i] : fromPanes[i]));
+  });
+  const setPaneLink = useCallback((index: number, group: LinkGroup) => {
+    setPaneLinks((prev) => {
+      const next = [...prev]; next[index] = group;
+      saveJson("chartedlife.paneLinks", next);
+      return next;
+    });
+  }, []);
+  const [screenerOpen, setScreenerOpen] = useState(false);
+  const [screenerRows, setScreenerRows] = useState<ScreenerInputRow[]>([]);
+  const [screenerLoading, setScreenerLoading] = useState(false);
+  const [screenerError, setScreenerError] = useState(false);
+  const [screenerAsOf, setScreenerAsOf] = useState<number | null>(null);
   const [symbol2, setSymbol2] = useState<string>(() =>
     INITIAL_SHARE?.symbol2 ?? (typeof loadStored("chartedlife.symbol2") === "string"
       ? (loadStored("chartedlife.symbol2") as string) : "ETHUSDT"));
@@ -849,17 +872,17 @@ export function App() {
   const info2 = useMemo(() => symbolInfo(symbol2, catalogBySymbol.get(symbol2)), [symbol2, catalogBySymbol]);
   const splitActive = splitOn && wideViewport;
   const gridPanesAll: LayoutPane[] = [
-    { symbol, interval }, { symbol: symbol2, interval: interval2 },
-    ...extraPanes,
+    { symbol, interval, linkGroup: paneLinks[0] ?? "none" },
+    { symbol: symbol2, interval: interval2, linkGroup: paneLinks[1] ?? "none" },
+    ...extraPanes.map((x, i) => ({ ...x, linkGroup: paneLinks[i + 2] ?? "none" })),
   ];
   const gridVisible = visiblePaneCount(paneCount,
     wideViewport ? 900 : 0);
   const gridState = useMemo(() => ({
     paneCount,
-    panes: [{ symbol, interval }, { symbol: symbol2, interval: interval2 },
-      ...extraPanes],
+    panes: gridPanesAll,
     syncCrosshair,
-  }), [paneCount, symbol, interval, symbol2, interval2, extraPanes,
+  }), [paneCount, symbol, interval, symbol2, interval2, extraPanes, paneLinks,
     syncCrosshair]);
   const crosshairTimes = paneCrosshairTimes(
     gridVisible, crosshairSync.source, crosshairSync.time, syncCrosshair);
@@ -1131,6 +1154,8 @@ export function App() {
               setInterval2(cloudPanes[1]!.interval);
               saveJson("chartedlife.symbol2", cloudPanes[1]!.symbol);
               setExtraPanes(cloudPanes.slice(2));
+              setPaneLinks(cloudPanes.map((x) => validateLinkGroup(x.linkGroup)));
+              saveJson("chartedlife.paneLinks", cloudPanes.map((x) => validateLinkGroup(x.linkGroup)));
               saveJson("chartedlife.gridPanes", cloudPanes);
               const sync = resolveSyncCrosshair(st.grid.syncCrosshair);
               setSyncCrosshair(sync);
@@ -1725,6 +1750,49 @@ export function App() {
   }, [splitActive, activePane, gridPanesAll, symbol, interval,
     exitReplay, choosePaneCount, wideViewport, showNotice, t]);
 
+  const loadScreener = useCallback(async () => {
+    setScreenerLoading(true); setScreenerError(false);
+    try {
+      const snaps = await fetchScreenerTickers();
+      const entries: CatalogEntry[] = (catalog.length ? catalog : SYMBOLS.map((x) => ({
+        symbol: x.symbol, base: x.symbol.replace(/USDT$/, ""), quote: "USDT" as const, lowLiquidity: false,
+      }))).filter((e) => snaps[e.symbol]);
+      const ranked = [...entries].sort((a, b) =>
+        (snaps[b.symbol]?.volume ?? b.quoteVolume ?? 0) - (snaps[a.symbol]?.volume ?? a.quoteVolume ?? 0)).slice(0, 200);
+      // RSI(14) daily closes for top 40 only — capped, labelled in panel;
+      // rest show — honestly, never estimated.
+      const closesBy = new Map<string, number[]>();
+      await Promise.all(ranked.slice(0, 40).map(async (e) => {
+        try {
+          const cs = await fetchKlines(e.symbol, "1d");
+          closesBy.set(e.symbol, cs.slice(-40).map((c) => c.close));
+        } catch { /* RSI stays — */ }
+      }));
+      setScreenerRows(ranked.map((e) => ({
+        symbol: e.symbol, label: symbolInfo(e.symbol, catalogBySymbol.get(e.symbol)).label,
+        price: snaps[e.symbol]!.price, changePct: snaps[e.symbol]!.changePct,
+        volumeQuote: snaps[e.symbol]!.volume ?? e.quoteVolume ?? null,
+        closes: closesBy.get(e.symbol),
+      })));
+      setScreenerAsOf(Date.now());
+      if (ranked.length === 0) setScreenerError(true);
+    } catch { setScreenerError(true); }
+    finally { setScreenerLoading(false); }
+  }, [catalog, catalogBySymbol]);
+  useEffect(() => { if (screenerOpen) void loadScreener(); }, [screenerOpen, loadScreener]);
+
+  // Apply colour-linked symbol change: source pane + same-colour
+  // panes move together; intervals untouched (v0.33).
+  const applyLinked = useCallback((sourceIndex: number, nextSymbol: string) => {
+    const linked = applyLinkedSymbol(gridPanesAll, sourceIndex, nextSymbol);
+    linked.forEach((pane, i) => {
+      if (pane.symbol === gridPanesAll[i]?.symbol) return;
+      if (i === 0) { setCandles([]); setStatus("loading"); setSymbol(pane.symbol); }
+      else if (i === 1) { setCandles2([]); setStatus2("loading"); setSymbol2(pane.symbol); saveJson("chartedlife.symbol2", pane.symbol); }
+      else updateExtraPane(i, { symbol: pane.symbol });
+    });
+  }, [gridPanesAll, updateExtraPane]);
+
   const switchSymbol = useCallback(async (target: SymbolInfo) => {
     setSearchError(null);
     if (target.symbol === symbol && !(splitActive && activePane > 1)) {
@@ -1761,6 +1829,7 @@ export function App() {
     // Active grid pane owns search: panes 2-4 change in place,
     // primary (and replay) untouched.
     if (splitActive && activePane > 1) {
+      applyLinked(activePane - 1, target.symbol);
       if (activePane === 2) {
         setCandles2([]); setStatus2("loading");
         setSymbol2(target.symbol);
@@ -1773,13 +1842,14 @@ export function App() {
       return;
     }
     exitReplay(); // symbol switch always returns to live first
+    applyLinked(0, target.symbol);
     setCandles([]); setStatus("loading"); // no stale-candle flash under new label
     setSymbol(target.symbol);
     setSearchOpen(false);
     setSearchExpanded(false);
     setQuery("");
     setWatchlistOpen(false);
-  }, [exitReplay, validated, markValidated, t, symbol, splitActive, activePane, updateExtraPane]);
+  }, [exitReplay, validated, markValidated, t, symbol, splitActive, activePane, updateExtraPane, applyLinked]);
 
   const switchInterval = useCallback((next: Interval) => {
     setOpenPanel(null);
@@ -1811,15 +1881,20 @@ export function App() {
     if (!primary) return;
     if (primary.symbol !== symbol) { setCandles([]); setStatus("loading"); setSymbol(primary.symbol); }
     if (primary.interval !== interval) { setCandles([]); setStatus("loading"); setInterval(primary.interval); }
-    const count: PaneCount = layout.panes.length >= 4 ? 4
+    const count: PaneCount = layout.panes.length >= 6 ? 6
+      : layout.panes.length >= 4 ? 4
       : layout.panes.length === 2 ? 2 : 1;
+    setPaneLinks(Array.from({ length: 6 }, (_, i) =>
+      validateLinkGroup(layout.panes[i]?.linkGroup)));
+    saveJson("chartedlife.paneLinks", Array.from({ length: 6 }, (_, i) =>
+      validateLinkGroup(layout.panes[i]?.linkGroup)));
     if (second) {
       setCandles2([]); setStatus2("loading");
       setSymbol2(second.symbol);
       setInterval2(second.interval);
       saveJson("chartedlife.symbol2", second.symbol);
     }
-    if (count === 4) {
+    if (count >= 4) {
       const all = normalizeGridPanes(layout.panes);
       setExtraPanes(all.slice(2));
       saveJson("chartedlife.gridPanes", all);
@@ -3102,12 +3177,12 @@ export function App() {
             </button>
             {gridMenuOpen && (
               <span className="grid-menu" role="menu" aria-label={t("gridView")}>
-                {([1, 2, 4] as const).map((count) => (
+                {([1, 2, 4, 6] as const).map((count) => (
                   <button key={count} type="button" role="menuitemradio"
                     aria-checked={paneCount === count}
                     className={paneCount === count ? "sort-item active" : "sort-item"}
                     onClick={() => choosePaneCountUser(count)}>
-                    {t(count === 1 ? "gridSingle" : count === 2 ? "gridSplit" : "gridFour")}
+                    {t(count === 1 ? "gridSingle" : count === 2 ? "gridSplit" : count === 4 ? "gridFour" : "gridSix")}
                     {paneCount === count ? " ✓" : ""}
                   </button>
                 ))}
@@ -3426,7 +3501,15 @@ export function App() {
             </div>
             );
           })()}
-          {importPreview && importPreview.kind !== "watchlist" && (
+          {importPreview?.kind === "unsupported" && (
+            <div className="import-preview" role="status">
+              <p>{t("importUnsupported")}</p>
+              {importPreview.symbolHints.length > 0 && (
+                <p dir="ltr">{t("importUnsupportedHints", { list: importPreview.symbolHints.join(", ") })}</p>
+              )}
+            </div>
+          )}
+          {importPreview && importPreview.kind !== "watchlist" && importPreview.kind !== "unsupported" && (
             <div className="import-preview" role="status">
               <p>{t("importDrawingsSummary", {
                 n: importPreview.drawingCount,
@@ -3467,6 +3550,20 @@ export function App() {
         </div>
       )}
 
+      {screenerOpen && (
+        <div className="profile-panel screener-drawer" role="dialog" aria-label={t("screener")}>
+          <div className="drawer-head">
+            <strong>{t("screener")}</strong>
+            <button className="icon-btn drawer-close" aria-label={t("close")} onClick={() => setScreenerOpen(false)}><Icon name="close" size={18} /></button>
+          </div>
+          <ScreenerPanel rows={screenerRows} lang={lang === "ar" ? "ar" : "en"}
+            loading={screenerLoading} error={screenerError}
+            onRetry={() => void loadScreener()} asOf={screenerAsOf}
+            activeSymbol={symbol}
+            onOpen={(sym) => { setScreenerOpen(false); void switchSymbol(symbolInfo(sym, catalogBySymbol.get(sym))); }} />
+        </div>
+      )}
+
       {layoutOpen && (
         <div className="profile-panel layout-panel" role="dialog" aria-label={t("layouts")}>
           <div className="drawer-head">
@@ -3476,12 +3573,12 @@ export function App() {
           <p className="plan-note">{t("layoutsNote")}</p>
           <div className="panel-group-label">{t("gridView")}</div>
           <div className="grid-count-row" role="group" aria-label={t("gridView")}>
-            {([1, 2, 4] as const).map((count) => (
+            {([1, 2, 4, 6] as const).map((count) => (
               <button key={count} type="button"
                 className={paneCount === count ? "option selected" : "option"}
                 aria-pressed={paneCount === count}
                 onClick={() => choosePaneCountUser(count)}>
-                {t(count === 1 ? "gridSingle" : count === 2 ? "gridSplit" : "gridFour")}
+                {t(count === 1 ? "gridSingle" : count === 2 ? "gridSplit" : count === 4 ? "gridFour" : "gridSix")}
               </button>
             ))}
           </div>
@@ -3493,6 +3590,7 @@ export function App() {
               <span>{t("paneChart", { n: i + 2 })}</span>
               <select aria-label={t("paneChart", { n: i + 2 })} value={pane.symbol}
                 onChange={(e) => {
+                  applyLinked(i + 1, e.target.value);
                   if (i === 0) {
                     setCandles2([]); setStatus2("loading");
                     setSymbol2(e.target.value);
@@ -3520,6 +3618,24 @@ export function App() {
               </select>
             </div>
           ))}
+          {paneCount > 1 && (
+            <div className="layout-links">
+              <p className="plan-note">{t("linkNote")}</p>
+              {gridPanesAll.slice(0, paneCount).map((pane, i) => (
+                <label key={i} className="layout-second">
+                  <span>{t("paneChart", { n: i + 1 })} · {t("linkGroup")}</span>
+                  <select aria-label={`${t("paneChart", { n: i + 1 })} ${t("linkGroup")}`}
+                    value={paneLinks[i] ?? "none"}
+                    onChange={(e) => setPaneLink(i, validateLinkGroup(e.target.value))}>
+                    {LINK_GROUPS.map((g) => (
+                      <option key={g} value={g}>{g === "none" ? t("linkNone") : g}</option>
+                    ))}
+                  </select>
+                  <span className={`link-dot link-${paneLinks[i] ?? "none"}`} aria-hidden="true" />
+                </label>
+              ))}
+            </div>
+          )}
           {paneCount > 1 && (
             <button
               className={syncCrosshair ? "option on" : "option"}
@@ -3983,7 +4099,7 @@ export function App() {
       )}
       <div className="content">
         <div className={splitActive
-          ? `chart-split split-on${gridVisible === 4 ? " grid-4" : ""}`
+          ? `chart-split split-on${gridVisible === 4 ? " grid-4" : gridVisible === 6 ? ` grid-6 grid-${gridOrientation(6, window.innerWidth, window.innerHeight).label}` : ""}`
           : "chart-split"}>
         <main
           onPointerDownCapture={(e) => {
@@ -4507,7 +4623,7 @@ export function App() {
             )}
           </main>
         )}
-        {splitActive && gridVisible === 4 && extraPanes.map((pane, i) => (
+        {splitActive && gridVisible >= 4 && extraPanes.slice(0, gridVisible - 2).map((pane, i) => (
           <ExtraPane
             key={`extra-${i + 3}-${importNonce}`}
             index={i + 2}
@@ -4580,6 +4696,8 @@ export function App() {
                 onClick={() => setWatchlists((prev) => deleteWatchlist(prev, prev.activeId))}>
                 {t("deleteWatchlist")}</button>
             </div>
+            <button type="button" className="option screener-entry"
+              onClick={() => setScreenerOpen(true)}>{t("screenerOpen")}</button>
             <div className="watch-tools">
               <div className="sort-menu-wrap">
                 <button type="button" className="sort-menu-btn" aria-haspopup="menu"

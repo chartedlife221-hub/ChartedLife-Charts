@@ -60,7 +60,8 @@ export type DrawingKind =
   | "trendline" | "hline" | "vline" | "rectangle" | "fib" | "text"
   | "ellipse" | "triangle" | "arrow" | "channel"
   | "longposition" | "shortposition"
-  | "ray" | "extended" | "fibext" | "measure" | "arc";
+  | "ray" | "extended" | "fibext" | "measure" | "arc"
+  | "pitchfork" | "fibchannel";
 
 export type LineStyle = "solid" | "dashed" | "dotted";
 /** System font stacks only ($0, no webfont); Arabic falls back in each. */
@@ -166,7 +167,10 @@ export interface Drawing {
    *  Position kinds: stop anchor (a = entry, b = target, c = stop;
    *  c.time mirrors a.time, only c.price is meaningful).
    *  Fibext: retracement point (a->b swing projected from c).
-   *  Arc: quadratic Bézier control point (a/b are the endpoints). */
+   *  Arc: quadratic Bézier control point (a/b are the endpoints).
+   *  Pitchfork: a = pivot, b/c = the two swing points the median
+   *  line bisects. Fib channel: a->b = base trend line, c = point
+   *  on the parallel (level-1) line defining channel width. */
   c?: Anchor;
   /**
    * Who made it. Absent means "user". CLATS marks ("clats") are computed

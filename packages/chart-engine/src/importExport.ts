@@ -38,8 +38,41 @@ export interface WatchlistImportPreview {
   mapped: { raw: string; symbol: string }[];
   unmapped: string[];
 }
+/**
+ * R2-B: JSON that looks like a TradingView-style chart/layout/
+ * drawings payload, or JSON we simply do not recognise. There is
+ * no documented TradingView file export for layouts/drawings (see
+ * docs/import-research-r2b.md, local research note), so we never
+ * guess-convert such payloads and never let them fall through to
+ * watchlist text parsing, where JSON keys/values could be misread
+ * as symbols. This preview is information only: nothing in it may
+ * be applied. `symbolHints` are raw strings copied from explicit
+ * symbol/ticker fields for display in the preview only — they are
+ * NOT catalog-mapped (spot XAUUSD stays XAUUSD, never the gold
+ * perpetual) and must not be added to a watchlist without going
+ * through the normal watchlist mapping/unmapped reporting.
+ * `drawingsBySymbol`/`drawingCount` are always empty/0 so existing
+ * non-watchlist UI branches stay type-safe until the UI renders
+ * this kind explicitly (required before shipping: no apply button).
+ */
+export type UnsupportedImportReason =
+  | "tradingview-layout-json-undocumented"
+  | "tradingview-drawings-json-undocumented"
+  | "tradingview-chart-json-undocumented"
+  | "unrecognized-json";
+export interface UnsupportedImportPreview {
+  kind: "unsupported";
+  reason: UnsupportedImportReason;
+  /** Plain-English explanation; UI should localise by `reason`. */
+  message: string;
+  /** Preview-only raw symbol strings; never applied or mapped. */
+  symbolHints: string[];
+  drawingsBySymbol: Record<string, Drawing[]>;
+  drawingCount: 0;
+}
 export type ImportPreview =
-  | ChartsImportPreview | DrawingsImportPreview | WatchlistImportPreview;
+  | ChartsImportPreview | DrawingsImportPreview | WatchlistImportPreview
+  | UnsupportedImportPreview;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -68,14 +101,132 @@ function drawingsRecord(raw: unknown): Record<string, Drawing[]> {
   return out;
 }
 
+const UNSUPPORTED_MESSAGES: Record<UnsupportedImportReason, string> = {
+  "tradingview-layout-json-undocumented":
+    "This looks like TradingView-style layout JSON. TradingView does "
+    + "not document a layout/drawings file export, so nothing was "
+    + "imported. Export a watchlist as TXT instead, or use a "
+    + "ChartedLife Charts export.",
+  "tradingview-drawings-json-undocumented":
+    "This looks like TradingView-style drawings JSON. TradingView "
+    + "does not document a drawings file export, so nothing was "
+    + "imported. Export a watchlist as TXT instead, or use a "
+    + "ChartedLife Charts export.",
+  "tradingview-chart-json-undocumented":
+    "This looks like TradingView-style chart JSON. TradingView does "
+    + "not document a chart/layout file export, so nothing was "
+    + "imported. Export a watchlist as TXT instead, or use a "
+    + "ChartedLife Charts export.",
+  "unrecognized-json":
+    "This JSON is not a ChartedLife Charts export, so nothing was "
+    + "imported.",
+};
+
+function unsupported(
+  reason: UnsupportedImportReason, symbolHints: string[],
+): UnsupportedImportPreview {
+  return {
+    kind: "unsupported", reason,
+    message: UNSUPPORTED_MESSAGES[reason],
+    symbolHints, drawingsBySymbol: {}, drawingCount: 0,
+  };
+}
+
+const HINT_KEYS = new Set(["symbol", "ticker", "short_symbol"]);
+const HINT_RE = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,39}$/;
+
+/**
+ * Bounded structural scan of untrusted JSON. Collects lower-cased
+ * key names and raw strings from explicit symbol/ticker fields
+ * only (never arbitrary text values, so drawing notes cannot leak
+ * in as fake symbols). Heuristic shape detection only — this does
+ * not implement or claim any TradingView schema.
+ */
+function scanJsonShape(root: unknown): {
+  keys: Set<string>; symbolHints: string[]; drawingLike: boolean;
+} {
+  const keys = new Set<string>();
+  const symbolHints: string[] = [];
+  const seenHints = new Set<string>();
+  let drawingLike = false;
+  let budget = 2000;
+  const walk = (value: unknown, depth: number): void => {
+    if (budget-- <= 0 || depth > 8) return;
+    if (Array.isArray(value)) {
+      for (const item of value.slice(0, 200)) walk(item, depth + 1);
+      return;
+    }
+    if (!isRecord(value)) return;
+    const lower = Object.keys(value).map((k) => k.toLowerCase());
+    for (const k of lower) keys.add(k);
+    // A record carrying anchor points plus a type/state is
+    // drawing-shaped in every charting payload we know of; our own
+    // drawings use a/b anchors and are handled before this scan.
+    if (lower.includes("points")
+      && (lower.includes("state") || lower.includes("type")
+        || lower.includes("tool"))) drawingLike = true;
+    for (const [key, v] of Object.entries(value)) {
+      if (HINT_KEYS.has(key.toLowerCase()) && typeof v === "string") {
+        const hint = v.trim();
+        if (HINT_RE.test(hint) && /[A-Za-z]/.test(hint)
+          && !seenHints.has(hint.toUpperCase())
+          && symbolHints.length < MAX_IMPORT_WATCHLIST) {
+          seenHints.add(hint.toUpperCase());
+          symbolHints.push(hint);
+        }
+      }
+      walk(v, depth + 1);
+    }
+  };
+  walk(root, 0);
+  return { keys, symbolHints, drawingLike };
+}
+
+/** Classify a non-ours JSON payload; null = no foreign shape seen. */
+function foreignJsonReason(
+  parsed: Record<string, unknown>,
+): UnsupportedImportReason | null {
+  const { keys, drawingLike } = scanJsonShape(parsed);
+  const has = (...names: string[]) => names.some((n) => keys.has(n));
+  const chartsArray = Array.isArray(parsed.charts)
+    && parsed.charts.some(isRecord);
+  // Documented Charting Library save envelope (outer fields only:
+  // name/content/symbol/resolution) — a library storage payload,
+  // not a tradingview.com export; inner content stays opaque.
+  const libraryEnvelope = typeof parsed.content === "string"
+    && typeof parsed.symbol === "string"
+    && typeof parsed.resolution === "string";
+  if (chartsArray || has("charts", "layout_id", "layoutid")
+    || (Array.isArray(parsed.layouts) && parsed.layouts.length > 0
+      && validateLayouts(parsed.layouts).length === 0)) {
+    return "tradingview-layout-json-undocumented";
+  }
+  if (drawingLike || has("linetools", "line_tools", "sources")
+    || (Array.isArray(parsed.drawings) && parsed.drawings.some(isRecord))) {
+    return "tradingview-drawings-json-undocumented";
+  }
+  if (libraryEnvelope || has("studies", "chart_id", "chartid")
+    || (has("symbol") && has("resolution"))) {
+    return "tradingview-chart-json-undocumented";
+  }
+  return null;
+}
+
 function parseJsonImport(parsed: unknown): ImportPreview | null {
   if (Array.isArray(parsed)) {
+    if (parsed.length === 0) return null;
     // Bare symbol list JSON: treat as watchlist text.
     const strings = parsed.filter((x): x is string => typeof x === "string");
-    return strings.length > 0
-      ? { kind: "watchlist", mapped: [], unmapped: strings } : null;
+    if (strings.length > 0 && strings.length === parsed.length) {
+      return { kind: "watchlist", mapped: [], unmapped: strings };
+    }
+    // Array of objects (or mixed): never text-parse JSON tokens.
+    const { symbolHints } = scanJsonShape(parsed);
+    const wrapped = { items: parsed };
+    return unsupported(
+      foreignJsonReason(wrapped) ?? "unrecognized-json", symbolHints);
   }
-  if (!isRecord(parsed)) return null;
+  if (!isRecord(parsed)) return unsupported("unrecognized-json", []);
   if (parsed.kind === "drawings" && typeof parsed.symbol === "string") {
     const symbol = parsed.symbol.trim().toUpperCase();
     if (!SYMBOL_RE.test(symbol)) return null;
@@ -86,10 +237,20 @@ function parseJsonImport(parsed: unknown): ImportPreview | null {
       drawingCount: drawings.length,
     };
   }
-  const looksOurs = parsed.app === "ChartedLife Charts"
+  const isOurs = parsed.app === "ChartedLife Charts";
+  if (!isOurs) {
+    // Foreign chart/layout/drawings shapes win over coincidental
+    // own-format fields (e.g. a stray watchlist array), so a
+    // TradingView-style payload is never partially misparsed.
+    const reason = foreignJsonReason(parsed);
+    if (reason) return unsupported(reason, scanJsonShape(parsed).symbolHints);
+  }
+  const looksOurs = isOurs
     || isRecord(parsed.drawings) || Array.isArray(parsed.watchlist)
     || Array.isArray(parsed.layouts);
-  if (!looksOurs) return null;
+  if (!looksOurs) {
+    return unsupported("unrecognized-json", scanJsonShape(parsed).symbolHints);
+  }
   const bySymbol = drawingsRecord(parsed.drawings);
   const settings = isRecord(parsed.settings) ? parsed.settings : {};
   return {
@@ -203,7 +364,9 @@ export function parseWatchlistImport(
 
 /**
  * Parse any import payload. JSON first (own export / drawings /
- * symbol list), else TradingView-style watchlist text/CSV.
+ * symbol list; TradingView-style or unrecognised JSON returns an
+ * explicit unsupported preview, never a text-parse fallback),
+ * else TradingView-style watchlist text/CSV.
  * Returns null when nothing recognisable is present.
  */
 export function parseImportText(

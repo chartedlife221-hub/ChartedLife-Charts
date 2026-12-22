@@ -1,4 +1,4 @@
-import { defaultArcControl } from "./geometry.js";
+import { defaultArcControl, defaultFibChannelThird, defaultPitchforkThird } from "./geometry.js";
 import {
   DEFAULT_DRAWING_STYLE, DEFAULT_FIB_LEVELS, cloneFibSettings,
   type Anchor,
@@ -23,7 +23,7 @@ const MAX_DRAWINGS = 500;
 const DRAWING_KINDS: ReadonlySet<string> = new Set<DrawingKind>([
   "trendline", "hline", "vline", "rectangle", "fib", "text",
   "ellipse", "triangle", "arrow", "channel", "longposition", "shortposition",
-  "ray", "extended", "fibext", "measure", "arc",
+  "ray", "extended", "fibext", "measure", "arc", "pitchfork", "fibchannel",
 ]);
 const LINE_STYLES: ReadonlySet<string> = new Set<LineStyle>([
   "solid", "dashed", "dotted",
@@ -181,7 +181,11 @@ function validateDrawing(input: unknown): Drawing | null {
   // Arc without a control point (older/hand-edited data): derive the
   // default midpoint-offset control instead of dropping the drawing.
   if (drawing.kind === "arc" && !drawing.c) drawing.c = defaultArcControl(a, b);
-  const twoPoint = ["trendline","rectangle","fib","ellipse","triangle","arrow","channel","longposition","shortposition","ray","extended","fibext","measure","arc"].includes(drawing.kind);
+  // 3-anchor kinds without c (hand-edited/older data): derive the
+  // default third anchor instead of dropping the user's drawing.
+  if (drawing.kind === "pitchfork" && !drawing.c) drawing.c = defaultPitchforkThird(a, b);
+  if (drawing.kind === "fibchannel" && !drawing.c) drawing.c = defaultFibChannelThird(a, b);
+  const twoPoint = ["trendline","rectangle","fib","ellipse","triangle","arrow","channel","longposition","shortposition","ray","extended","fibext","measure","arc","pitchfork","fibchannel"].includes(drawing.kind);
   if (twoPoint && a.time === b.time && a.price === b.price) return null;
   return drawing;
 }

@@ -29,16 +29,16 @@ const TRUST_KEYS: StringKey[] = [
 
 describe("v0.30.4 comparison + trust", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.32.2");
-    expect(makeT("ar")("appVersion")).toContain("v0.32.2");
-    expect(readme).toContain("v0.32.2 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.33.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.33.0");
+    expect(readme).toContain("v0.33.0 beta");
     expect(changelog).toContain("## v0.30.4");
     expect(changelog).toContain("## v0.30.3");
   });
 
-  it("actual counts: 17 drawing kinds, 20 indicator kinds, 12 instances", () => {
+  it("actual counts: 19 drawing kinds, 20 indicator kinds, 12 instances", () => {
     const kindBlock = types.split("export type DrawingKind =")[1]!.split(";")[0]!;
-    expect(kindBlock.match(/"[a-z]+"/g)).toHaveLength(17);
+    expect(kindBlock.match(/"[a-z]+"/g)).toHaveLength(19);
     expect(INDICATOR_CATALOG).toHaveLength(20);
     expect(MAX_INDICATOR_INSTANCES).toBe(12);
     expect(INDICATOR_CATALOG.some((e) => e.kind === "vrvp")).toBe(true);
@@ -68,7 +68,7 @@ describe("v0.30.4 comparison + trust", () => {
     expect(t("trustAlerts")).toContain("not live yet");
     expect(t("trustDrawings")).toContain("500");
     expect(t("trustDrawings")).toContain("never the paywall");
-    expect(t("trustDrawings")).toContain("17 drawing tools");
+    expect(t("trustDrawings")).toContain("19 drawing tools");
     expect(t("trustAccount")).toContain("Export");
     expect(t("trustAccount")).toContain("delete your synced cloud data");
     expect(t("trustBeta")).toContain("not a free-forever promise");

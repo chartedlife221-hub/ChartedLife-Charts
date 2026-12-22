@@ -51,7 +51,18 @@ export function fibLevelLines(a: Anchor, b: Anchor, fib?: FibSettings):
 export const TWO_POINT_KINDS: ReadonlySet<DrawingKind> = new Set([
   "trendline", "rectangle", "fib", "ellipse", "triangle", "arrow", "channel",
   "longposition", "shortposition", "ray", "extended", "fibext", "measure", "arc",
+  "pitchfork", "fibchannel",
 ]);
+
+/** Kinds whose shape needs the third anchor `c` (placed after a->b,
+ *  or derived by a default when absent). Rendering/picking must use
+ *  c for these; clone/move/marquee already carry c generically. */
+export const THREE_POINT_KINDS: ReadonlySet<DrawingKind> = new Set([
+  "channel", "longposition", "shortposition", "fibext", "arc",
+  "pitchfork", "fibchannel",
+]);
+export const isThreePointKind = (kind: DrawingKind): boolean =>
+  THREE_POINT_KINDS.has(kind);
 
 export const isPositionKind = (kind: DrawingKind): boolean =>
   kind === "longposition" || kind === "shortposition";
@@ -502,6 +513,158 @@ export function distanceToArc(
   return best;
 }
 
+/* ---- Pitchfork + Fib channel (R2-B, 3-anchor kinds) ------------- */
+/** One rendered line of a multi-line drawing, in anchor (market)
+ *  coordinates. Finite segment; the renderer may extend p1->p2 to
+ *  the plot edge in pixel space (see pitchforkSegmentsPx). */
+export interface AnchorSegment { p1: Anchor; p2: Anchor }
+export interface PitchforkLine extends AnchorSegment {
+  /** median = pivot through b/c midpoint; b/c = parallels through
+   *  each swing point. */
+  role: "median" | "b" | "c";
+}
+
+/**
+ * Andrews pitchfork lines. a = pivot, b/c = swing points. The
+ * median runs a -> midpoint(b,c) and the same distance beyond;
+ * parallels through b and c share that direction vector, so all
+ * three lines are exactly parallel in anchor space. Degenerate
+ * input (midpoint == a) yields zero-length segments, never NaN.
+ */
+export function pitchforkLines(a: Anchor, b: Anchor, c: Anchor): PitchforkLine[] {
+  const mid = { time: (b.time + c.time) / 2, price: (b.price + c.price) / 2 };
+  const dt = (mid.time - a.time) * 2;
+  const dp = (mid.price - a.price) * 2;
+  const seg = (role: PitchforkLine["role"], from: Anchor): PitchforkLine => ({
+    role, p1: { ...from }, p2: { time: from.time + dt, price: from.price + dp },
+  });
+  return [seg("median", a), seg("b", b), seg("c", c)];
+}
+
+/** Default third swing point for a c-less pitchfork: mirrored from
+ *  b across the pivot price, one a->b time span after b, so the
+ *  fork is visible and the user drags c to the real swing. */
+export function defaultPitchforkThird(a: Anchor, b: Anchor): Anchor {
+  const span = Math.abs(b.time - a.time);
+  return {
+    time: b.time + (span || 1),
+    price: 2 * a.price - b.price,
+  };
+}
+
+export const FIB_CHANNEL_LEVELS = FIB_LEVELS;
+export interface FibChannelLine extends AnchorSegment {
+  level: number;
+  /** Present only when fib settings were supplied. */
+  color?: string;
+}
+
+/**
+ * Fibonacci channel lines. a->b is the base (level 0) trend line;
+ * c sits on the level-1 parallel, so level f is the base line
+ * offset by f * (c - a) — the same offset convention as
+ * channelParallel (level 1 == channelParallel(a,b,c) endpoints).
+ * With fib settings, only visible levels are returned, coloured
+ * per level; without, the standard FIB_LEVELS set.
+ */
+export function fibChannelLines(
+  a: Anchor, b: Anchor, c: Anchor, fib?: FibSettings,
+): FibChannelLine[] {
+  const dt = c.time - a.time;
+  const dp = c.price - a.price;
+  const levels = fib
+    ? fib.levels.filter((l) => l.visible)
+      .map((l) => ({ level: l.level, color: l.color as string | undefined }))
+    : FIB_CHANNEL_LEVELS.map((level) => ({ level, color: undefined as string | undefined }));
+  return levels.map(({ level, color }) => ({
+    level,
+    ...(color ? { color } : {}),
+    p1: { time: a.time + dt * level, price: a.price + dp * level },
+    p2: { time: b.time + dt * level, price: b.price + dp * level },
+  }));
+}
+
+/** Default width point for a c-less fib channel: directly below a
+ *  by half the a->b price span (1%-of-price floor), channel-style,
+ *  so levels fan visibly under the base line until c is dragged. */
+export function defaultFibChannelThird(a: Anchor, b: Anchor): Anchor {
+  const offset = Math.max(Math.abs(b.price - a.price) * 0.5, Math.abs(a.price) * 0.01) || 1;
+  return { time: a.time, price: a.price - offset };
+}
+
+/** Pixel segment of a multi-line drawing. */
+export interface PixelSegment { p1: Point; p2: Point }
+
+const anchorSegToPx = (
+  s: AnchorSegment, project: (a: Anchor) => Point, plotW?: number,
+): PixelSegment => {
+  const p1 = project(s.p1);
+  const p2 = project(s.p2);
+  return plotW !== undefined && Number.isFinite(plotW)
+    ? { p1, p2: extendSegmentToRight(p1, p2, plotW) }
+    : { p1, p2 };
+};
+
+/**
+ * Pitchfork pixel segments from projected anchors A/B/C (same
+ * roles as pitchforkLines). With plotW, each line extends to the
+ * right plot edge along its slope (the usual fork rendering);
+ * without, the finite anchor-space extent is kept. Hit-testing
+ * with the same plotW therefore matches what is painted.
+ */
+export function pitchforkSegmentsPx(
+  A: Point, B: Point, C: Point, plotW?: number,
+): (PixelSegment & { role: PitchforkLine["role"] })[] {
+  const toAnchor = (p: Point): Anchor => ({ time: p.x, price: p.y });
+  return pitchforkLines(toAnchor(A), toAnchor(B), toAnchor(C)).map((l) => ({
+    role: l.role,
+    ...anchorSegToPx(l, (x) => ({ x: x.time, y: x.price }), plotW),
+  }));
+}
+
+/** Fib channel pixel segments from projected anchors A/B/C. With
+ *  plotW, each level extends to the right plot edge. */
+export function fibChannelSegmentsPx(
+  A: Point, B: Point, C: Point, fib?: FibSettings, plotW?: number,
+): (PixelSegment & { level: number; color?: string })[] {
+  const toAnchor = (p: Point): Anchor => ({ time: p.x, price: p.y });
+  return fibChannelLines(toAnchor(A), toAnchor(B), toAnchor(C), fib).map((l) => ({
+    level: l.level,
+    ...(l.color ? { color: l.color } : {}),
+    ...anchorSegToPx(l, (x) => ({ x: x.time, y: x.price }), plotW),
+  }));
+}
+
+/** Pixel distance to the nearest of a set of segments (picking for
+ *  multi-line kinds). Empty set = Infinity (never picked). */
+export function distanceToSegments(
+  px: number, py: number, segments: readonly PixelSegment[],
+): number {
+  let best = Infinity;
+  for (const s of segments) {
+    best = Math.min(best, distanceToSegment(px, py, s.p1.x, s.p1.y, s.p2.x, s.p2.y));
+  }
+  return best;
+}
+
+/** Picking distance for a pitchfork (projected A/B/C). Pass the
+ *  same plotW the renderer extends to, so the extended fork tails
+ *  are pickable exactly where they paint. */
+export function distanceToPitchfork(
+  px: number, py: number, A: Point, B: Point, C: Point, plotW?: number,
+): number {
+  return distanceToSegments(px, py, pitchforkSegmentsPx(A, B, C, plotW));
+}
+
+/** Picking distance for a fib channel (projected A/B/C); hidden
+ *  fib levels are not pickable, matching the paint. */
+export function distanceToFibChannel(
+  px: number, py: number, A: Point, B: Point, C: Point,
+  fib?: FibSettings, plotW?: number,
+): number {
+  return distanceToSegments(px, py, fibChannelSegmentsPx(A, B, C, fib, plotW));
+}
+
 export type MagnetSnapField = "open" | "high" | "low" | "close";
 export interface MagnetSnapResult {
   anchor: Anchor;
@@ -692,7 +855,7 @@ export function axisWidthPx(widthPx: number): number {
 
 /** Touch pick radius per kind: thin lines need a fat finger target. */
 export function pickThresholdPx(kind: DrawingKind): number {
-  if (kind === "trendline" || kind === "arrow" || kind === "channel" || kind === "fib" || kind === "arc") return 24;
+  if (kind === "trendline" || kind === "arrow" || kind === "channel" || kind === "fib" || kind === "arc" || kind === "pitchfork" || kind === "fibchannel") return 24;
   if (kind === "hline" || kind === "vline") return 20;
   return 14;
 }

@@ -34,12 +34,12 @@ describe("v0.29 grid state", () => {
     expect(visiblePaneCount(1, 1920)).toBe(1);
   });
 
-  it("panes normalise to 4 slots, setGridPane patches one", () => {
+  it("panes normalise to 6 slots, setGridPane patches one", () => {
     const panes = normalizeGridPanes([
       { symbol: "btcusdt", interval: "5m" }, { symbol: "bad symbol!" },
       null, { symbol: "SOLUSDT", interval: "bogus" },
     ]);
-    expect(panes).toHaveLength(4);
+    expect(panes).toHaveLength(6);
     expect(panes[0]).toEqual({ symbol: "BTCUSDT", interval: "5m" });
     expect(panes[1]!.symbol).toBe("ETHUSDT");
     expect(panes[3]).toEqual({ symbol: "SOLUSDT", interval: "15m" });
@@ -78,10 +78,10 @@ describe("v0.29 grid state", () => {
       ],
     };
     const made = createLayout([], capture, "g1", 100)!;
-    expect(made[0]!.panes).toHaveLength(4);
+    expect(made[0]!.panes).toHaveLength(5);
     expect(made[0]!.syncCrosshair).toBe(true);
     const round = validateLayouts(JSON.parse(JSON.stringify(made)));
-    expect(round[0]!.panes).toHaveLength(4);
+    expect(round[0]!.panes).toHaveLength(5);
     expect(round[0]!.syncCrosshair).toBe(true);
     const legacy = validateLayouts([{
       id: "old", name: "Old", chartType: "candles", indicators: [],

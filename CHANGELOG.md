@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.33.0 — R2-B desktop-depth batch (2026-12-22)
+- 6-pane desktop grid (3×2 wide / 2×3 tall) + colour-linked symbol sync across panes; crosshair sync kept; phone single-chart non-regression.
+- Screener-lite: Binance catalog snapshot top-200 by 24h volume, RSI(14) daily for top-40, %/volume filters + sort, tap opens symbol; honest client-snapshot/delayed limits.
+- Pitchfork + fib channel drawing tools (19 total, cap 500/symbol unchanged), 3-point placement, picking/handles EN/AR.
+- Import: TradingView layout/drawings JSON detected and plainly refused (undocumented format, misplacement/terms risk); own JSON + TV watchlist TXT unchanged. Research doc local only, excluded from push.
+- Server alerts remain flag-off, not live.
+
 ## v0.32.2 — watchlist row + RTL panel repairs (2026-12-22)
 - Watchlist row portrait: symbol priority with an 84px floor,
   sparkline yields in the drawer, Move becomes an icon-only

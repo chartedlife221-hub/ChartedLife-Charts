@@ -11,7 +11,7 @@ export type IconName =
   | "play" | "pause" | "stepBack" | "stepForward" | "reset"
   | "tools" | "plus" | "minus" | "chevron" | "user" | "check" | "settings"
   | "longposition" | "shortposition" | "layouts"
-  | "ray" | "extended" | "fibext" | "measure" | "objects" | "arc" | "magnet";
+  | "ray" | "extended" | "fibext" | "measure" | "objects" | "arc" | "magnet" | "pitchfork" | "fibchannel";
 
 const PATHS: Record<IconName, ReactNode> = {
   cursor: <path d="M5 3l14 7-6.5 1.5L9 18z" />,
@@ -58,6 +58,8 @@ const PATHS: Record<IconName, ReactNode> = {
   measure: <><path d="M4 18L18 4" /><path d="M4 18h6M4 18v-6M18 4h-6M18 4v6" /></>,
   objects: <><path d="M5 6h14M5 12h14M5 18h14" /><circle cx="5" cy="6" r="1.4" /><circle cx="5" cy="12" r="1.4" /><circle cx="5" cy="18" r="1.4" /></>,
   arc: <><path d="M3 19Q12 2 21 19" /><circle cx="3" cy="19" r="1.6" /><circle cx="21" cy="19" r="1.6" /><circle cx="12" cy="8" r="1.6" /></>,
+  pitchfork: <><path d="M12 21L12 8M4 21L12 8l8 13M4 21L8 10M20 21l-4-11" /><circle cx="12" cy="8" r="1.6" /></>,
+  fibchannel: <><path d="M3 18L17 4M7 21L21 7M5 14l8-8M9 18l8-8" strokeDasharray="3 2" /></>,
   magnet: <><path d="M6 3v8a6 6 0 0 0 12 0V3" /><path d="M6 3h4v5H6zM14 3h4v5h-4z" /></>,
   settings: <><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="17" r="2" /></>,
 };

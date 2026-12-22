@@ -482,6 +482,17 @@ export async function fetchTickerSnapshots(
   return Object.assign({}, ...parts);
 }
 
+/** Bulk 24h snapshot for screener-lite (one public call, no key).
+ *  Best-effort: failure returns {} and screener says so. */
+export async function fetchScreenerTickers(
+  fetchFn: typeof fetch = fetch,
+): Promise<Record<string, Ticker>> {
+  try {
+    const r = await fetchFn(TICKER_24H_URL);
+    return r.ok ? parseTickerSnapshots(await r.json() as unknown) : {};
+  } catch { return {}; }
+}
+
 /** Watchlist mini-tickers for the given Binance pairs. Returns a closer. */
 export function connectWatchlist(
   pairsIn: string[],

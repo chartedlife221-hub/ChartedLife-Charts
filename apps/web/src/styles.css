@@ -2835,3 +2835,28 @@ header .symbol-btn span.brand-lockup .brand-logo{display:block;width:18px;height
 }
 .watch-row:not(:has(.watch-move-wrap)){grid-template-columns:minmax(0,1fr) 36px 36px}
 .app.dock-open .watch-row:not(:has(.watch-move-wrap)){grid-template-columns:minmax(0,1fr) 32px 24px}
+
+/* v0.33 R2-B: 6-pane grid, colour links, screener-lite */
+@media(min-width:900px){
+ .chart-split.grid-6{display:grid;gap:1px;background:rgba(255,255,255,.08)}
+ .chart-split.grid-6.grid-3x2{grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr}
+ .chart-split.grid-6.grid-2x3{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr 1fr}
+ .chart-split.grid-6>main{min-width:0;min-height:0;margin:0}
+ .app:has(.chart-split.grid-6) .control-bar{right:calc(66.666% + 14px)}
+}
+.link-dot{width:12px;height:12px;border-radius:50%;display:inline-block;border:1px solid rgba(255,255,255,.35)}
+.link-red{background:#ef5350}.link-blue{background:#42a5f5}.link-green{background:#26a69a}.link-gold{background:#c9a24b}.link-none{background:transparent}
+.screener-drawer{max-width:min(920px,96dvw);width:min(920px,96dvw);max-height:92dvh;overflow:auto}
+.screener-entry{margin:6px 0;width:100%}
+.screener-panel{display:flex;flex-direction:column;gap:10px}
+.screener-disclaimer,.screener-footer{font-size:12px;opacity:.8}
+.screener-controls{display:flex;flex-wrap:wrap;gap:8px}
+.screener-field{display:flex;flex-direction:column;gap:4px;font-size:12px}
+.screener-input,.screener-select{min-height:36px;border-radius:8px;padding:6px 8px}
+.screener-table{width:100%;border-collapse:collapse;font-size:13px}
+.screener-table th,.screener-table td{padding:7px 6px;text-align:start;border-bottom:1px solid rgba(255,255,255,.08)}
+.screener-row{cursor:pointer}.screener-row:hover{background:rgba(255,255,255,.05)}
+.screener-row-active{background:rgba(201,162,75,.14)}
+.screener-up{color:#26a69a}.screener-down{color:#ef5350}
+.screener-open{background:none;border:0;color:inherit;font:inherit;cursor:pointer;text-align:start;padding:0}
+@media(max-width:640px){.screener-table{font-size:12px}.screener-cell-label{display:none}.screener-controls{gap:6px}}

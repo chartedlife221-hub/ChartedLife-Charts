@@ -9,11 +9,24 @@ import {
   type ChartType, type Interval, type Tool,
 } from "./types.js";
 
-export interface LayoutPane { symbol: string; interval: Interval }
+/** Colour link group (R2-B): panes sharing a non-"none" group
+ *  follow each other's symbol changes (symbol only — intervals
+ *  stay per-pane). Absent = "none" (pre-R2-B stored panes). */
+export type LinkGroup = "none" | "red" | "blue" | "green" | "gold";
+export const LINK_GROUPS: readonly LinkGroup[] = ["none", "red", "blue", "green", "gold"];
+export function validateLinkGroup(v: unknown): LinkGroup {
+  return (LINK_GROUPS as readonly string[]).includes(v as string)
+    ? (v as LinkGroup) : "none";
+}
+export interface LayoutPane {
+  symbol: string; interval: Interval;
+  /** Colour link group; absent = unlinked ("none"). */
+  linkGroup?: LinkGroup;
+}
 export interface ChartLayout {
   id: string;
   name: string;
-  /** 1 pane = single, 2 = split, 4 = 2x2 grid (desktop >=900px). */
+  /** 1 pane = single, 2 = split, 4 = 2x2, 6 = 3x2/2x3 grid (desktop >=900px). */
   panes: LayoutPane[];
   /** Crosshair time mirrored across panes (v0.29, additive). */
   syncCrosshair?: boolean;
@@ -27,6 +40,8 @@ export interface ChartLayout {
 }
 /** Generous vs Basic's 1 layout; a sane storage cap, stated honestly. */
 export const MAX_LAYOUTS = 20;
+/** Grid/layout pane cap (R2-B: up to 6 panes). */
+export const MAX_GRID_PANES = 6;
 export const MAX_LAYOUT_NAME = 40;
 const SYMBOL_RE = /^[A-Z0-9]{2,20}$/;
 
@@ -39,7 +54,11 @@ function validPane(v: unknown): LayoutPane | null {
   if (!SYMBOL_RE.test(symbol)) return null;
   const interval = (INTERVALS as readonly string[]).includes(v.interval as string)
     ? (v.interval as Interval) : "15m";
-  return { symbol, interval };
+  // Preserve a valid stored link group (incl. explicit "none");
+  // absent/invalid stays absent so legacy panes round-trip exactly.
+  return (LINK_GROUPS as readonly string[]).includes(v.linkGroup as string)
+    ? { symbol, interval, linkGroup: v.linkGroup as LinkGroup }
+    : { symbol, interval };
 }
 
 export function validateLayouts(value: unknown): ChartLayout[] {
@@ -50,7 +69,7 @@ export function validateLayouts(value: unknown): ChartLayout[] {
     if (out.length >= MAX_LAYOUTS) break;
     if (!isRecord(raw)) continue;
     const panesRaw = Array.isArray(raw.panes) ? raw.panes : [];
-    const panes = panesRaw.map(validPane).filter((p): p is LayoutPane => p !== null).slice(0, 4);
+    const panes = panesRaw.map(validPane).filter((p): p is LayoutPane => p !== null).slice(0, MAX_GRID_PANES);
     if (panes.length === 0) continue;
     const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.slice(0, 80) : `layout-${out.length + 1}`;
     if (seen.has(id)) continue;
@@ -87,7 +106,7 @@ export function createLayout(
   existing: readonly ChartLayout[], capture: LayoutCapture, id: string, now: number,
 ): ChartLayout[] | null {
   if (existing.length >= MAX_LAYOUTS) return null;
-  const panes = capture.panes.map(validPane).filter((p): p is LayoutPane => p !== null).slice(0, 4);
+  const panes = capture.panes.map(validPane).filter((p): p is LayoutPane => p !== null).slice(0, MAX_GRID_PANES);
   if (panes.length === 0) return null;
   const name = capture.name.trim().slice(0, MAX_LAYOUT_NAME) ||
     panes.map((p) => p.symbol).join(" + ");
@@ -600,12 +619,35 @@ export function measurePillHitBox(
   };
 }
 
-/* ---- v0.29 4-pane grid ------------------------------------------- */
-export type PaneCount = 1 | 2 | 4;
-export const PANE_COUNTS: readonly PaneCount[] = [1, 2, 4];
+/* ---- v0.29 grid, extended to 6 panes + colour links (R2-B) ------ */
+export type PaneCount = 1 | 2 | 4 | 6;
+export const PANE_COUNTS: readonly PaneCount[] = [1, 2, 4, 6];
 export function validatePaneCount(v: unknown, legacySplitOn?: unknown): PaneCount {
-  if (v === 1 || v === 2 || v === 4) return v;
+  if (v === 1 || v === 2 || v === 4 || v === 6) return v;
   return legacySplitOn === true ? 2 : 1;
+}
+export interface GridOrientation {
+  cols: number; rows: number;
+  /** "cols x rows", e.g. "3x2" = 3 columns, 2 rows. */
+  label: string;
+}
+/**
+ * Grid shape for a pane count in a width x height box. 6 panes go
+ * 3 cols x 2 rows on a wide box and 2 cols x 3 rows on a tall box
+ * (aspect >= 1 is wide; unknown/non-finite dims default wide, the
+ * desktop grid case). 2 panes split side-by-side wide, stacked
+ * tall; 4 is always 2x2; 1 is 1x1. cols*rows always == count.
+ */
+export function gridOrientation(
+  count: PaneCount, widthPx: number, heightPx: number,
+): GridOrientation {
+  const wide = !(Number.isFinite(widthPx) && Number.isFinite(heightPx)
+    && widthPx > 0 && heightPx > 0) || widthPx >= heightPx;
+  const [cols, rows] = count === 6 ? (wide ? [3, 2] : [2, 3])
+    : count === 4 ? [2, 2]
+    : count === 2 ? (wide ? [2, 1] : [1, 2])
+    : [1, 1];
+  return { cols: cols!, rows: rows!, label: `${cols}x${rows}` };
 }
 /** Grid renders only where it fits (>=900px); phone stays single
  *  honestly — the chosen count is remembered, never faked. */
@@ -617,9 +659,13 @@ export const DEFAULT_GRID_PANES: readonly LayoutPane[] = [
   { symbol: "ETHUSDT", interval: "1h" },
   { symbol: "XAUUSDT", interval: "15m" },
   { symbol: "SOLUSDT", interval: "1h" },
+  { symbol: "BNBUSDT", interval: "1h" },
+  { symbol: "XRPUSDT", interval: "4h" },
 ];
-/** Normalise stored panes to exactly 4 slots (valid kept in order,
- *  missing/invalid filled from defaults) so grid state never holes. */
+/** Normalise stored panes to exactly MAX_GRID_PANES (6) slots
+ *  (valid kept in order, missing/invalid filled from defaults,
+ *  link groups preserved) so grid state never holes. Callers
+ *  showing fewer panes slice the first N. */
 export function normalizeGridPanes(value: unknown): LayoutPane[] {
   const raw = Array.isArray(value) ? value : [];
   return DEFAULT_GRID_PANES.map((def, i) => validPane(raw[i]) ?? { ...def });
@@ -628,10 +674,31 @@ export function setGridPane(
   panes: readonly LayoutPane[], index: number, patch: Partial<LayoutPane>,
 ): LayoutPane[] {
   const base = normalizeGridPanes(panes);
-  if (index < 0 || index > 3) return base;
+  if (index < 0 || index >= MAX_GRID_PANES) return base;
   const next = validPane({ ...base[index], ...patch });
   if (next) base[index] = next;
   return base;
+}
+/**
+ * Apply a symbol change from pane `index` to its colour link
+ * group: the source pane and every other pane sharing its
+ * non-"none" group get the new symbol; unlinked/other-group panes
+ * and ALL intervals are untouched (symbol-only linking). Works on
+ * any pane list length (grid slots or a saved layout's panes) and
+ * never invents panes. Invalid symbol or out-of-range index
+ * returns an unchanged copy. Pure: inputs are not mutated.
+ */
+export function applyLinkedSymbol(
+  panes: readonly LayoutPane[], index: number, symbol: string,
+): LayoutPane[] {
+  const out = panes.map((p) => ({ ...p }));
+  const clean = typeof symbol === "string" ? symbol.trim().toUpperCase() : "";
+  const source = out[index];
+  if (!source || !SYMBOL_RE.test(clean)) return out;
+  const group = validateLinkGroup(source.linkGroup);
+  return out.map((p, i) =>
+    i === index || (group !== "none" && validateLinkGroup(p.linkGroup) === group)
+      ? { ...p, symbol: clean } : p);
 }
 /** Unique feed subscriptions for a pane set: identical
  *  symbol+interval panes share one stream (performance dedupe). */

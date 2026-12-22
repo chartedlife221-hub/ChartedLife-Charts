@@ -8,7 +8,7 @@ import {
   triangleVertices, yToPrice, zoomView,
   extendedLineSegmentPx, fibExtensionLines, measureReadout,
   ichimokuSeries, supertrendSeries, williamsRSeries, obvSeries,
-  anchoredVwapSeries, volumeProfileVisible, arcPoints, distanceToArc, vwapBandsSeries, rsiDivergenceSeries, smcLite, formulaSeries, formulaParseError, defaultArcControl, magnetSnapAnchor, toggleSelectedId, multiSelectLongPress, multiSelectTap, drawingsInBox, moveDrawings, vpLinePrices, renkoCandles, renkoBrickFromPct, baselineSeries, baselineScale, compareSeries, compareVisibleValues, compareScaleTicks, compareTickLabels, candleTimeRemainingMs, type CompareMode,
+  anchoredVwapSeries, volumeProfileVisible, arcPoints, distanceToArc, vwapBandsSeries, rsiDivergenceSeries, smcLite, formulaSeries, formulaParseError, defaultArcControl, pitchforkSegmentsPx, fibChannelSegmentsPx, distanceToPitchfork, distanceToFibChannel, defaultPitchforkThird, defaultFibChannelThird, magnetSnapAnchor, toggleSelectedId, multiSelectLongPress, multiSelectTap, drawingsInBox, moveDrawings, vpLinePrices, renkoCandles, renkoBrickFromPct, baselineSeries, baselineScale, compareSeries, compareVisibleValues, compareScaleTicks, compareTickLabels, candleTimeRemainingMs, type CompareMode,
   visibleBarsForRange, endOffsetForTime, type RangePresetId,
   timeAxisLabelKind, measureLabelLayout, measurePillHitBox,
   chartContextActions, contextMenuPlacement, crosshairPriceTagY,
@@ -1241,6 +1241,12 @@ export function ChartCanvas(p: Props) {
         ctx.beginPath();
         pts.forEach((pt, i) => { if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
         ctx.stroke();
+      } else if (d.kind === "pitchfork" || d.kind === "fibchannel") {
+        const cAnchor = ("c" in d && d.c) ? d.c : d.kind === "pitchfork" ? defaultPitchforkThird(d.a, d.b) : defaultFibChannelThird(d.a, d.b);
+        const C = xyOf(g, cAnchor);
+        const segs = d.kind === "pitchfork" ? pitchforkSegmentsPx(A, B, C, g.plotW) : fibChannelSegmentsPx(A, B, C, st.fib, g.plotW);
+        for (const seg of segs) { ctx.beginPath(); ctx.moveTo(seg.p1.x, seg.p1.y); ctx.lineTo(seg.p2.x, seg.p2.y); ctx.stroke(); }
+        ctx.save(); ctx.setLineDash([3,4]); ctx.globalAlpha=.5; ctx.beginPath(); ctx.moveTo(A.x,A.y); ctx.lineTo(B.x,B.y); ctx.lineTo(C.x,C.y); ctx.stroke(); ctx.restore();
       } else if (d.kind === "rectangle") {
         fillShape(() => { ctx.beginPath(); ctx.rect(Math.min(A.x, B.x), Math.min(A.y, B.y), Math.abs(B.x - A.x), Math.abs(B.y - A.y)); });
       } else if (d.kind === "ellipse") {
@@ -1739,7 +1745,7 @@ export function ChartCanvas(p: Props) {
         const B = xyOf(g, d.b);
         handle(A.x, A.y, d.id === p.selectedId);
         handle(B.x, B.y, d.id === p.selectedId);
-        if ((d.kind === "channel" || d.kind === "fibext" || d.kind === "arc" || isPositionKind(d.kind)) && d.c) {
+        if ((d.kind === "channel" || d.kind === "fibext" || d.kind === "arc" || d.kind === "pitchfork" || d.kind === "fibchannel" || isPositionKind(d.kind)) && d.c) {
           const C = xyOf(g, d.c);
           // Position stop handle sits at entry x, stop price y.
           if (isPositionKind(d.kind)) handle(A.x, C.y, d.id === p.selectedId);
@@ -1755,7 +1761,7 @@ export function ChartCanvas(p: Props) {
       if (isPositionKind(draft.kind)) {
         handle(A.x, priceToY(g.scale, defaultPositionStop(draft.kind, draft.a.price, draft.b.price)), true);
       }
-      if ((draft.kind === "fibext" || draft.kind === "arc") && draft.c) {
+      if ((draft.kind === "fibext" || draft.kind === "arc" || draft.kind === "pitchfork" || draft.kind === "fibchannel") && draft.c) {
         const C = xyOf(g, draft.c);
         handle(C.x, C.y, true);
       }
@@ -1788,7 +1794,7 @@ export function ChartCanvas(p: Props) {
         const B = xyOf(g, d.b);
         if (Math.hypot(x - B.x, y - A.y) <= HANDLE_HIT) return { id: d.id, which: "b" };
       }
-      if ((d.kind === "channel" || d.kind === "fibext" || d.kind === "arc" || isPositionKind(d.kind)) && d.c) {
+      if ((d.kind === "channel" || d.kind === "fibext" || d.kind === "arc" || d.kind === "pitchfork" || d.kind === "fibchannel" || isPositionKind(d.kind)) && d.c) {
         const C = xyOf(g, d.c);
         const hx = isPositionKind(d.kind) ? A.x : C.x;
         if (Math.hypot(x - hx, y - C.y) <= HANDLE_HIT) return { id: d.id, which: "c" };
@@ -1932,6 +1938,10 @@ export function ChartCanvas(p: Props) {
                       g.plotW, priceToY(g.scale, price))))
             : d.kind === "arc"
               ? distanceToArc(x, y, A, B, xyOf(g, d.c ?? defaultArcControl(d.a, d.b)))
+            : d.kind === "pitchfork"
+              ? distanceToPitchfork(x, y, A, B, xyOf(g, d.c ?? defaultPitchforkThird(d.a, d.b)), g.plotW)
+            : d.kind === "fibchannel"
+              ? distanceToFibChannel(x, y, A, B, xyOf(g, d.c ?? defaultFibChannelThird(d.a, d.b)), drawingStyle(d).fib, g.plotW)
             : d.kind === "channel" && d.c
               ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
                   (() => { const { a2, b2 } = channelParallel(d.a, d.b, d.c);
@@ -2062,6 +2072,8 @@ export function ChartCanvas(p: Props) {
         : {}),
       ...(dft.kind === "fibext" ? { c: dft.c ?? dft.b } : {}),
       ...(dft.kind === "arc" ? { c: dft.c ?? defaultArcControl(dft.a, dft.b) } : {}),
+      ...(dft.kind === "pitchfork" ? { c: dft.c ?? defaultPitchforkThird(dft.a, dft.b) } : {}),
+      ...(dft.kind === "fibchannel" ? { c: dft.c ?? defaultFibChannelThird(dft.a, dft.b), ...(p.style.fib ? { fib: p.style.fib } : {}) } : {}),
     };
     setDraft(null);
     p.onDrawingsChange([...p.drawings, d]);
@@ -2139,7 +2151,7 @@ export function ChartCanvas(p: Props) {
         return;
       }
       if (armed?.awaiting && armed.kind === p.tool) {
-        if (p.tool === "fibext" || p.tool === "arc") {
+        if (p.tool === "fibext" || p.tool === "arc" || p.tool === "pitchfork" || p.tool === "fibchannel") {
           // justArmedThird: this click's own release must not place
           // (v0.28.0 audit: click-click-click silently completed at
           // the second click, ignoring the third).
@@ -2408,7 +2420,7 @@ export function ChartCanvas(p: Props) {
     }
     if (curDraft && !curDraft.awaiting) {
       const dragPx = Math.hypot(x - curDraft.startX, y - curDraft.startY);
-      if ((curDraft.kind === "fibext" || curDraft.kind === "arc") && placementOnRelease(curDraft.kind, dragPx) === "place") {
+      if ((curDraft.kind === "fibext" || curDraft.kind === "arc" || curDraft.kind === "pitchfork" || curDraft.kind === "fibchannel") && placementOnRelease(curDraft.kind, dragPx) === "place") {
         const anchor = anchorAt(x, y);
         setDraft({ ...curDraft, b: anchor, c: anchor, awaitingThird: true });
       } else if (placementOnRelease(curDraft.kind, dragPx) === "await-end") {
@@ -2753,13 +2765,17 @@ export function ChartCanvas(p: Props) {
       )}
       {p.tool !== "cursor" && !textEdit && (
         <div className="draw-hint">
-          {draft?.awaitingThird ? (draft.kind === "arc" ? t("hintArcThird") : t("hintFibExtThird"))
+          {draft?.awaitingThird ? (draft.kind === "arc" ? t("hintArcThird") : draft.kind === "pitchfork" ? t("hintPitchforkThird") : draft.kind === "fibchannel" ? t("hintFibChannelThird") : t("hintFibExtThird"))
             : draft?.awaiting ? t(finePointer ? "hintAwaitingClick" : "hintAwaiting")
             : draft ? t("hintDragEnd")
             : p.tool === "hline" || p.tool === "vline" || p.tool === "text"
               ? t(finePointer ? "hintClickPlace" : "hintTapPlace")
               : p.tool === "arc"
                 ? t("hintArc")
+              : p.tool === "pitchfork"
+                ? t("hintPitchfork")
+              : p.tool === "fibchannel"
+                ? t("hintFibChannel")
               : p.tool === "fibext"
                 ? t("hintFibExt")
                 : p.tool === "fib"
