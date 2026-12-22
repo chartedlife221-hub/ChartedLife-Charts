@@ -116,12 +116,12 @@ describe("v0.22.2 search UI reuse + badge + tick formatting", () => {
     for (const key of ["lowLiquidity:", "lowLiquidityTitle:", "noteXaut:", "catalogOffline:"]) {
       expect(i18n.match(new RegExp(key, "g")), key).toHaveLength(2);
     }
-    expect(i18n.match(/v0\.35\.0/g)).toHaveLength(2);
-    expect(makeT("en")("appVersion")).toContain("v0.35.0");
+    expect(i18n.match(/v0\.35\.1/g)).toHaveLength(2);
+    expect(makeT("en")("appVersion")).toContain("v0.35.1");
     expect(makeT("ar")("lowLiquidity")).not.toBe(makeT("en")("lowLiquidity"));
   });
   it("README/changelog honest v0.22.2", () => {
-    expect(readme).toContain("v0.35.0 beta");
+    expect(readme).toContain("v0.35.1 beta");
     expect(readme).toContain("XAUT");
     expect(readme).toContain("not spot XAUUSD");
     expect(changelog).toContain("## v0.22.2");
@@ -171,7 +171,7 @@ describe("v0.22.2 Sentinel blockers", () => {
   it("3: low-liquidity badge on header/symbol-line/Pulse; stale + retry", () => {
     expect(app).toContain('lowLiqBadge(activePaneInfo)'); // header
     expect(app).toContain("{symbolNote(info)}</span>{lowLiqBadge(info)}"); // symbol line
-    expect(app).toContain('fmtTick(last.close, info.tickSize) : "—"}</strong>{lowLiqBadge(info)}'); // Pulse
+    expect(app).toContain('fmtTick(last.close, info.tickSize) : symbol === "XAUUSD" ? t("pulseSetup") : "—"}</strong>{lowLiqBadge(info)}'); // Pulse
     expect(app).toContain("</b>{lowLiqBadge(pulseBest.info)}");
     expect(app).toContain("</b>{lowLiqBadge(pulseWorst.info)}");
     expect(css).toContain("header .symbol-btn span.low-liq-badge{display:inline-block}");

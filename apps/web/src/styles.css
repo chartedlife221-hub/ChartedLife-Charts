@@ -2896,3 +2896,9 @@ header .symbol-btn span.brand-lockup .brand-logo{display:block;width:18px;height
 .formula-library-row{align-items:center}
 /* Reassert v0.19.7 after v0.34 additions: header never clips search. */
 header{overflow:visible}
+
+/* v0.35.1: not-connected heading clear of tool rail portrait */
+.empty{padding:40px 24px 40px 76px;max-width:640px;margin:0 auto;box-sizing:border-box}
+.empty h2{overflow-wrap:break-word;text-wrap:balance;line-height:1.25}
+.empty p{line-height:1.55;text-wrap:balance}
+@media(max-width:640px){.empty{padding:32px 16px 32px 64px}.empty h2{font-size:20px}}

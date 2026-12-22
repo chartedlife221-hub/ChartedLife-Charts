@@ -306,8 +306,8 @@ function ExtraPane(props: {
         />
       ) : (
         <div className="empty">
-          <h2>{t("feedNotConnectedYet", { label: info.label })}</h2>
-          <p>{t("noFakeData")}</p>
+          <h2>{info.symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnectedYet", { label: info.label })}</h2>
+          <p>{info.symbol === "XAUUSD" ? t("xauusdSetupBody") : t("noFakeData")}</p>
         </div>
       )}
       {info.pair && candles.length === 0 && status === "loading" && (
@@ -2580,6 +2580,7 @@ export function App() {
     s.symbol === "XAUUSDT" ? t("noteGoldPerp")
     : s.symbol === "PAXGUSDT" ? t("notePaxg")
     : s.symbol === "XAUTUSDT" ? t(validated.has(s.symbol) ? "noteXautChecked" : "noteXaut")
+    : s.symbol === "XAUUSD" ? t("xauusdSetup")
     : s.symbol === "DXY" ? t("noteDxy")
     : s.verified === false ? t(validated.has(s.symbol) ? "binanceChecked" : "noteNotVerified")
     : t("noteBinanceLive");
@@ -2593,12 +2594,12 @@ export function App() {
   // not-spot note on its own wrapping line (never ellipsized away).
   const rowSubline = (s: SymbolInfo, tick: Ticker | undefined) => (
     <>
-      <small className={tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : isGoldProxySymbol(s.symbol) ? "proxy-note" : ""}>
+      <small className={tick ? (tick.changePct >= 0 ? "chg-up" : "chg-down") : isGoldProxySymbol(s.symbol) || s.symbol === "XAUUSD" ? "proxy-note" : ""}>
         {tick
           ? <bdi dir="ltr">{fmtTick(tick.price, s.tickSize)} ({tick.changePct >= 0 ? "+" : ""}{tick.changePct.toFixed(2)}% 24h)</bdi>
           : symbolNote(s)}
       </small>
-      {tick && isGoldProxySymbol(s.symbol) && (
+      {tick && (isGoldProxySymbol(s.symbol) || s.symbol === "XAUUSD") && (
         <small className="proxy-note">{symbolNote(s)}</small>
       )}
     </>
@@ -3340,10 +3341,10 @@ export function App() {
       ) : (
       <section className={pulseExpanded ? "pulse-strip expanded" : "pulse-strip collapsed"} aria-label={t("pulse")}>
         <span className="pulse-tag">{t("pulse")}</span>
-        <strong dir="ltr" className={statusView === "reconnecting" ? "price-stale" : undefined} /* v0.30.4 sustained-only */>{last ? fmtTick(last.close, info.tickSize) : "—"}</strong>{lowLiqBadge(info)}
+        <strong dir={last || symbol !== "XAUUSD" ? "ltr" : undefined} className={statusView === "reconnecting" ? "price-stale" : undefined} /* v0.30.4 sustained-only */>{last ? fmtTick(last.close, info.tickSize) : symbol === "XAUUSD" ? t("pulseSetup") : "—"}</strong>{lowLiqBadge(info)}
         {currentTicker && <span dir="ltr" className={currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}>{currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%</span>}
         <button type="button" className="pulse-toggle" aria-expanded={pulseExpanded} aria-label={t(pulseExpanded ? "pulseCollapse" : "pulseExpand")} onClick={() => setPulseExpanded((v) => !v)}>{pulseExpanded ? "▴" : "▾"}</button>
-        <span className="pulse-live">{statusView === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance")) : statusView === "not-connected" ? t("feedNotConnected") : statusView === "reconnecting" ? t("staleFeed") : t("loading")}</span>
+        <span className="pulse-live">{statusView === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance")) : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected")) : statusView === "reconnecting" ? t("staleFeed") : t("loading")}</span>
         <span
           className={pulseAvg === null ? "pulse-mood" : pulseAvg >= 0 ? "chg-up" : "chg-down"}
           title={t("avgTitle")}
@@ -4298,8 +4299,8 @@ export function App() {
             />
           ) : (
             <div className="empty">
-              <h2>{t("feedNotConnectedYet", { label: info.label })}</h2>
-<p>{t("noFakeData")}</p>
+              <h2>{info.symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnectedYet", { label: info.label })}</h2>
+<p>{info.symbol === "XAUUSD" ? t("xauusdSetupBody") : t("noFakeData")}</p>
             </div>
           )}
           {overlay.length > 0 && (() => {
@@ -4725,8 +4726,8 @@ export function App() {
               />
             ) : (
               <div className="empty">
-                <h2>{t("feedNotConnectedYet", { label: info2.label })}</h2>
-                <p>{t("noFakeData")}</p>
+                <h2>{info2.symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnectedYet", { label: info2.label })}</h2>
+                <p>{info2.symbol === "XAUUSD" ? t("xauusdSetupBody") : t("noFakeData")}</p>
               </div>
             )}
             {info2.pair && status2 === "loading"
@@ -5084,7 +5085,7 @@ export function App() {
           <span className="dot" />
           {replay ? "REPLAY" : statusView === "live"
             ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance"))
-            : statusView === "not-connected" ? t("feedNotConnected")
+            : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected"))
             : statusView === "reconnecting" ? t("staleFeed") : t("loading")}
         </span>
         <span className="status-ohlc">
@@ -5099,7 +5100,7 @@ export function App() {
               : <bdi dir="ltr">{t("ptsAway", { pts: formatDistance(nearest.absDistance), dir: t(nearest.direction === "above" ? "above" : "below") })}</bdi>}
           </span>
         )}
-        {isGoldProxySymbol(symbol) || symbol === "DXY" ? <span className="status-note" title={symbolNote(info)}>{symbolNote(info)}</span> : null}
+        {isGoldProxySymbol(symbol) || symbol === "DXY" || symbol === "XAUUSD" ? <span className="status-note" title={symbolNote(info)}>{symbolNote(info)}</span> : null}
         {gaps.length > 0 && <span className="status-gap" role="status">⚠ {t("dataGap", { n: gaps.length })}</span>}
         <span className="status-range" role="group" aria-label={t("rangeLabel")}>
           {RANGE_PRESETS.map((r) => (

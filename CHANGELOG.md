@@ -1,3 +1,7 @@
+## v0.35.1 — XAUUSD spot setup-state repair
+
+- Search/watchlist XAUUSD spot note now setup-required EN/AR (was not-verified/Binance); spot empty screen uses spot rights copy (was DXY copy); not-connected heading clear of tool rail portrait; Pulse/status show honest setup state instead of dash. GOLD perp unchanged, spot flag still off.
+
 ## v0.35.0 — XAUUSD spot (Sifting) flag-off
 
 - XAUUSD spot integration built behind flag OFF: server proxy holds key, rights gate, GOLD perp unchanged, setup-required labels EN/AR, Trust conditional copy. Not live until Pro/written permission + Founder enable steps.
