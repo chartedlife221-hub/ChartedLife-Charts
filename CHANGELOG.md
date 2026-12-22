@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.30.10 — phone header logo repair (2026-12-22)
+- Root cause: the <=480px span-hide rule outranked the brand-lockup
+  rule (the :not argument counts toward specificity), hiding the
+  whole lockup incl. the 18px HD mark on phone portrait EN+AR.
+  Span-qualified lockup selector now wins by specificity + order;
+  brand text still yields <=900px, mark visible phone + desktop,
+  never mirrored in RTL. Service worker cache bumped to v0.30.10.
+
 ## v0.30.9 — HD rendered logo final (2026-12-22)
 - Tier 1 is now the photorealistic HD rendered master (polished gold
   C, glossy red heartbeat, red/green candles, faceted gold diamond on

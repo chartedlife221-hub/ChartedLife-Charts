@@ -14,9 +14,9 @@ function pngSize(p: string): [number, number] {
   return [b.readUInt32BE(16), b.readUInt32BE(20)];
 }
 
-describe("v0.30.9 HD rendered tier 1 + silhouette tier 2", () => {
+describe("v0.30.10 HD rendered tier 1 + silhouette tier 2", () => {
   it("changelog records HD tier 1 final", () => {
-    expect(changelog).toContain("## v0.30.9");
+    expect(changelog).toContain("## v0.30.10");
     expect(changelog).toContain("HD rendered");
   });
 
@@ -32,13 +32,13 @@ describe("v0.30.9 HD rendered tier 1 + silhouette tier 2", () => {
     expect(manifest.icons.some((i: { purpose: string }) => i.purpose === "maskable")).toBe(true);
   });
 
-  it("HD cuts have exact dimensions and SW cache is v0.30.9", () => {
+  it("HD cuts have exact dimensions and SW cache is v0.30.10", () => {
     expect(pngSize("icon-512.png")).toEqual([512, 512]);
     expect(pngSize("icon-384.png")).toEqual([384, 384]);
     expect(pngSize("icon-192.png")).toEqual([192, 192]);
     expect(pngSize("apple-touch-icon.png")).toEqual([180, 180]);
     expect(pngSize("maskable-512.png")).toEqual([512, 512]);
-    expect(sw).toContain('const VERSION = "v0.30.9"');
+    expect(sw).toContain('const VERSION = "v0.30.10"');
     expect(sw).not.toContain("logo.svg");
   });
 });
