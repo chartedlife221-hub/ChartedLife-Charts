@@ -1,5 +1,40 @@
 # Changelog
 
+## v0.30.9 — HD rendered logo final (2026-12-22)
+- Tier 1 is now the photorealistic HD rendered master (polished gold
+  C, glossy red heartbeat, red/green candles, faceted gold diamond on
+  navy): app icons 512/384/192, apple-touch 180, maskable 512
+  (master intrinsic padding verified inside the safe circle),
+  header mark and og/twitter image.
+- Tier 2 silhouette favicon (`favicon.svg` + 16/32 PNG) unchanged —
+  flat gold C + bold red pulse, readable at actual 16px.
+- Manifest icons are the PNG tier-1 ladder + maskable; service
+  worker cache bumped to v0.30.9.
+
+## v0.30.8 — two-tier logo system (2026-12-22)
+- Tier 1 luxury master (`logo.svg`, header/og/app icons 64-512 +
+  maskable/apple): metallic gold gradient C with bevel rim + sheen,
+  glossy red ECG with gold node, red/green gradient candles, faceted
+  gold diamond, radial navy. Parametric SVG; PNG ladder rendered from
+  the same geometry/colour stops.
+- Tier 2 silhouette favicon (`favicon.svg` + 16/32 PNG): flat gold C
+  (thicker stroke), bold simplified red pulse, two candle blocks, no
+  gradient/gloss — readable at actual 16px.
+- Manifest theme/background and theme-color now equal the tile navy
+  `#0d1d33` exactly; service worker cache bumped to v0.30.8 and
+  precaches `logo.svg` + favicon PNGs. Header mark unmirrored in RTL.
+
+## v0.30.7 — approved v7 logo (2026-12-22)
+- New ChartedLife Charts mark everywhere: favicon.svg (gold C ring,
+  red pulse/candles, green candles, gold diamond on navy), header
+  logo beside CHARTEDLIFE on phone and desktop (never mirrored in
+  Arabic RTL; brand-text hide breakpoints unchanged), PWA/maskable/
+  apple-touch icons replaced.
+- og:image + twitter:image point at the 512px icon on Cloudflare
+  Pages; twitter card is summary_large_image.
+- Service worker cache bumped to v0.30.7 so the new favicon/icons
+  refresh instead of serving the old shell cache.
+
 ## v0.30.6 — PWA/trust audit repairs (2026-12-22)
 - Service worker precache points at the real root icon paths
   (`./icon-192.png` etc.), cache version bumped; guard test asserts

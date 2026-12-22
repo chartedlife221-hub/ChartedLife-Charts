@@ -1,13 +1,15 @@
-/* ChartedLife Charts service worker v0.30.6.
+/* ChartedLife Charts service worker v0.30.9.
    Shell cache-first; market/API/feed network-only (never cached,
    never fake-live). Updates wait for the user's tap (SKIP_WAITING). */
-const VERSION = "v0.30.6";
+const VERSION = "v0.30.9";
 const CACHE = `chartedlife-shell-${VERSION}`;
 const SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./favicon.svg",
+  "./favicon-16.png",
+  "./favicon-32.png",
   "./icon-192.png",
   "./icon-512.png",
   "./maskable-512.png",

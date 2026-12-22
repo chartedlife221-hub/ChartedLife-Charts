@@ -2824,7 +2824,7 @@ export function App() {
           onClick={() => { setSearchExpanded(true); setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 60); }}
           title={t("searchSymbol")}
         >
-          <span className="brand-mark" aria-hidden="true">✦ ChartedLife</span>
+          <span className="brand-lockup" dir="ltr"><img className="brand-logo" src="./icon-512.png" alt="" aria-hidden="true" draggable={false} /><span className="brand-mark" aria-hidden="true">ChartedLife</span></span>
           <strong dir="ltr">{activePaneInfo.label}{lowLiqBadge(activePaneInfo)}</strong>
           <span dir="ltr">{splitActive && activePane > 1 ? activePaneInterval : displayIntervalLabel}{splitActive && activePane > 1
             ? (activePaneInfo.pair && tickers[activePaneInfo.pair] ? ` · ${fmtTick(tickers[activePaneInfo.pair]!.price, activePaneInfo.tickSize)}` : "")

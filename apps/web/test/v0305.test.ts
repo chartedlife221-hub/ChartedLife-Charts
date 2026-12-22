@@ -17,18 +17,18 @@ const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url)
 
 describe("v0.30.5 PWA install + offline", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.6");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.6");
-    expect(readme).toContain("v0.30.6 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.30.9");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.9");
+    expect(readme).toContain("v0.30.9 beta");
     expect(changelog).toContain("## v0.30.5");
     expect(changelog).toContain("## v0.30.4");
-    expect(PWA_VERSION).toBe("v0.30.6");
+    expect(PWA_VERSION).toBe("v0.30.9");
   });
 
   it("manifest installable: standalone, theme, icons, EN/AR description", () => {
     expect(manifest.name).toBe("ChartedLife Charts");
     expect(manifest.display).toBe("standalone");
-    expect(manifest.theme_color).toBe("#0b1220");
+    expect(manifest.theme_color).toBe("#0d1d33");
     expect(manifest.start_url).toBe("./");
     expect(manifest.description).toContain("Arabic and English");
     expect(manifest.description).toContain("بالعربية");
@@ -53,8 +53,8 @@ describe("v0.30.5 PWA install + offline", () => {
   });
 
   it("service worker: versioned shell cache, network-only feed, update prompt", () => {
-    expect(sw).toContain(PWA_CACHE_NAME.replace("v0.30.6", "${VERSION}").split("-${")[0]);
-    expect(sw).toContain('const VERSION = "v0.30.6"');
+    expect(sw).toContain(PWA_CACHE_NAME.replace("v0.30.9", "${VERSION}").split("-${")[0]);
+    expect(sw).toContain('const VERSION = "v0.30.9"');
     expect(sw).toContain("cache.addAll(SHELL)");
     expect(sw).toContain("isNetworkOnly");
     expect(sw).toContain("SKIP_WAITING");

@@ -11,12 +11,12 @@ const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
 
 describe("v0.30.6 PWA/trust audit repairs", () => {
-  it("version v0.30.6 EN/AR + changelog + cache bump", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.6");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.6");
+  it("version v0.30.9 EN/AR + changelog + cache bump", () => {
+    expect(makeT("en")("appVersion")).toContain("v0.30.9");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.9");
     expect(changelog).toContain("## v0.30.6");
-    expect(PWA_VERSION).toBe("v0.30.6");
-    expect(sw).toContain('const VERSION = "v0.30.6"');
+    expect(PWA_VERSION).toBe("v0.30.9");
+    expect(sw).toContain('const VERSION = "v0.30.9"');
   });
 
   it("every SW precache path exists in public/ (root icons, no icons/)", () => {
