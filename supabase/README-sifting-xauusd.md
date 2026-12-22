@@ -1,4 +1,4 @@
-# XAUUSD spot (Sifting) — v0.36.4 PERSONAL-USE ONLY, flag OFF
+# XAUUSD spot (Sifting) — v0.36.6 PERSONAL-USE ONLY, flag OFF
 
 Rights: Founder Free plan = individual/internal use, NO
 customer-facing/public display. Spot therefore loads ONLY for the
@@ -18,9 +18,10 @@ Founder enable steps (personal use):
    (verify_jwt ON — never `--no-verify-jwt`; the function also
    resolves identity via Supabase Auth, then checks the allowlist
    before any cached/upstream data).
-   Contract: `GET /candles?tf=M15&limit=96` ->
+   Contract: `GET /candles?tf=M15&limit=1000` ->
    `{symbol,tf,candles:[{t,o,h,l,c,v}]}` (tf M1/M5/M15/M30/H1/H4/
-   D1/W1/MN1); `GET /quote` -> `{symbol,bid,ask,mid,ts}`.
+   D1/W1/MN1; limit capped 12000 base bars, client loads 1000
+   display bars, aggregates 3m/2h/6h/12h); `GET /quote` -> `{symbol,bid,ask,mid,ts}`.
 3. Client env (Pages): `VITE_XAUUSD_PERSONAL_ENABLED=true`,
    `VITE_XAUUSD_OWNER_ALLOWLIST=<same owner id/email>`,
    `VITE_SIFTING_PROXY_URL=https://<project>.supabase.co/functions/v1/sifting-xauusd`

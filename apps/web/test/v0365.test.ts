@@ -2,9 +2,9 @@ import {describe,expect,it} from "vitest";
 import {readFileSync} from "node:fs";
 import {makeT} from "../src/i18n.js";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
-describe("v0.36.5 XAUUSD CLATS+Replay owner feed",()=>{
- it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.5");
-  expect(makeT("ar")("appVersion")).toContain("v0.36.5");});
+describe("v0.36.6 XAUUSD CLATS+Replay owner feed",()=>{
+ it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.6");
+  expect(makeT("ar")("appVersion")).toContain("v0.36.6");});
  it("connected feed gate owner only",()=>{const app=read("../src/App.tsx");
   expect(app).toContain('const hasConnectedFeed = Boolean(info.pair) || (symbol === "XAUUSD" && xauusdPersonalAccess)');
   expect(app).toContain("showClats && hasConnectedFeed ? analyzeChart");

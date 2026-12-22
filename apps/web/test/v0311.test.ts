@@ -6,8 +6,8 @@ const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 
 describe("v0.32.1 symbol/timeframe persistence", () => {
   it("version guards EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.5");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.5");
+    expect(makeT("en")("appVersion")).toContain("v0.36.6");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.6");
   });
   it("restores last symbol (GOLD=XAUUSDT) after refresh, share link wins", () => {
     expect(app).toContain('loadStored("chartedlife.symbol")');

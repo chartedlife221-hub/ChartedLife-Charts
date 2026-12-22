@@ -1,5 +1,5 @@
 /**
- * v0.36.5 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
+ * v0.36.6 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
  * Founder Free key: individual/internal use, NOT public display.
  * Client gate is UX only: spot loads only when the personal flag is
  * on AND the signed-in identity matches the configured owner
@@ -9,7 +9,7 @@
  * Everyone else (guest, non-owner, flag off) gets setup-required.
  * GOLD (XAUUSDT perp) is unchanged and distinct from XAUUSD spot.
  */
-import type { Candle, Interval } from "@chartedlife/chart-engine";
+import { INTERVAL_MS, type Candle, type Interval } from "@chartedlife/chart-engine";
 export const XAUUSD_SPOT_SYMBOL = "XAUUSD";
 export const XAUUSD_PROXY_URL: string =
   (import.meta.env.VITE_SIFTING_PROXY_URL as string | undefined)?.trim() ?? "";
@@ -47,11 +47,14 @@ export type XauusdUiState = "setup-required" | "personal-ready";
 export const xauusdUiState = (
   user: XauusdIdentity | null | undefined, config: XauusdPersonalConfig = {},
 ): XauusdUiState => canAccessXauusdPersonal(user, config) ? "personal-ready" : "setup-required";
-// Deployed proxy contract (v0.36.5): GET /candles?tf=M15&limit=96
+// Proxy contract (v0.36.6): GET /candles?tf=M15&limit=1000
 // -> {symbol,tf,candles:[{t,o,h,l,c,v}]}; GET /quote ->
 // {symbol,bid,ask,mid,ts}. tf codes are M1/M5/M15/M30/H1/H4/D1/W1/
 // MN1; intervals without a tf code fetch the base tf and aggregate
-// client-side.
+// client-side. History depth matches Binance INITIAL_HISTORY_BARS
+// (1000 display bars) so CLATS marks + Replay "100 bars back" have
+// real depth; aggregate intervals request 1000*factor base bars,
+// capped at the proxy MAX_LIMIT (12000 = 12h worst case).
 const AGGREGATE: Partial<Record<Interval, { base: string; factor: number }>> = {
   "3m": { base: "1m", factor: 3 },
   "2h": { base: "1h", factor: 2 },
@@ -158,16 +161,44 @@ async function proxy(path: string, opts: XauusdFetchOptions = {}): Promise<unkno
   if (!payload) throw new XauusdFeedError("proxy_bad_body", { upstream_status: res.status });
   return payload;
 }
+/** Display bars loaded per interval (parity with Binance history). */
+export const XAUUSD_HISTORY_BARS = 1000;
+/** Proxy cap on returned base bars (12h aggregate worst case). */
+export const XAUUSD_PROXY_MAX_LIMIT = 12_000;
+/** Base bars to request so aggregation still yields ~1000 display bars. */
+export function xauusdRequestLimit(interval: Interval): number {
+  return Math.min(XAUUSD_PROXY_MAX_LIMIT,
+    XAUUSD_HISTORY_BARS * (AGGREGATE[interval]?.factor ?? 1));
+}
+// Perf/quota guard: switching intervals back and forth reuses the
+// last history for 30s instead of burning Free-plan requests; the
+// quote poll keeps the last bar live on top of the cached series.
+const HISTORY_CACHE_TTL_MS = 30_000;
+const historyCache = new Map<string, { at: number; bars: Candle[] }>();
+export function clearXauusdHistoryCache(): void { historyCache.clear(); }
 export async function fetchXauusdHistory(
   interval: Interval, opts: XauusdFetchOptions = {},
 ): Promise<Candle[]> {
-  const limit = 96 * (AGGREGATE[interval]?.factor ?? 1);
+  // Deny before cache too: guest/non-owner never sees cached bars.
+  if (!canAccessXauusdPersonal(opts.user, opts.config) || !opts.accessToken)
+    throw new Error("XAUUSD spot setup required");
+  const hit = historyCache.get(interval);
+  if (hit && Date.now() - hit.at < HISTORY_CACHE_TTL_MS)
+    return [...hit.bars];
   const payload: any = await proxy(
-    `/candles?tf=${siftingTf(interval)}&limit=${limit}`, opts);
+    `/candles?tf=${siftingTf(interval)}&limit=${xauusdRequestLimit(interval)}`, opts);
   const bars = parseSiftingBars(payload);
   if (!bars.length) throw new XauusdFeedError("no_bars",
     payload?.diag ?? { bar_count: 0 });
-  return aggregateSiftingBars(bars, interval);
+  // CLATS only consumes closed candles; Sifting bars carry no flag,
+  // so mark closed by bucket end (last forming bar stays unclosed).
+  const now = Date.now();
+  const out = aggregateSiftingBars(bars, interval)
+    .slice(-XAUUSD_HISTORY_BARS)
+    .map((c) => ({ ...c, closed: c.time + INTERVAL_MS[interval] <= now }));
+  if (historyCache.size >= 16) historyCache.clear();
+  historyCache.set(interval, { at: Date.now(), bars: out });
+  return [...out];
 }
 export async function fetchXauusdQuote(opts: XauusdFetchOptions = {}) {
   return parseSiftingQuote(await proxy(`/quote`, opts));

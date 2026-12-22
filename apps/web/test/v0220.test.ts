@@ -116,12 +116,12 @@ describe("v0.22.2 search UI reuse + badge + tick formatting", () => {
     for (const key of ["lowLiquidity:", "lowLiquidityTitle:", "noteXaut:", "catalogOffline:"]) {
       expect(i18n.match(new RegExp(key, "g")), key).toHaveLength(2);
     }
-    expect(i18n.match(/v0\.36.5/g)).toHaveLength(2);
-    expect(makeT("en")("appVersion")).toContain("v0.36.5");
+    expect(i18n.match(/v0\.36.6/g)).toHaveLength(2);
+    expect(makeT("en")("appVersion")).toContain("v0.36.6");
     expect(makeT("ar")("lowLiquidity")).not.toBe(makeT("en")("lowLiquidity"));
   });
   it("README/changelog honest v0.22.2", () => {
-    expect(readme).toContain("v0.36.5 beta");
+    expect(readme).toContain("v0.36.6 beta");
     expect(readme).toContain("XAUT");
     expect(readme).toContain("not spot XAUUSD");
     expect(changelog).toContain("## v0.22.2");

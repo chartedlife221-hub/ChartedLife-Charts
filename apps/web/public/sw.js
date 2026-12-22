@@ -1,10 +1,10 @@
-/* ChartedLife Charts service worker v0.36.5.
+/* ChartedLife Charts service worker v0.36.6.
    Shell cache-first; market/API/feed network-only (never cached,
-   never fake-live). v0.36.5: updates auto-activate (skipWaiting on
+   never fake-live). v0.36.6: updates auto-activate (skipWaiting on
    install + clients.claim) so an env-only redeploy can never leave
    an installed app stuck on a stale bundle; the page reloads once
    on controllerchange. SKIP_WAITING message kept for old clients. */
-const VERSION = "v0.36.5";
+const VERSION = "v0.36.6";
 const CACHE = `chartedlife-shell-${VERSION}`;
 const SHELL = [
   "./",
@@ -42,7 +42,7 @@ self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
-/* v0.36.5 server alerts: Web Push display + click-through.
+/* v0.36.6 server alerts: Web Push display + click-through.
    Payload comes from the evaluate-alerts Edge Function; tag is the
    dedupe key so a re-send replaces, never stacks. */
 self.addEventListener("push", (event) => {

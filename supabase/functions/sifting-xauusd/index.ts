@@ -1,10 +1,12 @@
 /**
- * sifting-xauusd proxy (v0.36.4, PERSONAL-USE ONLY).
+ * sifting-xauusd proxy (v0.36.6, PERSONAL-USE ONLY).
  * Founder Free Sifting key = individual/internal use, NOT public
  * display. Contract (deployed shape — client depends on it exactly):
- *   GET /candles?tf=M15&limit=96
+ *   GET /candles?tf=M15&limit=1000
  *     -> { symbol:"XAUUSD", tf:"M15", candles:[{t,o,h,l,c,v}] }
  *        tf: M1 M5 M15 M30 H1 H4 D1 W1 MN1; candles ascending, t ms.
+ *        limit capped at 12000 base bars (client aggregates
+ *        3m/2h/6h/12h from base tf; H4 aggregates server-side).
  *   GET /quote -> { symbol:"XAUUSD", bid, ask, mid, ts } (ts ms)
  *   other paths -> 404 { error:"unknown path /<path>" }
  * verify_jwt must stay ON for this function (platform verifies the
@@ -132,9 +134,9 @@ Deno.serve(async (req: Request) => {
   const tf = (url.searchParams.get("tf") ?? "M15").toUpperCase();
   const plan = TF_UPSTREAM[tf];
   if (kind === "candles" && !plan) return json({ error: "bad_tf" }, 400);
-  const limitRaw = Number(url.searchParams.get("limit") ?? 96);
+  const limitRaw = Number(url.searchParams.get("limit") ?? 1000);
   const limit = Number.isFinite(limitRaw)
-    ? Math.min(1000, Math.max(1, Math.floor(limitRaw))) : 96;
+    ? Math.min(12_000, Math.max(1, Math.floor(limitRaw))) : 1000;
   const key = kind === "quote" ? "quote" : `candles:${tf}:${limit}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL[kind])
@@ -147,7 +149,7 @@ Deno.serve(async (req: Request) => {
     : "";
   const upstream = kind === "quote"
     ? "https://api.sifting.io/v1/last/quote/commodities/XAUUSD"
-    : `https://api.sifting.io/v1/hist/commodities/XAUUSD/bars?start=${start}&interval=${plan!.interval}&limit=${Math.min(2000, limit * plan!.factor + 100)}&order=desc`;
+    : `https://api.sifting.io/v1/hist/commodities/XAUUSD/bars?start=${start}&interval=${plan!.interval}&limit=${limit * plan!.factor + 100}&order=desc`;
   // No manual Accept-Encoding: setting it can stop the runtime
   // auto-decoding gzip, leaving garbled bytes res.text() cannot parse.
   const res = await fetch(upstream, { headers: { "X-API-Key": env("SIFTING_API_KEY") } });
@@ -188,6 +190,7 @@ Deno.serve(async (req: Request) => {
     }
     body = JSON.stringify({ symbol: "XAUUSD", tf, candles });
   }
+  if (cache.size >= 32) cache.clear(); // bound memory on deep limits
   cache.set(key, { at: Date.now(), body, status: 200 });
   return new Response(body, { status: 200, headers: { ...CORS, "content-type": "application/json", "x-cache": "miss" } });
 });

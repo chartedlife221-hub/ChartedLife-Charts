@@ -1,3 +1,19 @@
+## v0.36.6 — XAUUSD spot history depth 1000 bars
+
+- Owner personal XAUUSD history 96 -> 1000 display bars (parity with
+  Binance initial history): CLATS gets full structure depth, Replay
+  "Start 100 bars back" lands at bar 900/1000 instead of bar 1.
+  Aggregate intervals request 1000*factor base bars (3m 3000, 2h
+  2000, 6h 6000, 12h 12000) capped at proxy MAX_LIMIT 12000; proxy
+  upstream fetch no longer truncates H4 at 2000 1h bars. Guards:
+  30s client history cache (guest/non-owner denied before cache),
+  display slice capped 1000, live-append capped 1000, proxy cache
+  bounded 32 entries. Function must be redeployed for >1000 base
+  bars; direct intervals work with deployed cap 1000 already.
+  Spot bars now carry closed flags (bucket-end) — CLATS previously
+  filtered out every Sifting bar as not-known-closed, so marks were
+  empty at any depth. Guests/non-owners unchanged; GOLD unchanged.
+
 ## v0.36.5 — XAUUSD CLATS + Replay owner feed
 
 - Owner personal XAUUSD feed now counts as connected (pair null only

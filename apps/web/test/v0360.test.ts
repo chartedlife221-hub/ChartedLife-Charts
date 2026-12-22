@@ -13,12 +13,12 @@ const stranger = { id: "stranger-id", email: "stranger@example.com" };
 const okFetcher = (payload: unknown) =>
   vi.fn(async () => ({ ok: true, status: 200, json: async () => payload })) as unknown as typeof fetch;
 
-describe("v0.36.5 XAUUSD spot personal-use only", () => {
+describe("v0.36.6 XAUUSD spot personal-use only", () => {
   it("version everywhere", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.5");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.5");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.5");
-    expect(read("../../../README.md")).toContain("v0.36.5 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.6");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.6");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.6");
+    expect(read("../../../README.md")).toContain("v0.36.6 beta");
   });
   it("allowlist parse + identity match (id or email, case-insensitive)", () => {
     expect(parseOwnerAllowlist(" a, B ;c ")).toEqual(new Set(["a", "b", "c"]));
@@ -61,7 +61,7 @@ describe("v0.36.5 XAUUSD spot personal-use only", () => {
     expect(bars).toHaveLength(1);
     expect(bars[0]!.close).toBe(1.5);
     const [url, init] = (fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(String(url)).toContain("proxy.example/sifting-xauusd/candles?tf=M15&limit=96");
+    expect(String(url)).toContain("proxy.example/sifting-xauusd/candles?tf=M15&limit=1000");
     expect(String(url)).not.toContain("api.sifting.io");
     expect(init.headers.Authorization).toBe("Bearer jwt-123");
     const qFetcher = okFetcher({ symbol: "XAUUSD", bid: 3600, ask: 3602, mid: 3601, ts: 1700000000000 });

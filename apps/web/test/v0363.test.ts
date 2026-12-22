@@ -8,10 +8,10 @@ import { makeT } from "../src/i18n.js";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
 const owner={accessToken:"t",user:{email:"owner@example.com"},
   config:{personalFlag:true,proxyUrl:"https://proxy.example",allowlist:"owner@example.com"}};
-describe("v0.36.5 XAUUSD no usable bars",()=>{
- it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.5");
-   expect(makeT("ar")("appVersion")).toContain("v0.36.5");
-   expect(read("../../../CHANGELOG.md")).toContain("## v0.36.5");});
+describe("v0.36.6 XAUUSD no usable bars",()=>{
+ it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.6");
+   expect(makeT("ar")("appVersion")).toContain("v0.36.6");
+   expect(read("../../../CHANGELOG.md")).toContain("## v0.36.6");});
  it("proxy: no manual gzip, 4h maps 1h, safe diag only",()=>{
    const edge=read("../../../supabase/functions/sifting-xauusd/index.ts");
    expect(edge).not.toContain('"Accept-Encoding"');
@@ -34,7 +34,7 @@ describe("v0.36.5 XAUUSD no usable bars",()=>{
    const fetcher=(async(u:string)=>{url=u;return{ok:true,status:200,
      json:async()=>({symbol:"XAUUSD",tf:"H4",candles:rows})};}) as any;
    const hist=await fetchXauusdHistory("4h",{...owner,fetcher});
-   expect(url).toContain("/candles?tf=H4&limit=96");
+   expect(url).toContain("/candles?tf=H4&limit=1000");
    expect(hist).toHaveLength(5);});
  it("empty bars throw no_bars with diag code",async()=>{
    const fetcher=(async()=>({ok:true,status:200,json:async()=>(

@@ -717,7 +717,7 @@ export function App() {
   }, [legalDocFromHash]);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudAccessToken, setCloudAccessToken] = useState<string | null>(null);
-  // v0.36.5 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
+  // v0.36.6 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
   const xauusdPersonalAccess = canAccessXauusdPersonal(cloudUser);
   const [authEmail, setAuthEmail] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -895,7 +895,7 @@ export function App() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const info = useMemo(() => symbolInfo(symbol, catalogBySymbol.get(symbol)), [symbol, catalogBySymbol]);
-  // v0.36.5: owner XAUUSD personal feed is a connected feed (pair null
+  // v0.36.6: owner XAUUSD personal feed is a connected feed (pair null
   // only means no Binance pair). Guests/non-owners unchanged.
   const hasConnectedFeed = Boolean(info.pair) || (symbol === "XAUUSD" && xauusdPersonalAccess);
   const info2 = useMemo(() => symbolInfo(symbol2, catalogBySymbol.get(symbol2)), [symbol2, catalogBySymbol]);
@@ -1341,9 +1341,13 @@ export function App() {
             const last = prev[prev.length - 1]!;
             const bucket = Math.floor((q.time ?? Date.now()) / INTERVAL_MS[interval]) * INTERVAL_MS[interval];
             const updated: Candle = bucket > last.time
-              ? { time: bucket, open: q.price, high: q.price, low: q.price, close: q.price, volume: 0 }
+              ? { time: bucket, open: q.price, high: q.price, low: q.price, close: q.price, volume: 0, closed: false }
               : { ...last, high: Math.max(last.high, q.price), low: Math.min(last.low, q.price), close: q.price };
-            return bucket > last.time ? [...prev, updated] : [...prev.slice(0, -1), updated];
+            // Bucket roll closes the previous bar (CLATS consumes it);
+            // cap series at 1000 bars.
+            return bucket > last.time
+              ? [...prev.slice(-999).map((c, i, a) => i === a.length - 1 ? { ...c, closed: true } : c), updated]
+              : [...prev.slice(0, -1), updated];
           });
         }, { accessToken: cloudAccessToken, user: cloudUser });
       }).catch((e: unknown) => {
