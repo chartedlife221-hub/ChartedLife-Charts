@@ -1,5 +1,5 @@
 /**
- * v0.36.0 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
+ * v0.36.1 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
  * Founder Free key: individual/internal use, NOT public display.
  * Client gate is UX only: spot loads only when the personal flag is
  * on AND the signed-in identity matches the configured owner

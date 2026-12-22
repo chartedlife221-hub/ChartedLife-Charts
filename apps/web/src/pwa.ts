@@ -1,6 +1,6 @@
-/** v0.36.0 PWA: install prompt, update prompt, offline honesty. */
+/** v0.36.1 PWA: install prompt, auto-activating updates, offline honesty. */
 
-export const PWA_VERSION = "v0.36.0";
+export const PWA_VERSION = "v0.36.1";
 export const PWA_CACHE_NAME = `chartedlife-shell-${PWA_VERSION}`;
 
 export interface BeforeInstallPromptEvent extends Event {
@@ -41,8 +41,12 @@ export function isNetworkOnlyUrl(url: URL, ownOrigin: string): boolean {
 
 /**
  * Register the service worker (production same-origin only).
- * onUpdate fires when a new worker is waiting — the UI prompts;
- * nothing swaps silently under the user.
+ * v0.36.1 stale-bundle fix: register with updateViaCache "none" so
+ * sw.js is never served from HTTP cache, check for updates on load
+ * and whenever the app returns to the foreground, and reload once
+ * when a new worker takes control (auto-activate in sw.js). First
+ * install (no prior controller) never reloads. onUpdate is kept for
+ * API compatibility; updates no longer wait for a tap.
  */
 export function registerServiceWorker(
   onUpdate: (apply: () => void) => void,
@@ -50,23 +54,33 @@ export function registerServiceWorker(
   if (!("serviceWorker" in navigator)) return;
   if (window.location.protocol !== "https:"
     && window.location.hostname !== "localhost") return;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").then((reg) => {
-      const watch = (worker: ServiceWorker | null) => {
-        if (!worker) return;
-        worker.addEventListener("statechange", () => {
-          if (worker.state === "installed" && navigator.serviceWorker.controller) {
-            onUpdate(() => {
-              worker.postMessage({ type: "SKIP_WAITING" });
-              navigator.serviceWorker.addEventListener(
-                "controllerchange", () => window.location.reload(), { once: true },
-              );
-            });
-          }
+    navigator.serviceWorker
+      .register("./sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        const check = () => { void reg.update().catch(() => {}); };
+        check();
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") check();
         });
-      };
-      watch(reg.installing);
-      reg.addEventListener("updatefound", () => watch(reg.installing));
-    }).catch(() => { /* PWA is progressive enhancement; app works without it */ });
+        const watch = (worker: ServiceWorker | null) => {
+          if (!worker) return;
+          worker.addEventListener("statechange", () => {
+            if (worker.state === "installed" && navigator.serviceWorker.controller) {
+              onUpdate(() => worker.postMessage({ type: "SKIP_WAITING" }));
+            }
+          });
+        };
+        watch(reg.installing);
+        watch(reg.waiting);
+        reg.addEventListener("updatefound", () => watch(reg.installing));
+      }).catch(() => { /* PWA is progressive enhancement; app works without it */ });
   });
 }

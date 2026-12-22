@@ -1,7 +1,10 @@
-/* ChartedLife Charts service worker v0.36.0.
+/* ChartedLife Charts service worker v0.36.1.
    Shell cache-first; market/API/feed network-only (never cached,
-   never fake-live). Updates wait for the user's tap (SKIP_WAITING). */
-const VERSION = "v0.36.0";
+   never fake-live). v0.36.1: updates auto-activate (skipWaiting on
+   install + clients.claim) so an env-only redeploy can never leave
+   an installed app stuck on a stale bundle; the page reloads once
+   on controllerchange. SKIP_WAITING message kept for old clients. */
+const VERSION = "v0.36.1";
 const CACHE = `chartedlife-shell-${VERSION}`;
 const SHELL = [
   "./",
@@ -18,9 +21,10 @@ const SHELL = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)),
+    caches.open(CACHE)
+      .then((cache) => cache.addAll(SHELL))
+      .then(() => self.skipWaiting()),
   );
-  // No immediate activation here: update prompt, not silent stale swap.
 });
 
 self.addEventListener("activate", (event) => {
@@ -38,7 +42,7 @@ self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
-/* v0.36.0 server alerts: Web Push display + click-through.
+/* v0.36.1 server alerts: Web Push display + click-through.
    Payload comes from the evaluate-alerts Edge Function; tag is the
    dedupe key so a re-send replaces, never stacks. */
 self.addEventListener("push", (event) => {
@@ -89,7 +93,7 @@ self.addEventListener("fetch", (event) => {
     // Network-first for pages; offline falls back to cached shell,
     // which labels data offline/stale in-app (never fake live).
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-store" })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put("./index.html", copy));

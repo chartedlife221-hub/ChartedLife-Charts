@@ -1,3 +1,14 @@
+## v0.36.1 — PWA stale-bundle fix
+
+- Env-only redeploy of v0.36.0 left installed PWA on cached JS
+  without the personal-gate env, so owner sign-in still showed
+  setup-required. Service worker now auto-activates on install
+  (skipWaiting + clients.claim, old shell caches deleted),
+  registers with updateViaCache "none", checks for updates on
+  load/foreground, reloads once on controllerchange (never on
+  first install), and navigations fetch no-store. Market/API
+  stays network-only, never cached. GOLD perp unchanged.
+
 ## v0.36.0 — XAUUSD spot personal-use only
 
 - Personal flag + signed-in owner allowlist gate (env-configured, no
