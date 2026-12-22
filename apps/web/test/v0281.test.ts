@@ -13,9 +13,9 @@ const v0281 = css.slice(css.indexOf("v0.28.1 monthly/range polish"));
 
 describe("v0.28.1 monthly/range polish wiring", () => {
   it("version v0.29.0 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.6");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.6");
-    expect(readme).toContain("v0.36.6 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.7");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.7");
+    expect(readme).toContain("v0.36.7 beta");
     expect(changelog).toContain("## v0.29.0");
   });
 
@@ -23,7 +23,7 @@ describe("v0.28.1 monthly/range polish wiring", () => {
     expect(canvas).toContain('timeAxisLabelKind(p.interval)');
     expect(canvas).toContain('{ month: "short", year: "numeric" }');
     expect(canvas).toContain('{ month: "long", year: "numeric" }');
-    expect(app).toContain("findGapsForInterval(displayCandles, interval)");
+    expect(app).toContain("findGapsForInterval(displayCandles, interval,");
   });
 
   it("range presets: backfill, active state, capped note", () => {

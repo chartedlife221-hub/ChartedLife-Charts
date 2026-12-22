@@ -29,9 +29,9 @@ const TRUST_KEYS: StringKey[] = [
 
 describe("v0.30.4 comparison + trust", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.6");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.6");
-    expect(readme).toContain("v0.36.6 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.7");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.7");
+    expect(readme).toContain("v0.36.7 beta");
     expect(changelog).toContain("## v0.30.4");
     expect(changelog).toContain("## v0.30.3");
   });

@@ -1,6 +1,6 @@
-/** v0.36.6 PWA: install prompt, auto-activating updates, offline honesty. */
+/** v0.36.7 PWA: install prompt, auto-activating updates, offline honesty. */
 
-export const PWA_VERSION = "v0.36.6";
+export const PWA_VERSION = "v0.36.7";
 export const PWA_CACHE_NAME = `chartedlife-shell-${PWA_VERSION}`;
 
 export interface BeforeInstallPromptEvent extends Event {
@@ -41,7 +41,7 @@ export function isNetworkOnlyUrl(url: URL, ownOrigin: string): boolean {
 
 /**
  * Register the service worker (production same-origin only).
- * v0.36.6 stale-bundle fix: register with updateViaCache "none" so
+ * v0.36.7 stale-bundle fix: register with updateViaCache "none" so
  * sw.js is never served from HTTP cache, check for updates on load
  * and whenever the app returns to the foreground, and reload once
  * when a new worker takes control (auto-activate in sw.js). First

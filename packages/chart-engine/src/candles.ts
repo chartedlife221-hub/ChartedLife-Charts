@@ -11,18 +11,55 @@ export interface MergeResult {
  * A gap is any step larger than one interval; every skipped open
  * time inside the step is reported.
  */
-export function findGaps(candles: readonly Candle[], intervalMs: number): number[] {
+export interface GapOptions {
+  /** Missing open times the market was legitimately closed for
+   *  (e.g. gold daily break/weekend) are not data gaps. */
+  isExpectedMissing?: (openMs: number) => boolean;
+}
+export function findGaps(
+  candles: readonly Candle[], intervalMs: number, opts: GapOptions = {},
+): number[] {
   const gaps: number[] = [];
   if (intervalMs <= 0) return gaps;
   for (let i = 1; i < candles.length; i++) {
     const prev = candles[i - 1]!;
     const cur = candles[i]!;
     for (let t = prev.time + intervalMs; t < cur.time; t += intervalMs) {
-      gaps.push(t);
+      if (!opts.isExpectedMissing?.(t)) gaps.push(t);
     }
   }
   return gaps;
 }
+
+// Spot gold (XAUUSD) market hours, America/New_York (DST-aware):
+// trades Sun 18:00 ET -> Fri 17:00 ET, with a daily break
+// 17:00-18:00 ET. Providers vary by up to ~2h around the break
+// (session conventions / first-trade bars), so a missing open
+// within 2h of a closure instant is expected, not a data gap;
+// a missing open in the middle of the trading day still warns.
+const goldEtFmt = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York", weekday: "short",
+  hour: "numeric", hourCycle: "h23",
+});
+export function goldMarketClosedAt(ms: number): boolean {
+  const parts = goldEtFmt.formatToParts(new Date(ms));
+  const day = parts.find((x) => x.type === "weekday")?.value ?? "";
+  const hour = Number(parts.find((x) => x.type === "hour")?.value ?? -1) % 24;
+  if (day === "Sat") return true;
+  if (day === "Sun") return hour < 18;
+  if (day === "Fri") return hour >= 17;
+  return hour === 17; // Mon-Thu daily break
+}
+export function isExpectedGoldMissing(openMs: number): boolean {
+  for (let d = -2 * 3_600_000; d <= 2 * 3_600_000; d += 1_800_000) {
+    if (goldMarketClosedAt(openMs + d)) return true;
+  }
+  return false;
+}
+/** GapOptions for spot gold: closures are not missing data. */
+export const GOLD_GAP_OPTIONS: GapOptions = {
+  isExpectedMissing: isExpectedGoldMissing,
+};
 
 /**
  * Merge incoming candles into an existing series by open time.
@@ -118,18 +155,20 @@ export function nextCandleOpen(time: number, interval: Interval): number {
 /** Gap detection for an aggregated custom interval (v0.30.1): step is
  *  the aggregated width (e.g. 90m), never the native base — using the
  *  base invented 666 false gaps on a healthy 90m chart. */
-export function findGapsMs(candles: readonly Candle[], stepMs: number): number[] {
-  return stepMs > 0 ? findGaps(candles, stepMs) : [];
+export function findGapsMs(
+  candles: readonly Candle[], stepMs: number, opts: GapOptions = {},
+): number[] {
+  return stepMs > 0 ? findGaps(candles, stepMs, opts) : [];
 }
 export function findGapsForInterval(
-  candles: readonly Candle[], interval: Interval,
+  candles: readonly Candle[], interval: Interval, opts: GapOptions = {},
 ): number[] {
-  if (interval !== "1M") return findGaps(candles, INTERVAL_MS[interval]);
+  if (interval !== "1M") return findGaps(candles, INTERVAL_MS[interval], opts);
   const gaps: number[] = [];
   for (let i = 1; i < candles.length; i++) {
     let t = nextCandleOpen(candles[i - 1]!.time, interval);
     while (t < candles[i]!.time) {
-      gaps.push(t);
+      if (!opts.isExpectedMissing?.(t)) gaps.push(t);
       t = nextCandleOpen(t, interval);
     }
   }

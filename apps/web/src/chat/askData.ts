@@ -1,4 +1,4 @@
-import { INTERVAL_MS, type Candle, type Interval } from "@chartedlife/chart-engine";
+import { INTERVAL_MS, isExpectedGoldMissing, type Candle, type Interval } from "@chartedlife/chart-engine";
 import {
   analyzeChart,
   analyzeLines,
@@ -49,7 +49,10 @@ export async function askClats(
   if (req.kind === "clear") return { lines: ["Cleared what I drew."], marks: [], clear: true };
   const quick = quickReply(req);
   if (quick) return { lines: quick, marks: [] };
-  if (!chart.pair) return { lines: ["This chart has no live data yet, so there is nothing to read."], marks: [] };
+  // Owner XAUUSD spot has no Binance pair but real loaded candles:
+  // read those; other timeframes cannot be fetched for it.
+  if (!chart.pair && chart.symbol !== "XAUUSD")
+    return { lines: ["This chart has no live data yet, so there is nothing to read."], marks: [] };
   if (req.symbol && req.symbol !== chart.symbol) {
     return {
       lines: [`This chart is ${symbolInfo(chart.symbol).label}. Switch to ${symbolInfo(req.symbol).label} first, then ask again.`],
@@ -63,9 +66,12 @@ export async function askClats(
   await Promise.all(
     tfs.map(async (tf) => {
       try {
+        if (tf !== chartTf && !chart.pair) { failed.push(tf); return; }
         const candles = tf === chartTf ? chart.candles : await candlesFor(chart.pair!, tf);
         const ms = INTERVAL_MS[tf];
-        results[tf] = { analysis: analyzeChart(candles, ms), lines: analyzeLines(candles, ms) };
+        const opts = chart.symbol === "XAUUSD"
+          ? { isExpectedMissing: isExpectedGoldMissing } : {};
+        results[tf] = { analysis: analyzeChart(candles, ms, opts), lines: analyzeLines(candles, ms, opts) };
       } catch {
         failed.push(tf);
       }

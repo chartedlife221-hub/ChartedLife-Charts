@@ -38,7 +38,7 @@ describe("v0.32.1 HD rendered tier 1 + silhouette tier 2", () => {
     expect(pngSize("icon-192.png")).toEqual([192, 192]);
     expect(pngSize("apple-touch-icon.png")).toEqual([180, 180]);
     expect(pngSize("maskable-512.png")).toEqual([512, 512]);
-    expect(sw).toContain('const VERSION = "v0.36.6"');
+    expect(sw).toContain('const VERSION = "v0.36.7"');
     expect(sw).not.toContain("logo.svg");
   });
 });

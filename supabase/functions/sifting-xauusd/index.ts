@@ -1,5 +1,5 @@
 /**
- * sifting-xauusd proxy (v0.36.6, PERSONAL-USE ONLY).
+ * sifting-xauusd proxy (v0.36.7, PERSONAL-USE ONLY).
  * Founder Free Sifting key = individual/internal use, NOT public
  * display. Contract (deployed shape — client depends on it exactly):
  *   GET /candles?tf=M15&limit=1000
@@ -143,8 +143,11 @@ Deno.serve(async (req: Request) => {
     return new Response(hit.body, { status: hit.status, headers: { ...CORS, "content-type": "application/json", "x-cache": "hit" } });
   // Recent window sized to the requested bars (start is required
   // upstream) + order=desc so the page returns the NEWEST bars.
+  // Calendar window x2 trading bars: gold closures (daily break +
+  // weekend) mean 1000 trading bars span ~1.45x calendar time;
+  // the old 1x window returned only ~752 of 1000 requested.
   const start = kind === "candles"
-    ? new Date(Date.now() - plan!.ms * (limit * plan!.factor + 100))
+    ? new Date(Date.now() - plan!.ms * (limit * plan!.factor + 100) * 2)
       .toISOString().slice(0, 10)
     : "";
   const upstream = kind === "quote"

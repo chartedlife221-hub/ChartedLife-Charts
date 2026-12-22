@@ -1,4 +1,4 @@
-# XAUUSD spot (Sifting) — v0.36.6 PERSONAL-USE ONLY, flag OFF
+# XAUUSD spot (Sifting) — v0.36.7 PERSONAL-USE ONLY, flag OFF
 
 Rights: Founder Free plan = individual/internal use, NO
 customer-facing/public display. Spot therefore loads ONLY for the

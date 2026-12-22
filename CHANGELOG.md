@@ -1,3 +1,20 @@
+## v0.36.7 — XAUUSD market-break gaps + CLATS labels visible
+
+- Spot gold closures are not missing data: gap detection for
+  XAUUSD ignores expected closures (daily break 17:00-18:00
+  America/New_York, weekend Fri 17:00 -> Sun 18:00 ET, DST-aware,
+  2h provider-variance tolerance); genuinely missing trading
+  opens still warn. CLATS usable segment now spans breaks/weekends
+  instead of restarting after each one (1h segment was <50 bars).
+  Ask-CLATS reads owner XAUUSD candles (no Binance pair needed).
+- CLATS labels visible: level/zone label x is brought inside the
+  visible plot (same y, on its line) — anchors hundreds of bars
+  old left visible lines unlabeled in the default viewport,
+  phone and desktop. User drawing labels keep exact anchoring.
+- Proxy history window widened to 2x calendar time so 1000
+  trading bars actually return (was ~752); function redeploy
+  needed for that part. Guests/non-owners unchanged.
+
 ## v0.36.6 — XAUUSD spot history depth 1000 bars
 
 - Owner personal XAUUSD history 96 -> 1000 display bars (parity with

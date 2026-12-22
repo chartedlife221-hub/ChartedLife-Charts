@@ -125,7 +125,7 @@ export function analyzeLines(
   options: Partial<ClatsOptions & LineOptions> = {},
 ): LinesAnalysis {
   const o = { ...DEFAULT_CLATS_OPTIONS, ...DEFAULT_LINE_OPTIONS, ...options };
-  const used = usableCandles(candles, intervalMs);
+  const used = usableCandles(candles, intervalMs, o.isExpectedMissing);
   const out: LinesAnalysis = { trendlines: [], channel: null, notes: [] };
   if (used.length < 50) {
     out.notes.push(`Needs at least 50 closed candles in a row; has ${used.length}.`);

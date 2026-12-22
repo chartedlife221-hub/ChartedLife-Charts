@@ -3,7 +3,7 @@ import {
   DEFAULT_DRAWING_STYLE, INTERVAL_MS, alertsPausedForReplay, cloneDrawing, createReplay,
   decodeShareHash, encodeShareHash, replayChartReservePx, shareFooterLines,
   shareImageFileName, shareImageMode, type ShareImageMode,
-  alertPriceForLevel, drawingStyle, evaluateAlerts, findGapsForInterval, findGapsMs, smaSeries, atrSeries, formatDistance, formatSessionCountdown,
+  alertPriceForLevel, drawingStyle, evaluateAlerts, findGapsForInterval, findGapsMs, GOLD_GAP_OPTIONS, isExpectedGoldMissing, smaSeries, atrSeries, formatDistance, formatSessionCountdown,
   nearestLevel, nearestZoneEdge, normalizeSymbolInput, rearmAlert, resolveSearchAlias, sessionStatus,
   trendlinePriceAtTime, type LevelRef,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
@@ -717,7 +717,7 @@ export function App() {
   }, [legalDocFromHash]);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudAccessToken, setCloudAccessToken] = useState<string | null>(null);
-  // v0.36.6 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
+  // v0.36.7 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
   const xauusdPersonalAccess = canAccessXauusdPersonal(cloudUser);
   const [authEmail, setAuthEmail] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -895,7 +895,7 @@ export function App() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const info = useMemo(() => symbolInfo(symbol, catalogBySymbol.get(symbol)), [symbol, catalogBySymbol]);
-  // v0.36.6: owner XAUUSD personal feed is a connected feed (pair null
+  // v0.36.7: owner XAUUSD personal feed is a connected feed (pair null
   // only means no Binance pair). Guests/non-owners unchanged.
   const hasConnectedFeed = Boolean(info.pair) || (symbol === "XAUUSD" && xauusdPersonalAccess);
   const info2 = useMemo(() => symbolInfo(symbol2, catalogBySymbol.get(symbol2)), [symbol2, catalogBySymbol]);
@@ -2168,7 +2168,8 @@ export function App() {
   let lastClosedTime = 0;
   for (const c of displayCandles) if (c.closed) { closedCount++; lastClosedTime = c.time; }
   const clats = useMemo(
-    () => (showClats && hasConnectedFeed ? analyzeChart(displayCandles, INTERVAL_MS[interval]) : null),
+    () => (showClats && hasConnectedFeed ? analyzeChart(displayCandles, INTERVAL_MS[interval],
+      symbol === "XAUUSD" ? { isExpectedMissing: isExpectedGoldMissing } : {}) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [showClats, hasConnectedFeed, interval, closedCount, lastClosedTime, symbol],
   );
@@ -2586,11 +2587,15 @@ export function App() {
   }, [symbol, interval, showClats, splitOn, symbol2, interval2, activeLayout, info.label, last, replay, showNotice, t]);
   const activeAlertCount = alerts.filter((a) => a.state === "active").length;
 
+  // Spot gold closures (daily break/weekend) are not missing data:
+  // only genuinely missing trading opens warn (v0.36.7).
   const gaps = useMemo(
     () => customInterval && customInterval.base === interval
-      ? findGapsMs(displayCandles, customInterval.ms)
-      : findGapsForInterval(displayCandles, interval),
-    [displayCandles, interval, customInterval],
+      ? findGapsMs(displayCandles, customInterval.ms,
+          symbol === "XAUUSD" ? GOLD_GAP_OPTIONS : {})
+      : findGapsForInterval(displayCandles, interval,
+          symbol === "XAUUSD" ? GOLD_GAP_OPTIONS : {}),
+    [displayCandles, interval, customInterval, symbol],
   );
   const customActive = customInterval !== null && customInterval.base === interval;
   const displayIntervalLabel = customActive ? customInterval.label : interval;

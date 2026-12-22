@@ -102,6 +102,11 @@ export interface ClatsOptions {
   /** Levels kept on each side of the last close. */
   levelsPerSide: number;
   maxStructureLabels: number;
+  /** Missing open times that are expected market closures (gold
+   *  daily break/weekend): the usable segment continues across
+   *  them instead of restarting after every break. A step with a
+   *  genuinely missing open still ends the segment. */
+  isExpectedMissing?: (openMs: number) => boolean;
 }
 
 export const DEFAULT_CLATS_OPTIONS: ClatsOptions = {
@@ -169,16 +174,28 @@ export function findSwings(candles: readonly ClatsCandle[], bars: number): Swing
   return out;
 }
 
-/** Keep only closed candles with a constant step (stop at the first gap from the end). */
-export function usableCandles(candles: readonly ClatsCandle[], intervalMs: number): ClatsCandle[] {
+/** Keep only closed candles in one usable segment (stop at the
+ *  first real gap from the end). Steps whose every missing open
+ *  is an expected market closure (gold break/weekend) do not
+ *  break the segment — structure/levels legitimately span them. */
+export function usableCandles(
+  candles: readonly ClatsCandle[], intervalMs: number,
+  isExpectedMissing?: (openMs: number) => boolean,
+): ClatsCandle[] {
   const closed = candles.filter((c) => c.closed === true);
   if (intervalMs <= 0) return closed;
   let start = 0;
   for (let i = closed.length - 1; i > 0; i--) {
-    if (closed[i]!.time - closed[i - 1]!.time !== intervalMs) {
-      start = i;
-      break;
+    const step = closed[i]!.time - closed[i - 1]!.time;
+    if (step === intervalMs) continue;
+    let expected = step > intervalMs && step % intervalMs === 0
+      && isExpectedMissing !== undefined;
+    if (expected) {
+      for (let t = closed[i - 1]!.time + intervalMs; t < closed[i]!.time; t += intervalMs) {
+        if (!isExpectedMissing!(t)) { expected = false; break; }
+      }
     }
+    if (!expected) { start = i; break; }
   }
   return closed.slice(start);
 }
@@ -496,7 +513,7 @@ export function analyzeChart(
   options: Partial<ClatsOptions> = {},
 ): ClatsAnalysis {
   const o: ClatsOptions = { ...DEFAULT_CLATS_OPTIONS, ...options };
-  const used = usableCandles(candles, intervalMs);
+  const used = usableCandles(candles, intervalMs, o.isExpectedMissing);
   const empty: ClatsAnalysis = {
     marks: [], structure: "undetermined", swings: [], events: [], atr: null,
     candlesUsed: used.length, notes: [],

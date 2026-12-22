@@ -13,8 +13,8 @@ describe("v0.23.3 R:R summary always visible on-plot", () => {
     expect(canvas).toContain("`${rrText} · ${pct}`");
   });
   it("version v0.23.3 EN/AR + changelog", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.6");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.6");
+    expect(makeT("en")("appVersion")).toContain("v0.36.7");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.7");
     expect(changelog).toContain("## v0.23.3");
   });
 });
