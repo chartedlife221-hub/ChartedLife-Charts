@@ -43,9 +43,9 @@ describe("v0.24.2 dual-surface polish wiring", () => {
     expect(canvas).not.toContain("timeAxisBaselineY(g.plotH) - 14");
   });
   it("version v0.24.2 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.33.0");
-    expect(makeT("ar")("appVersion")).toContain("v0.33.0");
-    expect(readme).toContain("v0.33.0 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.34.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.34.0");
+    expect(readme).toContain("v0.34.0 beta");
     expect(changelog).toContain("## v0.24.2");
   });
 });

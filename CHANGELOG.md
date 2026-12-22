@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.34.0 — calendar/news lite, journal depth, formula library (2026-12-22)
+- Screener RSI column portrait fix: fixed table layout with column
+  shares, numeric cells nowrap/end-aligned, symbol/label ellipsis
+  (label hidden <=640px), drawer capped inside viewport edges.
+- Economic calendar + news lite (honest lite): rights check found no
+  free source granting public display/redistribution at $0 (FRED is
+  key-gated with third-party-permission + caching limits; commercial
+  calendar/news APIs gate display rights behind paid plans; scraping
+  would breach terms/republish headlines). Panel shows indicative
+  recurring-pattern dates computed on-device (weekly US jobless
+  claims Thu 08:30 ET, Employment Situation usually first Friday,
+  CPI/PPI mid-month windows) labelled indicative/not live/not an
+  official schedule EN/AR, plus link-outs to official BLS/BEA/
+  Federal Reserve calendars and press pages. No fetch, no scraping,
+  no republished headlines, no fake live. Trust page states this.
+- Replay journal depth: win/loss/breakeven, win rate, R multiple
+  stats (total/avg win/avg loss/best/worst/profit factor) and
+  expectancy in R over stop-bearing entries only (unknown R
+  excluded, never zero); CSV export gains tags + clats_episode
+  columns; JSON export with stats; free-form tags + CLATS episode
+  tag on entries (validated/sanitized on load).
+- Saved custom-formula library: save named formulas (max 50,
+  replace-by-name), list/apply (adds a formula indicator instance,
+  instance/pane caps honoured)/delete; validated via the existing
+  safe parser, no eval; invalid stored/synced formulas dropped.
+  Persisted local (chartedlife.savedFormulas) and synced additively
+  under settings.savedFormulas; included in data export.
+- Data sources/feed unchanged: GOLD stays Binance XAUUSDT perpetual,
+  no feed/binance.ts change. Server alerts remain flag-off, not live.
+
 ## v0.33.0 — R2-B desktop-depth batch (2026-12-22)
 - 6-pane desktop grid (3×2 wide / 2×3 tall) + colour-linked symbol sync across panes; crosshair sync kept; phone single-chart non-regression.
 - Screener-lite: Binance catalog snapshot top-200 by 24h volume, RSI(14) daily for top-40, %/volume filters + sort, tap opens symbol; honest client-snapshot/delayed limits.

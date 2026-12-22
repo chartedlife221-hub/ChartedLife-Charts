@@ -235,6 +235,25 @@ export const heatIntensity = (changePct: number | undefined): number =>
 export interface JournalEntry {
   id: string; symbol: string; side: "long" | "short";
   entry: number; exit: number; stop?: number; note: string; time: number;
+  /** v0.34 free-form tags (max 8, deduped) — e.g. setup/session. */
+  tags?: string[];
+  /** v0.34 CLATS episode tag: the CLATS episode/plan this paper
+   *  entry belongs to (free text id/label, never an order). */
+  clatsEpisode?: string;
+}
+/** Sanitize journal tags: trim, cap length/count, dedupe (case-insensitive). */
+export function sanitizeJournalTags(value: unknown): string[] {
+  const raw = typeof value === "string" ? value.split(",")
+    : Array.isArray(value) ? value : [];
+  const out: string[] = []; const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const tag = item.trim().slice(0, 32);
+    if (!tag || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase()); out.push(tag);
+    if (out.length >= 8) break;
+  }
+  return out;
 }
 export function journalR(e: JournalEntry): number | null {
   if (!e.stop || e.entry === e.stop) return null;
@@ -244,13 +263,66 @@ export function journalR(e: JournalEntry): number | null {
 }
 export function journalToCsv(entries: readonly JournalEntry[]): string {
   const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
-  const rows = ["time_iso,symbol,side,entry,exit,stop,r,note"];
+  const rows = ["time_iso,symbol,side,entry,exit,stop,r,note,tags,clats_episode"];
   for (const e of entries) {
     const r = journalR(e);
     rows.push([new Date(e.time).toISOString(), e.symbol, e.side, e.entry, e.exit,
-      e.stop ?? "", r === null ? "" : r.toFixed(2), esc(e.note)].join(","));
+      e.stop ?? "", r === null ? "" : r.toFixed(2), esc(e.note),
+      esc((e.tags ?? []).join(";")), esc(e.clatsEpisode ?? "")].join(","));
   }
   return rows.join("\n") + "\n";
+}
+
+export interface JournalStats {
+  total: number; wins: number; losses: number; breakeven: number;
+  /** wins / (wins+losses); null when no decided entries. */
+  winRate: number | null;
+  /** Entries with a usable stop (R computable). */
+  rCount: number;
+  totalR: number | null;
+  /** Mean R over R-known entries = expectancy in R. Null if none. */
+  expectancyR: number | null;
+  avgWinR: number | null; avgLossR: number | null;
+  bestR: number | null; worstR: number | null;
+  /** Sum of positive R / |sum of negative R|; null if no losing R. */
+  profitFactorR: number | null;
+}
+/** Replay-journal depth (v0.34): deterministic paper stats. Win/loss
+ *  by exit-vs-entry direction; R stats only over stop-bearing
+ *  entries — unknown R is excluded, never counted as zero. */
+export function journalStats(entries: readonly JournalEntry[]): JournalStats {
+  let wins = 0; let losses = 0; let breakeven = 0;
+  const rs: number[] = [];
+  for (const e of entries) {
+    const pnl = e.side === "long" ? e.exit - e.entry : e.entry - e.exit;
+    if (pnl > 0) wins++; else if (pnl < 0) losses++; else breakeven++;
+    const r = journalR(e);
+    if (r !== null && Number.isFinite(r)) rs.push(r);
+  }
+  const pos = rs.filter((r) => r > 0); const neg = rs.filter((r) => r < 0);
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const avg = (xs: number[]) => xs.length ? sum(xs) / xs.length : null;
+  const negSum = sum(neg);
+  return {
+    total: entries.length, wins, losses, breakeven,
+    winRate: wins + losses > 0 ? wins / (wins + losses) : null,
+    rCount: rs.length,
+    totalR: rs.length ? sum(rs) : null,
+    expectancyR: avg(rs),
+    avgWinR: avg(pos), avgLossR: avg(neg),
+    bestR: rs.length ? Math.max(...rs) : null,
+    worstR: rs.length ? Math.min(...rs) : null,
+    profitFactorR: negSum < 0 ? sum(pos) / Math.abs(negSum) : null,
+  };
+}
+/** JSON export: entries (with computed r, null when unknown) + stats. */
+export function journalToJson(entries: readonly JournalEntry[]): string {
+  return JSON.stringify({
+    app: "ChartedLife Charts", kind: "replay-journal", paperOnly: true,
+    exportedAt: new Date().toISOString(),
+    stats: journalStats(entries),
+    entries: entries.map((e) => ({ ...e, r: journalR(e) })),
+  }, null, 2) + "\n";
 }
 export function validateJournal(value: unknown): JournalEntry[] {
   if (!Array.isArray(value)) return [];
@@ -267,6 +339,10 @@ export function validateJournal(value: unknown): JournalEntry[] {
       symbol: v.symbol.slice(0, 24), side: v.side, entry, exit, time,
       ...(num("stop") !== null ? { stop: num("stop")! } : {}),
       note: typeof v.note === "string" ? v.note.slice(0, 280) : "",
+      ...(sanitizeJournalTags(v.tags).length
+        ? { tags: sanitizeJournalTags(v.tags) } : {}),
+      ...(typeof v.clatsEpisode === "string" && v.clatsEpisode.trim()
+        ? { clatsEpisode: v.clatsEpisode.trim().slice(0, 64) } : {}),
     });
   }
   return out;

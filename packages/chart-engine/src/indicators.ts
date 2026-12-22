@@ -795,6 +795,68 @@ export function formulaParseError(expression: unknown): string | null {
   }
 }
 
+/** ---- Saved custom-formula library (v0.34) -------------------------
+ * Named formulas the user saves, lists, applies and deletes. Every
+ * entry is validated through the same safe parser (formulaParseError)
+ * — no eval/Function anywhere; an invalid stored/synced formula is
+ * dropped, never executed or silently rewritten. */
+export interface SavedFormula {
+  id: string; name: string; expression: string; createdAt: number;
+}
+export const MAX_SAVED_FORMULAS = 50;
+export const SAVED_FORMULA_NAME_MAX = 48;
+
+export function validateSavedFormulas(value: unknown): SavedFormula[] {
+  if (!Array.isArray(value)) return [];
+  const out: SavedFormula[] = []; const seen = new Set<string>();
+  for (const raw of value) {
+    if (out.length >= MAX_SAVED_FORMULAS) break;
+    if (!raw || typeof raw !== "object") continue;
+    const v = raw as Record<string, unknown>;
+    if (typeof v.name !== "string" || typeof v.expression !== "string") continue;
+    const name = v.name.trim().slice(0, SAVED_FORMULA_NAME_MAX);
+    const expression = v.expression.trim();
+    if (!name || formulaParseError(expression) !== null) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      id: typeof v.id === "string" && v.id ? v.id.slice(0, 80) : `formula-${out.length}`,
+      name, expression,
+      createdAt: typeof v.createdAt === "number" && Number.isFinite(v.createdAt)
+        ? v.createdAt : 0,
+    });
+  }
+  return out;
+}
+
+/** Save (or replace by name, case-insensitive) a formula. Returns the
+ *  new list, or null when name/expression is invalid or the library
+ *  is full with a new name — caller surfaces the refusal honestly. */
+export function upsertSavedFormula(
+  list: readonly SavedFormula[], name: string, expression: string,
+  id: string, createdAt: number,
+): SavedFormula[] | null {
+  const cleanName = typeof name === "string"
+    ? name.trim().slice(0, SAVED_FORMULA_NAME_MAX) : "";
+  const cleanExpr = typeof expression === "string" ? expression.trim() : "";
+  if (!cleanName || formulaParseError(cleanExpr) !== null) return null;
+  const existing = list.findIndex(
+    (f) => f.name.toLowerCase() === cleanName.toLowerCase());
+  if (existing >= 0) {
+    return list.map((f, i) => i === existing
+      ? { ...f, name: cleanName, expression: cleanExpr } : f);
+  }
+  if (list.length >= MAX_SAVED_FORMULAS) return null;
+  return [...list, { id, name: cleanName, expression: cleanExpr, createdAt }];
+}
+
+export function deleteSavedFormula(
+  list: readonly SavedFormula[], id: string,
+): SavedFormula[] {
+  return list.filter((f) => f.id !== id);
+}
+
 /** Stored-expression sanitizer: trims, and falls back to the default
  *  when empty, oversized or carrying unsupported characters. A
  *  well-formed-character but unparseable expression is kept as-is so

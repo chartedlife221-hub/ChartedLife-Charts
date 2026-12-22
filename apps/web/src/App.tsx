@@ -26,15 +26,16 @@ import {
   validatePaneCount, visiblePaneCount,
   type ImportPreview, type LayoutPane, type PaneCount,
   aggregateCandles, candlesToCsv, dataWindowNext, explainAlert, heatIntensity, journalR,
-  journalToCsv, parseCustomInterval, validateIndicatorTemplates,
-  validateJournal, validateStyleTemplates,
+  journalStats, journalToCsv, journalToJson, parseCustomInterval, sanitizeJournalTags,
+  validateIndicatorTemplates, validateJournal, validateStyleTemplates,
+  deleteSavedFormula, upsertSavedFormula, validateSavedFormulas,
   type AlertExplanation, type CompareMode, type CustomInterval,
   validateWatchlists, createWatchlist, renameWatchlist, deleteWatchlist,
   setActiveWatchlist, moveSymbolToList, activeWatchlistSymbols,
   toggleSymbolInActive, replaceActiveWatchlistSymbols, insertSymbolInList,
   quickAlertTarget,
   deleteDrawings, type WatchlistsState,
-  type IndicatorTemplate, type DrawingStyleTemplate, type JournalEntry,
+  type IndicatorTemplate, type DrawingStyleTemplate, type JournalEntry, type SavedFormula,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
 import { ChartCanvas, type Tool } from "./chart/ChartCanvas.js";
@@ -60,6 +61,7 @@ import {
 } from "./alerts/serverAlerts.js";
 import { Icon, type IconName } from "./ui/icons.js";
 import { ScreenerPanel } from "./screener/ScreenerPanel.js";
+import { CalendarPanel } from "./calendar/CalendarPanel.js";
 import { makeT, type StringKey } from "./i18n.js";
 import { installEntryState, isIosDevice, isStandaloneDisplay, registerServiceWorker, type BeforeInstallPromptEvent } from "./pwa.js";
 import { compareHelperKey, displayStatusView, feedStatusView, formatBidiDateTime, nextPhonePanels, priceIsStale, STALE_SHOW_AFTER_MS, type PhonePanel } from "./ui/personaFixes.js";
@@ -193,6 +195,7 @@ function syncedStateSignature(parts: {
   indicators: unknown; showClats: unknown; lang: unknown;
   chartType?: unknown; favourites?: unknown;
   layouts?: unknown; activeLayoutId?: unknown; grid?: unknown; watchlists?: unknown;
+  savedFormulas?: unknown;
 }): string {
   return JSON.stringify({ ...parts, drawings: collectDrawings() });
 }
@@ -406,9 +409,21 @@ export function App() {
   const [journal, setJournal] = useState<JournalEntry[]>(() =>
     validateJournal(loadStored("chartedlife.journal")));
   const [journalNote, setJournalNote] = useState("");
+  const [journalTagsDraft, setJournalTagsDraft] = useState("");
+  const [journalEpisodeDraft, setJournalEpisodeDraft] = useState("");
+  // v0.34 saved custom-formula library: local-persisted, synced
+  // additively under settings.savedFormulas (old clients ignore it).
+  const [savedFormulas, setSavedFormulas] = useState<SavedFormula[]>(() =>
+    validateSavedFormulas(loadStored("chartedlife.savedFormulas")));
+  const [formulaNameDraft, setFormulaNameDraft] = useState("");
+  const [formulaExprDraft, setFormulaExprDraft] = useState("EMA(close,20)-EMA(close,50)");
+  const updateSavedFormulas = useCallback((next: SavedFormula[]) => {
+    setSavedFormulas(next);
+    saveJson("chartedlife.savedFormulas", next);
+  }, []);
   const [lastExplanation, setLastExplanation] = useState<AlertExplanation | null>(null);
   const downloadText = useCallback((name: string, text: string) => {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    const url = URL.createObjectURL(new Blob([text], { type: name.endsWith(".json") ? "application/json" : "text/csv" }));
     const a = document.createElement("a");
     a.href = url; a.download = name; a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
@@ -472,6 +487,7 @@ export function App() {
     });
   }, []);
   const [screenerOpen, setScreenerOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [screenerRows, setScreenerRows] = useState<ScreenerInputRow[]>([]);
   const [screenerLoading, setScreenerLoading] = useState(false);
   const [screenerError, setScreenerError] = useState(false);
@@ -1088,8 +1104,8 @@ export function App() {
   // unchanged, debounced pushes are suppressed (see signature helper).
   const pushHoldRef = useRef<{ userId: string; signature: string } | null>(null);
   const cloudRevRef = useRef<number | undefined>(undefined);
-  const stateRef = useRef({ watchlist, watchlists, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState });
-  stateRef.current = { watchlist, watchlists, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState };
+  const stateRef = useRef({ watchlist, watchlists, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState, savedFormulas });
+  stateRef.current = { watchlist, watchlists, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState, savedFormulas };
   // L2: on sign-in, cloud wins if present; first time, import this
   // device — unless this account deleted its cloud data on this
   // device (tombstone), in which case import is suppressed.
@@ -1161,6 +1177,11 @@ export function App() {
               setSyncCrosshair(sync);
               saveJson("chartedlife.syncCrosshair", sync);
             }
+            if (st.savedFormulas !== undefined) {
+              const cloudFormulas = validateSavedFormulas(st.savedFormulas);
+              setSavedFormulas(cloudFormulas);
+              saveJson("chartedlife.savedFormulas", cloudFormulas);
+            }
             if (st.language !== undefined && !langDirtyRef.current) {
               const cloudLang = validateLanguage(st.language);
               setLang(cloudLang);
@@ -1185,7 +1206,7 @@ export function App() {
           const cur = stateRef.current;
           cloudRevRef.current = await pushCloudState(cloudUser.id, {
             watchlist: cur.watchlist, drawings: collectDrawings(), alerts: cur.alerts,
-            settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang, chartType: cur.chartType, favourites: cur.favourites, layouts: cur.layouts, activeLayoutId: cur.activeLayoutId, grid: cur.grid, watchlists: cur.watchlists },
+            settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang, chartType: cur.chartType, favourites: cur.favourites, layouts: cur.layouts, activeLayoutId: cur.activeLayoutId, grid: cur.grid, watchlists: cur.watchlists, savedFormulas: cur.savedFormulas },
           }, cloudRevRef.current);
           clearCloudDeletedFor(cloudUser.id);
           if (!cancelled) { setSyncStatus("synced"); setSyncMsg(t("importedDevice")); }
@@ -1215,7 +1236,7 @@ export function App() {
   useEffect(() => {
     if (!cloudUser || syncReadyRef.current !== cloudUser.id) return;
     const signature = syncedStateSignature(
-      { watchlist, watchlists, alerts, style, indicators, showClats, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState });
+      { watchlist, watchlists, alerts, style, indicators, showClats, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState, savedFormulas });
     const hold = pushHoldRef.current;
     if (hold?.userId === cloudUser.id && hold.signature === signature) return;
     const timer = setTimeout(() => {
@@ -1228,7 +1249,7 @@ export function App() {
       setSyncStatus("syncing");
       void pushCloudState(cloudUser.id, {
         watchlist, drawings: collectDrawings(), alerts,
-        settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, layouts, activeLayoutId, grid: gridState, watchlists },
+        settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, layouts, activeLayoutId, grid: gridState, watchlists, savedFormulas },
       }, cloudRevRef.current).then((rev) => {
         cloudRevRef.current = rev;
         if (pushHoldRef.current?.userId === cloudUser.id) {
@@ -1240,7 +1261,7 @@ export function App() {
       }).catch((e: unknown) => { setSyncStatus("error"); setSyncMsg(e instanceof SyncConflictError ? t("syncConflict") : t("syncFailed")); });
     }, 1200);
     return () => clearTimeout(timer);
-  }, [cloudUser, watchlist, watchlists, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, gridState, syncRetryNonce, t]);
+  }, [cloudUser, watchlist, watchlists, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, gridState, savedFormulas, syncRetryNonce, t]);
 
   const retrySync = useCallback(() => {
     // Initial sync failed: allow it to run again. Push failed: the
@@ -1959,13 +1980,13 @@ export function App() {
       app: "ChartedLife Charts", exportedAt: new Date().toISOString(),
       account: cloudUser?.email ?? null, localProfile: profile || null,
       watchlist, drawings: collectDrawings(), alerts, layouts, activeLayoutId,
-      settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, grid: gridState, watchlists },
+      settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, grid: gridState, watchlists, savedFormulas },
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url; a.download = "chartedlife-my-data.json"; a.click();
     URL.revokeObjectURL(url);
-  }, [cloudUser, profile, watchlist, watchlists, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, gridState]);
+  }, [cloudUser, profile, watchlist, watchlists, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, gridState, savedFormulas]);
   const knownImportSymbols = useCallback(() => new Set([
     ...SYMBOLS.map((x) => x.symbol), ...catalog.map((e) => e.symbol),
   ]), [catalog]);
@@ -2955,12 +2976,25 @@ export function App() {
         </>)}
         <div className="panel-group-label">{t("journalTitle")}</div>
         {journal.length === 0 && <p className="plan-note">{t("journalEmpty")}</p>}
+        {journal.length > 0 && (() => {
+          const st = journalStats(journal);
+          const fmtR = (v: number | null) => v === null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}R`;
+          return (<>
+            <p className="plan-note journal-stats">{t("journalStats", {
+              total: st.total, wins: st.wins, losses: st.losses, be: st.breakeven,
+              winRate: st.winRate === null ? "—" : `${Math.round(st.winRate * 100)}%`,
+              expectancy: fmtR(st.expectancyR), totalR: fmtR(st.totalR),
+              avgWin: fmtR(st.avgWinR), avgLoss: fmtR(st.avgLossR),
+            })}</p>
+            <p className="plan-note">{t("journalStatsNote")}</p>
+          </>);
+        })()}
         {journal.slice(-5).map((e) => {
           const r = journalR(e);
           return (
             <div key={e.id} className="best-row">
               <span dir="ltr">{e.symbol} {e.side} {e.entry} → {e.exit}{r !== null ? ` · ${r.toFixed(2)}R` : ""}</span>
-              <span>{e.note}</span>
+              <span>{e.note}{(e.tags?.length || e.clatsEpisode) ? <small className="toggle-sub" dir="auto">{[...(e.tags ?? []), ...(e.clatsEpisode ? [`CLATS: ${e.clatsEpisode}`] : [])].join(" · ")}</small> : null}</span>
               <button type="button" className="icon-btn" aria-label={t("deleteSelected")}
                 onClick={() => { const next = journal.filter((x) => x.id !== e.id); setJournal(next); saveJson("chartedlife.journal", next); }}>
                 <Icon name="trash" size={15} /></button>
@@ -2970,6 +3004,10 @@ export function App() {
         <div className="best-row">
           <input value={journalNote} onChange={(e) => setJournalNote(e.target.value)}
             placeholder={t("journalNote")} aria-label={t("journalNote")} />
+          <input value={journalTagsDraft} onChange={(e) => setJournalTagsDraft(e.target.value)}
+            placeholder={t("journalTags")} aria-label={t("journalTags")} />
+          <input value={journalEpisodeDraft} onChange={(e) => setJournalEpisodeDraft(e.target.value)}
+            placeholder={t("journalClatsEpisode")} aria-label={t("journalClatsEpisode")} />
           <button type="button" className="option" disabled={!displayCandles.length}
             onClick={() => {
               const px = displayCandles[displayCandles.length - 1]!.close;
@@ -2977,13 +3015,21 @@ export function App() {
                 id: crypto.randomUUID(), symbol, side: "long",
                 entry: px, exit: px, stop: px * 0.99,
                 note: journalNote.trim(), time: displayCandles[displayCandles.length - 1]!.time,
+                ...(sanitizeJournalTags(journalTagsDraft).length
+                  ? { tags: sanitizeJournalTags(journalTagsDraft) } : {}),
+                ...(journalEpisodeDraft.trim()
+                  ? { clatsEpisode: journalEpisodeDraft.trim().slice(0, 64) } : {}),
               };
               const next = [...journal, entry];
-              setJournal(next); saveJson("chartedlife.journal", next); setJournalNote("");
+              setJournal(next); saveJson("chartedlife.journal", next);
+              setJournalNote(""); setJournalTagsDraft(""); setJournalEpisodeDraft("");
             }}>{t("journalAdd")}</button>
           <button type="button" className="option" disabled={!journal.length}
             onClick={() => downloadText("chartedlife-journal.csv", journalToCsv(journal))}>
             {t("journalExport")}</button>
+          <button type="button" className="option" disabled={!journal.length}
+            onClick={() => downloadText("chartedlife-journal.json", journalToJson(journal))}>
+            {t("journalExportJson")}</button>
         </div>
         {lastExplanation && (<>
           <div className="panel-group-label">{t("alertWhy")}</div>
@@ -3564,6 +3610,16 @@ export function App() {
         </div>
       )}
 
+      {calendarOpen && (
+        <div className="profile-panel calendar-drawer" role="dialog" aria-label={t("calendarLite")}>
+          <div className="drawer-head">
+            <strong>{t("calendarLite")}</strong>
+            <button className="icon-btn drawer-close" aria-label={t("close")} onClick={() => setCalendarOpen(false)}><Icon name="close" size={18} /></button>
+          </div>
+          <CalendarPanel lang={lang === "ar" ? "ar" : "en"} />
+        </div>
+      )}
+
       {layoutOpen && (
         <div className="profile-panel layout-panel" role="dialog" aria-label={t("layouts")}>
           <div className="drawer-head">
@@ -4025,6 +4081,43 @@ export function App() {
                 )}
               </div>
             ))}
+            <div className="panel-group-label">{t("formulaLibrary")} ({savedFormulas.length})</div>
+            {savedFormulas.length === 0 && <p className="plan-note">{t("formulaLibraryEmpty")}</p>}
+            {savedFormulas.map((f) => (
+              <div key={f.id} className="best-row formula-library-row">
+                <span><bdi dir="auto">{f.name}</bdi>
+                  <small className="toggle-sub" dir="ltr">{f.expression}</small></span>
+                <button type="button" className="option" onClick={() => {
+                  let next = addIndicatorInstance(indicators, "formula", crypto.randomUUID());
+                  if (next.length === indicators.length) { showNotice(t("indicatorLimit")); return; }
+                  const added = next[next.length - 1]!;
+                  next = patchIndicatorInstance(next, added.id, { params: { expression: f.expression } });
+                  updateIndicators(() => next);
+                }}>{t("formulaApply")}</button>
+                <button type="button" className="icon-btn"
+                  aria-label={t("formulaDelete", { name: f.name })}
+                  onClick={() => updateSavedFormulas(deleteSavedFormula(savedFormulas, f.id))}>
+                  <Icon name="trash" size={15} /></button>
+              </div>
+            ))}
+            <div className="best-row">
+              <input value={formulaNameDraft} maxLength={48}
+                onChange={(e) => setFormulaNameDraft(e.target.value)}
+                placeholder={t("formulaName")} aria-label={t("formulaName")} />
+            </div>
+            <label className="formula-field">{t("formulaExpression")}
+              <textarea className="formula-input" dir="ltr" rows={2}
+                value={formulaExprDraft} aria-label={t("formulaExpression")}
+                onChange={(e) => setFormulaExprDraft(e.target.value)} />
+              <small className="toggle-sub">{t("formulaHint")}</small>
+            </label>
+            <button type="button" className="option" onClick={() => {
+              const next = upsertSavedFormula(savedFormulas, formulaNameDraft,
+                formulaExprDraft, crypto.randomUUID(), Date.now());
+              if (!next) { showNotice(t("formulaLibraryFull")); return; }
+              updateSavedFormulas(next); setFormulaNameDraft("");
+              showNotice(t("formulaSaved"));
+            }}>{t("formulaSave")}</button>
           </div>
         )}
 
@@ -4698,6 +4791,8 @@ export function App() {
             </div>
             <button type="button" className="option screener-entry"
               onClick={() => setScreenerOpen(true)}>{t("screenerOpen")}</button>
+            <button type="button" className="option screener-entry"
+              onClick={() => setCalendarOpen(true)}>{t("calendarOpen")}</button>
             <div className="watch-tools">
               <div className="sort-menu-wrap">
                 <button type="button" className="sort-menu-btn" aria-haspopup="menu"

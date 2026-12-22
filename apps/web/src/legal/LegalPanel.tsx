@@ -105,6 +105,7 @@ function Trust({ t }: { t: TFunc }) {
       <p>{t("trustBinance")}</p>
       <p>{t("trustGold")}</p>
       <p>{t("trustDxy")}</p>
+      <p>{t("trustCalendar")}</p>
       <h4>{t("trustAlertsH")}</h4>
       <p>{t("trustAlerts")}</p>
       <h4>{t("trustDrawingsH")}</h4>

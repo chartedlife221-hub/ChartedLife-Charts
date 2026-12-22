@@ -7,8 +7,8 @@ const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 
 describe("v0.32.1 phone header logo", () => {
   it("version guards EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.33.0");
-    expect(makeT("ar")("appVersion")).toContain("v0.33.0");
+    expect(makeT("en")("appVersion")).toContain("v0.34.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.34.0");
   });
   it("lockup selector outranks the <=480px span hide", () => {
     const hide = css.indexOf("header .symbol-btn span:not(.brand-mark){display:none}");
