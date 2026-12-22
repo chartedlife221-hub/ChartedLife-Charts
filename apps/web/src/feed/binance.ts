@@ -92,6 +92,7 @@ export function symbolDisplayName(info: SymbolInfo): string {
   if (info.symbol === "XAUUSDT") return "Gold perpetual — not spot";
   if (info.symbol === "PAXGUSDT") return "PAXG gold token — not spot";
   if (info.symbol === "XAUTUSDT") return "XAUT gold token — not spot";
+  if (info.symbol === "XAUUSD") return "Gold spot — setup required";
   if (info.symbol === "DXY") return "US Dollar Index";
   const base = info.symbol.replace(/(USDT|USDC)$/, "");
   return BASE_NAMES[base] ?? base;
@@ -115,7 +116,12 @@ export function catalogSymbolInfo(entry: CatalogEntry): SymbolInfo {
  * entry enriches a builtin with tickSize / low-liquidity; it never
  * flips XAUT to verified (that takes a live klines check on tap).
  */
+export const XAUUSD_SPOT_INFO: SymbolInfo = {
+  symbol: "XAUUSD", label: "XAUUSD spot", pair: null,
+  note: "Gold spot — setup required (display rights)", verified: false,
+};
 export function symbolInfo(symbol: string, entry?: CatalogEntry): SymbolInfo {
+  if (symbol === "XAUUSD") return XAUUSD_SPOT_INFO;
   const builtin = SYMBOLS.find((s) => s.symbol === symbol);
   if (builtin) {
     if (!entry || entry.symbol !== symbol) return builtin;

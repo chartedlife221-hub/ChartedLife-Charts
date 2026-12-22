@@ -48,6 +48,7 @@ import {
   fetchKlines, fetchSpotCatalog, fetchTickerSnapshots, fetchScreenerTickers, isGoldProxySymbol, needsValidation, symbolDisplayName, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
+import { fetchXauusdHistory, pollXauusdQuote, xauusdSpotEnabled } from "./feed/sifting.js";
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
 import {
   applyDrawings, clearCloudDeletedFor, cloudDeletedFor, collectDrawings,
@@ -1313,6 +1314,28 @@ export function App() {
   useEffect(() => {
     const seq = ++seqRef.current;
     setError(null);
+    if (symbol === "XAUUSD") {
+      if (!xauusdSpotEnabled) { setCandles([]); setStatus("not-connected"); return; }
+      setStatus("loading"); setCandles([]);
+      let stopPoll: (() => void) | undefined;
+      fetchXauusdHistory(interval).then((history) => {
+        if (seqRef.current !== seq) return;
+        setCandles(history); setStatus("live");
+        stopPoll = pollXauusdQuote((q) => {
+          if (seqRef.current !== seq) return;
+          setCandles((prev) => {
+            if (!prev.length) return prev;
+            const last = prev[prev.length - 1]!;
+            const bucket = Math.floor((q.time ?? Date.now()) / INTERVAL_MS[interval]) * INTERVAL_MS[interval];
+            const updated: Candle = bucket > last.time
+              ? { time: bucket, open: q.price, high: q.price, low: q.price, close: q.price, volume: 0 }
+              : { ...last, high: Math.max(last.high, q.price), low: Math.min(last.low, q.price), close: q.price };
+            return bucket > last.time ? [...prev, updated] : [...prev.slice(0, -1), updated];
+          });
+        });
+      }).catch(() => { if (seqRef.current === seq) setStatus("error"); });
+      return () => stopPoll?.();
+    }
     if (!info.pair) {
       setCandles([]);
       setStatus("not-connected");
@@ -1731,7 +1754,7 @@ export function App() {
       // builtins (each honestly labelled); never an unverified
       // GOLD/USDT twin beside them.
       if (alias === "GOLD") {
-        for (const sym of ["XAUUSDT", "PAXGUSDT", "XAUTUSDT"]) push(enrich(symbolInfo(sym)));
+        push(symbolInfo("XAUUSD")); for (const sym of ["XAUUSDT", "PAXGUSDT", "XAUTUSDT"]) push(enrich(symbolInfo(sym)));
       } else if (alias) {
         push(enrich(symbolInfo(alias)));
       }

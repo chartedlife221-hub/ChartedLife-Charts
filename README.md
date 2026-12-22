@@ -22,7 +22,7 @@ TradingView ahead on data breadth, Pine/community and server
 alerts. Basic figures checked Dec 2026; plans change. No ads on
 Charts; not a complete TradingView replacement.
 
-## What works today (v0.34.0 beta)
+## What works today (v0.35.0 beta)
 - Calendar & news lite: indicative recurring-pattern macro dates computed on-device (weekly US jobless claims, first-Friday Employment Situation, mid-month CPI/PPI windows) plus link-outs to official BLS/BEA/Federal Reserve calendars and press pages. Not live, not an official schedule, no headlines scraped or republished — no free source grants those display rights at $0. Replay journal depth: win/loss + R stats (expectancy, avg win/loss), CSV + JSON export, tags + CLATS episode tags. Saved custom-formula library: named formulas (safe parser, no eval), apply/delete, local + settings sync. Screener RSI column no longer clips in portrait.
 - R2-B desktop depth: 6-pane grid + colour-linked panes, screener-lite over Binance catalog snapshot (RSI/%/volume, top-200 by volume, RSI daily top-40, tap opens; client snapshot, not live whole-market), pitchfork + fib channel (19 drawing tools), TradingView layout/drawings JSON honestly refused as undocumented (watchlist TXT + own JSON import remain). Server alerts still flag-off/not live.
 - PWA: installable app (manifest + two-tier logo: tier-1 HD rendered header/og/app icons, tier-2 silhouette favicon, theme = tile navy), offline cached shell with honest offline/stale label, update prompt; market data is never cached or shown as live offline.

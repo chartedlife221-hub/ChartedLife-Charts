@@ -1,3 +1,7 @@
+## v0.35.0 — XAUUSD spot (Sifting) flag-off
+
+- XAUUSD spot integration built behind flag OFF: server proxy holds key, rights gate, GOLD perp unchanged, setup-required labels EN/AR, Trust conditional copy. Not live until Pro/written permission + Founder enable steps.
+
 # Changelog
 
 ## v0.34.0 — calendar/news lite, journal depth, formula library (2026-12-22)

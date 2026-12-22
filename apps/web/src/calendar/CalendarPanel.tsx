@@ -1,4 +1,4 @@
-// Economic calendar + news lite (v0.34.0). Honest lite, by design:
+// Economic calendar + news lite (v0.35.0). Honest lite, by design:
 // no free source grants public display/redistribution rights for a
 // full calendar or headlines at $0 (FRED is key-gated with
 // third-party-permission + caching limits; commercial APIs gate
