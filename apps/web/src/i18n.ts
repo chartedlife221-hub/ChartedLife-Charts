@@ -475,7 +475,7 @@ const en = {
   noteNotVerified: "Not verified — tap to check on Binance",
   // v0.18.0
   syncErrorRetry: "Sync failed — tap to retry",
-  appVersion: "ChartedLife Charts v0.32.1 · beta",
+  appVersion: "ChartedLife Charts v0.32.2 · beta",
   installApp: "Install app",
   installIos: "On iPhone/iPad: Share → Add to Home Screen",
   installUnavailable: "Install from your browser menu if offered",
@@ -1250,7 +1250,7 @@ const ar: Record<StringKey, string> = {
   noteNotVerified: "غير موثّق — اضغط للتحقق في Binance",
   // v0.18.0
   syncErrorRetry: "فشلت المزامنة — اضغط لإعادة المحاولة",
-  appVersion: "ChartedLife Charts v0.32.1 · تجريبي",
+  appVersion: "ChartedLife Charts v0.32.2 · تجريبي",
   installApp: "تثبيت التطبيق",
   installIos: "على آيفون/آيباد: مشاركة ← إضافة إلى الشاشة الرئيسية",
   installUnavailable: "ثبّت من قائمة المتصفح إن توفّر",

@@ -2782,3 +2782,56 @@ header .symbol-btn span.brand-lockup .brand-logo{display:block;width:18px;height
 .quick-alert-price{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .quick-alert-price input{min-height:44px;border-radius:10px;padding:8px 10px;font-size:16px}
 .toast-stack{z-index:200}
+
+/* v0.32.2 audit repairs.
+   1) Watch row portrait: drawer is ~330px; v0.32.1 grid spent
+   spark 32 + bell 36 + Move select 52 + remove 36 + gaps, leaving
+   symbol+price ~140px so labels truncated to GOLD…/GO…/B….
+   Now symbol is priority (84px floor), spark yields in the drawer,
+   Move is an icon-only overflow select (38px, native list picker,
+   aria-label/title keep the name), price/change stacked nowrap.
+   Budget at 330px drawer: padding 24 + row pad 4 + gaps 12 +
+   bell 36 + move 38 + remove 36 = 150; search-main ~176 =
+   symbol >=84 + gap 8 + price/change ~76. Desktop dock keeps
+   readable Move text but gains a 72px symbol floor. */
+.watch-row{grid-template-columns:minmax(0,1fr) 36px 38px 36px;gap:4px}
+.watch-row .search-main{grid-template-columns:minmax(84px,1fr) auto}
+.watch-row .sparkline{display:none}
+.watch-row .watch-move-wrap{position:relative;display:inline-flex;
+  width:38px;height:40px;align-self:center;justify-self:center}
+.watch-row .watch-move-icon{position:absolute;inset:0;display:flex;
+  align-items:center;justify-content:center;font-size:17px;
+  color:var(--gold-soft,#e8c877);pointer-events:none}
+.watch-row .watch-move{width:38px;max-width:38px;height:40px;min-height:40px;
+  padding:0;color:transparent;background:transparent;border-color:transparent;
+  appearance:none;-webkit-appearance:none;cursor:pointer}
+.watch-row .watch-move:focus-visible{outline:2px solid var(--accent);
+  outline-offset:1px;border-radius:10px}
+.watch-row .watch-move option{color:initial}
+@media(max-width:640px){
+  .watch-row{grid-template-columns:minmax(0,1fr) 36px 38px 36px}
+  .watchlist-drawer{width:min(92dvw,360px)}
+}
+.app.dock-open .watch-row{grid-template-columns:minmax(0,1fr) 32px 52px 24px}
+.app.dock-open .watch-row .search-main{grid-template-columns:minmax(72px,1fr) auto}
+.app.dock-open .watch-row .watch-move-wrap{width:52px;height:28px}
+.app.dock-open .watch-row .watch-move-icon{display:none}
+.app.dock-open .watch-row .watch-move{width:52px;max-width:52px;height:28px;
+  min-height:28px;color:inherit;appearance:auto;-webkit-appearance:auto;
+  padding:0 2px;font-size:12px}
+/* 2) RTL indicators panel clipped left in portrait: panel was
+   absolute inside .control-bar (left:54px;right:82px phone), so
+   right:8px + 340px width pushed its left edge off-screen
+   (390 - 82 - 8 - 340 < 0), cutting Arabic name starts. Portrait
+   panels are now fixed inside both viewport edges, EN and RTL;
+   top sits below the pill row. Desktop anchored panels unchanged. */
+@media(max-width:900px){
+  .control-bar .panel{position:fixed;left:8px;right:8px;
+    top:calc(var(--top-stack-h,150px) + 58px);
+    width:auto;max-width:none;box-sizing:border-box}
+  [dir="rtl"] .control-bar .panel{left:8px;right:8px}
+  .control-bar .panel-indicators,.control-bar .panel-clats{
+    max-height:min(70dvh,calc(100dvh - var(--top-stack-h,150px) - 76px))}
+}
+.watch-row:not(:has(.watch-move-wrap)){grid-template-columns:minmax(0,1fr) 36px 36px}
+.app.dock-open .watch-row:not(:has(.watch-move-wrap)){grid-template-columns:minmax(0,1fr) 32px 24px}

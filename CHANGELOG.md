@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.32.2 — watchlist row + RTL panel repairs (2026-12-22)
+- Watchlist row portrait: symbol priority with an 84px floor,
+  sparkline yields in the drawer, Move becomes an icon-only
+  overflow select (38px, native picker, aria-label kept) so
+  GOLD/BTC labels stay readable; price/change stacked nowrap.
+  Desktop dock keeps readable Move text with a 72px symbol floor.
+- RTL indicators panel no longer clips the left edge in portrait:
+  control-bar panels are fixed inside both viewport edges
+  (EN + Arabic) below the pill row; desktop anchoring unchanged.
+
 ## v0.32.1 — R2-A audit repairs (2026-12-22)
 - Multi-select: long-press (touch + mouse) reliably enters sticky
   multi-select (live selection mirror, pressed drawing always

@@ -4675,16 +4675,20 @@ export function App() {
                         <Icon name="bell" size={17} />
                       </button>
                       {watchlists.lists.length > 1 && (
-                        <select className="watch-move" aria-label={t("moveToList")}
-                          value="" onChange={(e) => {
-                            if (!e.target.value) return;
-                            setWatchlists((prev) => moveSymbolToList(
-                              prev, sym, prev.activeId, e.target.value));
-                          }}>
-                          <option value="">{t("moveToListShort")}</option>
-                          {watchlists.lists.filter((l) => l.id !== watchlists.activeId)
-                            .map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                        </select>
+                        <span className="watch-move-wrap">
+                          <span className="watch-move-icon" aria-hidden="true">⇄</span>
+                          <select className="watch-move" aria-label={t("moveToList")}
+                            title={t("moveToList")}
+                            value="" onChange={(e) => {
+                              if (!e.target.value) return;
+                              setWatchlists((prev) => moveSymbolToList(
+                                prev, sym, prev.activeId, e.target.value));
+                            }}>
+                            <option value="">{t("moveToListShort")}</option>
+                            {watchlists.lists.filter((l) => l.id !== watchlists.activeId)
+                              .map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                          </select>
+                        </span>
                       )}
                       <button
                         className="icon-btn"
