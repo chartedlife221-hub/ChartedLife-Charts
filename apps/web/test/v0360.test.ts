@@ -13,12 +13,12 @@ const stranger = { id: "stranger-id", email: "stranger@example.com" };
 const okFetcher = (payload: unknown) =>
   vi.fn(async () => ({ ok: true, status: 200, json: async () => payload })) as unknown as typeof fetch;
 
-describe("v0.36.3 XAUUSD spot personal-use only", () => {
+describe("v0.36.4 XAUUSD spot personal-use only", () => {
   it("version everywhere", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.3");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.3");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.3");
-    expect(read("../../../README.md")).toContain("v0.36.3 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.4");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.4");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.4");
+    expect(read("../../../README.md")).toContain("v0.36.4 beta");
   });
   it("allowlist parse + identity match (id or email, case-insensitive)", () => {
     expect(parseOwnerAllowlist(" a, B ;c ")).toEqual(new Set(["a", "b", "c"]));
@@ -56,15 +56,15 @@ describe("v0.36.3 XAUUSD spot personal-use only", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
   it("mocked fetch allow: owner token sent to proxy only, data parsed", async () => {
-    const fetcher = okFetcher({ data: [{ t: 1000, o: 1, h: 2, l: 0.5, c: 1.5, v: 3 }] });
+    const fetcher = okFetcher({ symbol: "XAUUSD", tf: "M15", candles: [{ t: 1000, o: 1, h: 2, l: 0.5, c: 1.5, v: 3 }] });
     const bars = await fetchXauusdHistory("15m", { user: owner, accessToken: "jwt-123", fetcher, config: cfg });
     expect(bars).toHaveLength(1);
     expect(bars[0]!.close).toBe(1.5);
     const [url, init] = (fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(String(url)).toContain("proxy.example/sifting-xauusd/bars");
+    expect(String(url)).toContain("proxy.example/sifting-xauusd/candles?tf=M15&limit=96");
     expect(String(url)).not.toContain("api.sifting.io");
     expect(init.headers.Authorization).toBe("Bearer jwt-123");
-    const qFetcher = okFetcher({ data: { bid: 3600, ask: 3602 } });
+    const qFetcher = okFetcher({ symbol: "XAUUSD", bid: 3600, ask: 3602, mid: 3601, ts: 1700000000000 });
     await expect(fetchXauusdQuote({ user: ownerByEmail, accessToken: "jwt-9", fetcher: qFetcher, config: cfg }))
       .resolves.toMatchObject({ price: 3601 });
   });

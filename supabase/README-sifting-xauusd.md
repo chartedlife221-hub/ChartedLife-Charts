@@ -1,4 +1,4 @@
-# XAUUSD spot (Sifting) — v0.36.0 PERSONAL-USE ONLY, flag OFF
+# XAUUSD spot (Sifting) — v0.36.4 PERSONAL-USE ONLY, flag OFF
 
 Rights: Founder Free plan = individual/internal use, NO
 customer-facing/public display. Spot therefore loads ONLY for the
@@ -14,9 +14,13 @@ Founder enable steps (personal use):
      (comma-separated; no identity is hardcoded in code)
    `SUPABASE_URL` / `SUPABASE_ANON_KEY` are auto-provided to Edge
    Functions and used to verify the caller's JWT.
-2. Deploy: `supabase functions deploy sifting-xauusd --no-verify-jwt`
-   (the function verifies the JWT itself against Supabase Auth,
-   then checks the allowlist before any cached/upstream data).
+2. Deploy: `supabase functions deploy sifting-xauusd`
+   (verify_jwt ON — never `--no-verify-jwt`; the function also
+   resolves identity via Supabase Auth, then checks the allowlist
+   before any cached/upstream data).
+   Contract: `GET /candles?tf=M15&limit=96` ->
+   `{symbol,tf,candles:[{t,o,h,l,c,v}]}` (tf M1/M5/M15/M30/H1/H4/
+   D1/W1/MN1); `GET /quote` -> `{symbol,bid,ask,mid,ts}`.
 3. Client env (Pages): `VITE_XAUUSD_PERSONAL_ENABLED=true`,
    `VITE_XAUUSD_OWNER_ALLOWLIST=<same owner id/email>`,
    `VITE_SIFTING_PROXY_URL=https://<project>.supabase.co/functions/v1/sifting-xauusd`

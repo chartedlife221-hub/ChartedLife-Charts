@@ -49,9 +49,9 @@ describe("v0.24.0 desktop batch wiring", () => {
     expect(makeT("en")("watchCapNote")).toContain("hourly closes");
   });
   it("version v0.24.0 EN/AR + docs, no unlimited claim", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.3");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.3");
-    expect(readme).toContain("v0.36.3 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.4");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.4");
+    expect(readme).toContain("v0.36.4 beta");
     expect(changelog).toContain("## v0.24.0");
     expect(makeT("en")("layoutsNote").toLowerCase()).not.toContain("unlimited");
   });

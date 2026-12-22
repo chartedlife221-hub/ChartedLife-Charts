@@ -37,8 +37,8 @@ describe("v0.22.3 reselect no-op guards", () => {
   });
 
   it("version v0.22.3 in EN/AR + changelog entry", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.3");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.3");
+    expect(makeT("en")("appVersion")).toContain("v0.36.4");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.4");
     expect(changelog).toContain("## v0.22.3");
     expect(changelog).toContain("reselect");
   });

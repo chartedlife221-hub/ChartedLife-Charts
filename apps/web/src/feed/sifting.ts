@@ -1,5 +1,5 @@
 /**
- * v0.36.3 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
+ * v0.36.4 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
  * Founder Free key: individual/internal use, NOT public display.
  * Client gate is UX only: spot loads only when the personal flag is
  * on AND the signed-in identity matches the configured owner
@@ -47,21 +47,29 @@ export type XauusdUiState = "setup-required" | "personal-ready";
 export const xauusdUiState = (
   user: XauusdIdentity | null | undefined, config: XauusdPersonalConfig = {},
 ): XauusdUiState => canAccessXauusdPersonal(user, config) ? "personal-ready" : "setup-required";
-// Upstream bar sizes: 1m/5m/15m/30m/1h/1d/1w/1mo — no 4h (or 3m/2h/
-// 6h/12h). Those fetch the base below and aggregate client-side.
+// Deployed proxy contract (v0.36.4): GET /candles?tf=M15&limit=96
+// -> {symbol,tf,candles:[{t,o,h,l,c,v}]}; GET /quote ->
+// {symbol,bid,ask,mid,ts}. tf codes are M1/M5/M15/M30/H1/H4/D1/W1/
+// MN1; intervals without a tf code fetch the base tf and aggregate
+// client-side.
 const AGGREGATE: Partial<Record<Interval, { base: string; factor: number }>> = {
   "3m": { base: "1m", factor: 3 },
   "2h": { base: "1h", factor: 2 },
-  "4h": { base: "1h", factor: 4 },
   "6h": { base: "1h", factor: 6 },
   "12h": { base: "1h", factor: 12 },
 };
-const SUPPORTED = new Set(["1m","5m","15m","30m","1h","1d","1w","1M"]);
+const TF: Partial<Record<Interval, string>> = {
+  "1m": "M1", "5m": "M5", "15m": "M15", "30m": "M30",
+  "1h": "H1", "4h": "H4", "1d": "D1", "1w": "W1", "1M": "MN1",
+};
+export function siftingTf(interval: Interval): string {
+  const base = AGGREGATE[interval]?.base as Interval | undefined;
+  return TF[base ?? interval] ?? "M15";
+}
+/** @deprecated upstream interval name; proxy contract uses siftingTf. */
 export function siftingInterval(interval: Interval): string {
   if (interval === "1M") return "1mo";
-  if (AGGREGATE[interval]) return AGGREGATE[interval]!.base;
-  if (SUPPORTED.has(interval)) return interval;
-  return "15m";
+  return AGGREGATE[interval]?.base ?? interval;
 }
 /** Aggregate ascending candles into UTC time buckets of factor hours/
  *  minutes (bucket = floor(time / bucketMs)); partial last bucket kept. */
@@ -104,7 +112,8 @@ export class XauusdFeedError extends Error {
 export interface SiftingBar { t:number;o:number;h:number;l:number;c:number;v?:number }
 const normMs = (t: number) => (t > 0 && t < 1e12 ? t * 1000 : t);
 export function parseSiftingBars(payload: unknown): Candle[] {
-  const rows = (payload as {data?:unknown})?.data ?? payload;
+  const rows = (payload as {candles?:unknown})?.candles
+    ?? (payload as {data?:unknown})?.data ?? payload;
   if (!Array.isArray(rows)) return [];
   const byTime = new Map<number, Candle>();
   for (const r of rows as SiftingBar[]) {
@@ -118,11 +127,12 @@ export function parseSiftingBars(payload: unknown): Candle[] {
 export function parseSiftingQuote(payload: unknown): {price:number;bid?:number|undefined;ask?:number|undefined;time?:number|undefined}|null {
   const raw:any=(payload as any)?.data ?? payload;
   const d:any=Array.isArray(raw) ? raw[0] : raw;
-  // Sifting quote fields: s=symbol, b=bid, a=ask, t=time (long names kept).
-  const bid=Number(d?.b??d?.bid),ask=Number(d?.a??d?.ask),last=Number(d?.p??d?.price??d?.last??d?.c);
+  // Proxy quote contract: {symbol,bid,ask,mid,ts} (legacy b/a kept).
+  const bid=Number(d?.bid??d?.b),ask=Number(d?.ask??d?.a);
+  const last=Number(d?.mid??d?.p??d?.price??d?.last??d?.c);
   const price=Number.isFinite(last)&&last>0?last:(Number.isFinite(bid)&&Number.isFinite(ask)?(bid+ask)/2:NaN);
   if(!Number.isFinite(price)||price<=0) return null;
-  const t=Number(d?.t??d?.timestamp);
+  const t=Number(d?.ts??d?.t??d?.timestamp);
   return {price,bid:Number.isFinite(bid)?bid:undefined,ask:Number.isFinite(ask)?ask:undefined,time:t>0?normMs(t):undefined};
 }
 export interface XauusdFetchOptions {
@@ -151,14 +161,16 @@ async function proxy(path: string, opts: XauusdFetchOptions = {}): Promise<unkno
 export async function fetchXauusdHistory(
   interval: Interval, opts: XauusdFetchOptions = {},
 ): Promise<Candle[]> {
+  const limit = 96 * (AGGREGATE[interval]?.factor ?? 1);
   const payload: any = await proxy(
-    `/bars?symbol=XAUUSD&interval=${siftingInterval(interval)}&limit=1000`, opts);
+    `/candles?tf=${siftingTf(interval)}&limit=${limit}`, opts);
   const bars = parseSiftingBars(payload);
-  if (!bars.length) throw new XauusdFeedError("no_bars", payload?.diag);
+  if (!bars.length) throw new XauusdFeedError("no_bars",
+    payload?.diag ?? { bar_count: 0 });
   return aggregateSiftingBars(bars, interval);
 }
 export async function fetchXauusdQuote(opts: XauusdFetchOptions = {}) {
-  return parseSiftingQuote(await proxy(`/quote?symbol=XAUUSD`, opts));
+  return parseSiftingQuote(await proxy(`/quote`, opts));
 }
 /** Polling fallback (WS stays server-side; key never in browser). */
 export function pollXauusdQuote(

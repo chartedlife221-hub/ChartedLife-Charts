@@ -1,12 +1,20 @@
 /**
- * sifting-xauusd proxy (v0.36.3, PERSONAL-USE ONLY).
+ * sifting-xauusd proxy (v0.36.4, PERSONAL-USE ONLY).
  * Founder Free Sifting key = individual/internal use, NOT public
- * display. Every request must pass ALL gates, in order, before any
- * cached or upstream data is returned:
+ * display. Contract (deployed shape — client depends on it exactly):
+ *   GET /candles?tf=M15&limit=96
+ *     -> { symbol:"XAUUSD", tf:"M15", candles:[{t,o,h,l,c,v}] }
+ *        tf: M1 M5 M15 M30 H1 H4 D1 W1 MN1; candles ascending, t ms.
+ *   GET /quote -> { symbol:"XAUUSD", bid, ask, mid, ts } (ts ms)
+ *   other paths -> 404 { error:"unknown path /<path>" }
+ * verify_jwt must stay ON for this function (platform verifies the
+ * Supabase JWT); the function additionally resolves the identity
+ * via Supabase Auth /auth/v1/user for the allowlist check.
+ * Every request must pass ALL gates, in order, before any cached or
+ * upstream data is returned:
  *   1. SIFTING_PERSONAL_USE_CONFIRMED=true + SIFTING_API_KEY set
  *      (Edge secrets only; key never leaves the server).
- *   2. Valid Supabase JWT (Authorization: Bearer <access_token>),
- *      verified against Supabase Auth /auth/v1/user.
+ *   2. Valid Supabase JWT (Authorization: Bearer <access_token>).
  *   3. Verified identity (user id or email) on the owner allowlist
  *      secret XAUUSD_OWNER_ALLOWLIST (comma-separated, no hardcoded
  *      identity in code).
@@ -18,7 +26,7 @@
 const env = (k: string) => Deno.env.get(k) ?? "";
 const cache = new Map<string, { at: number; body: string; status: number }>();
 const hits = new Map<string, number[]>();
-const TTL = { bars: 60_000, quote: 5_000 };
+const TTL = { candles: 60_000, quote: 5_000 };
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "authorization, content-type",
@@ -61,16 +69,58 @@ function isAllowlistedOwner(user: VerifiedUser): boolean {
   return [user.id, user.email].some(
     (v) => typeof v === "string" && allowed.has(v.trim().toLowerCase()));
 }
+// tf code -> upstream Sifting bar size. Upstream has no 4h size:
+// H4 fetches 1h and aggregates server-side into UTC 4h buckets.
+const TF_UPSTREAM: Record<string, { interval: string; ms: number; factor: number }> = {
+  M1: { interval: "1m", ms: 60_000, factor: 1 },
+  M5: { interval: "5m", ms: 300_000, factor: 1 },
+  M15: { interval: "15m", ms: 900_000, factor: 1 },
+  M30: { interval: "30m", ms: 1_800_000, factor: 1 },
+  H1: { interval: "1h", ms: 3_600_000, factor: 1 },
+  H4: { interval: "1h", ms: 3_600_000, factor: 4 },
+  D1: { interval: "1d", ms: 86_400_000, factor: 1 },
+  W1: { interval: "1w", ms: 604_800_000, factor: 1 },
+  MN1: { interval: "1mo", ms: 2_592_000_000, factor: 1 },
+};
+interface Bar { t: number; o: number; h: number; l: number; c: number; v: number }
+function normalizeBars(rows: unknown): Bar[] {
+  if (!Array.isArray(rows)) return [];
+  const byTime = new Map<number, Bar>();
+  for (const r of rows as Array<Record<string, unknown>>) {
+    const t = Number(r?.t), o = Number(r?.o), h = Number(r?.h),
+      l = Number(r?.l), c = Number(r?.c), v = Number(r?.v ?? 0);
+    if ([t, o, h, l, c].every(Number.isFinite) && t > 0
+      && h >= Math.max(o, c) && l <= Math.min(o, c))
+      byTime.set(t, { t, o, h, l, c, v: Number.isFinite(v) ? v : 0 });
+  }
+  return [...byTime.values()].sort((a, b) => a.t - b.t);
+}
+function aggregate(bars: Bar[], bucketMs: number): Bar[] {
+  const out: Bar[] = [];
+  for (const b of bars) {
+    const bucket = Math.floor(b.t / bucketMs) * bucketMs;
+    const last = out[out.length - 1];
+    if (last && last.t === bucket) {
+      last.h = Math.max(last.h, b.h);
+      last.l = Math.min(last.l, b.l);
+      last.c = b.c;
+      last.v += b.v;
+    } else out.push({ ...b, t: bucket });
+  }
+  return out;
+}
 // @ts-ignore Deno global
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "GET") return json({ error: "method_not_allowed" }, 405);
   const url = new URL(req.url);
-  const kind = url.pathname.endsWith("/quote") ? "quote" : "bars";
+  const path = url.pathname.split("/sifting-xauusd").pop() || "/";
+  const kind = path === "/quote" ? "quote" : path === "/candles" ? "candles" : null;
+  if (!kind) return json({ error: `unknown path ${path}` }, 404);
   // Gate 1: personal-use confirmation + server-side key.
   if (env("SIFTING_PERSONAL_USE_CONFIRMED") !== "true" || !env("SIFTING_API_KEY"))
     return json({ error: "setup_required", message: "XAUUSD spot personal use only — not enabled" }, 503);
-  // Gate 2: signed-in identity, verified server-side.
+  // Gate 2: signed-in identity, verified server-side (verify_jwt ON).
   const user = await verifySupabaseJwt(req);
   if (!user) return json({ error: "setup_required", message: "XAUUSD spot personal use only — owner sign-in required" }, 401);
   // Gate 3: owner allowlist secret.
@@ -79,57 +129,65 @@ Deno.serve(async (req: Request) => {
   const ip = req.headers.get("x-forwarded-for") ?? "unknown";
   if (limited(`${user.id ?? user.email}:${ip}`))
     return json({ error: "rate_limited" }, 429, { "Retry-After": "60" });
-  const interval = (url.searchParams.get("interval") ?? "15m").replace("1M", "1mo");
-  if (!["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1mo"].includes(interval))
-    return json({ error: "bad_interval" }, 400);
-  const key = `${kind}:${interval}`;
+  const tf = (url.searchParams.get("tf") ?? "M15").toUpperCase();
+  const plan = TF_UPSTREAM[tf];
+  if (kind === "candles" && !plan) return json({ error: "bad_tf" }, 400);
+  const limitRaw = Number(url.searchParams.get("limit") ?? 96);
+  const limit = Number.isFinite(limitRaw)
+    ? Math.min(1000, Math.max(1, Math.floor(limitRaw))) : 96;
+  const key = kind === "quote" ? "quote" : `candles:${tf}:${limit}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL[kind])
     return new Response(hit.body, { status: hit.status, headers: { ...CORS, "content-type": "application/json", "x-cache": "hit" } });
-  // Recent window sized to ~1100 bars at this interval (start is
-  // required upstream) + order=desc so limit=1000 returns the NEWEST
-  // bars, not the oldest 1000 of a 90-day asc window.
-  const INTERVAL_MS: Record<string, number> = {
-    "1m": 60_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000,
-    "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
-    "1w": 604_800_000, "1mo": 2_592_000_000,
-  };
-  // Upstream has no 4h bar size: fetch 1h, client aggregates to 4h.
-  const upstreamInterval = interval === "4h" ? "1h" : interval;
-  const start = new Date(Date.now() - (INTERVAL_MS[upstreamInterval] ?? 900_000) * 1100)
-    .toISOString().slice(0, 10);
+  // Recent window sized to the requested bars (start is required
+  // upstream) + order=desc so the page returns the NEWEST bars.
+  const start = kind === "candles"
+    ? new Date(Date.now() - plan!.ms * (limit * plan!.factor + 100))
+      .toISOString().slice(0, 10)
+    : "";
   const upstream = kind === "quote"
     ? "https://api.sifting.io/v1/last/quote/commodities/XAUUSD"
-    : `https://api.sifting.io/v1/hist/commodities/XAUUSD/bars?start=${start}&interval=${upstreamInterval}&limit=1000&order=desc`;
+    : `https://api.sifting.io/v1/hist/commodities/XAUUSD/bars?start=${start}&interval=${plan!.interval}&limit=${Math.min(2000, limit * plan!.factor + 100)}&order=desc`;
   // No manual Accept-Encoding: setting it can stop the runtime
   // auto-decoding gzip, leaving garbled bytes res.text() cannot parse.
   const res = await fetch(upstream, { headers: { "X-API-Key": env("SIFTING_API_KEY") } });
   const raw = await res.text();
-  // Safe diagnostic meta for the owner only (all gates already passed):
-  // upstream status + bar count + first/last bar time. Never the key,
-  // never upstream error bodies.
+  // Safe diagnostic meta for the owner only (all gates already
+  // passed): upstream status + bar count. Never the key, never
+  // upstream error bodies.
   const diag: Record<string, unknown> = {
-    upstream_status: res.status, interval, upstream_interval: upstreamInterval,
-    bar_count: 0, first_time: null, last_time: null,
+    upstream_status: res.status, tf, bar_count: 0,
+    first_time: null, last_time: null,
   };
   let payload: unknown = null;
   try { payload = JSON.parse(raw); } catch { /* handled below */ }
-  if (payload && typeof payload === "object") {
-    const rows = (payload as { data?: unknown }).data;
-    if (Array.isArray(rows)) {
-      const times = rows.map((r) => Number((r as { t?: unknown })?.t)).filter(Number.isFinite);
-      diag.bar_count = rows.length;
-      if (times.length) {
-        diag.first_time = Math.min(...times);
-        diag.last_time = Math.max(...times);
-      }
+  if (!payload || typeof payload !== "object")
+    return json({ error: res.ok ? "upstream_bad_body" : "upstream_error", diag },
+      res.ok ? 502 : res.status);
+  if (!res.ok) return json({ error: "upstream_error", diag }, res.status);
+  let body: string;
+  if (kind === "quote") {
+    const d = ((payload as { data?: unknown }).data ?? payload) as Record<string, unknown>;
+    const bid = Number(d?.bid ?? d?.b), ask = Number(d?.ask ?? d?.a);
+    const midRaw = Number(d?.mid ?? d?.p ?? d?.price ?? d?.last ?? d?.c);
+    const mid = Number.isFinite(midRaw) && midRaw > 0 ? midRaw
+      : (Number.isFinite(bid) && Number.isFinite(ask) ? (bid + ask) / 2 : NaN);
+    if (!Number.isFinite(mid))
+      return json({ error: "upstream_bad_body", diag }, 502);
+    const tsRaw = Number(d?.ts ?? d?.t ?? d?.timestamp);
+    const ts = tsRaw > 0 ? (tsRaw < 1e12 ? tsRaw * 1000 : tsRaw) : Date.now();
+    body = JSON.stringify({ symbol: "XAUUSD", bid, ask, mid, ts });
+  } else {
+    let candles = normalizeBars((payload as { data?: unknown }).data);
+    if (plan!.factor > 1) candles = aggregate(candles, plan!.ms * plan!.factor);
+    candles = candles.slice(-limit);
+    diag.bar_count = candles.length;
+    if (candles.length) {
+      diag.first_time = candles[0]!.t;
+      diag.last_time = candles[candles.length - 1]!.t;
     }
-    if (!res.ok)
-      return json({ error: "upstream_error", diag }, res.status);
-    const body = JSON.stringify({ ...(payload as object), diag });
-    cache.set(key, { at: Date.now(), body, status: res.status });
-    return new Response(body, { status: res.status, headers: { ...CORS, "content-type": "application/json", "x-cache": "miss" } });
+    body = JSON.stringify({ symbol: "XAUUSD", tf, candles });
   }
-  return json({ error: res.ok ? "upstream_bad_body" : "upstream_error", diag },
-    res.ok ? 502 : res.status);
+  cache.set(key, { at: Date.now(), body, status: 200 });
+  return new Response(body, { status: 200, headers: { ...CORS, "content-type": "application/json", "x-cache": "miss" } });
 });

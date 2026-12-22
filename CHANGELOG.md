@@ -1,4 +1,17 @@
-## v0.36.3 — XAUUSD no-usable-bars repair
+## v0.36.4 — XAUUSD proxy contract alignment
+
+- Client + function source aligned to the deployed sifting-xauusd
+  contract exactly: `GET /candles?tf=M15&limit=96` ->
+  `{symbol,tf,candles:[{t,o,h,l,c,v}]}` (tf M1/M5/M15/M30/H1/H4/
+  D1/W1/MN1, ascending, t ms; 3m/2h/6h/12h aggregate client-side),
+  `GET /quote` -> `{symbol,bid,ask,mid,ts}`, unknown paths 404
+  `unknown path /<path>`. H4 aggregates upstream 1h server-side.
+- verify_jwt stays ON (platform JWT verification + in-function
+  identity/allowlist); secrets unchanged: `SIFTING_API_KEY`,
+  `SIFTING_PERSONAL_USE_CONFIRMED`, `XAUUSD_OWNER_ALLOWLIST`.
+  GOLD perp unchanged, guests/non-owners unchanged.
+
+## v0.36.4 — XAUUSD no-usable-bars repair
 
 - Proxy: removed manual `Accept-Encoding: gzip` upstream header
   (can stop runtime auto-decode, leaving unparsable body). Upstream
