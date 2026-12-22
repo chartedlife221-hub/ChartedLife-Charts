@@ -2,17 +2,17 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { makeT } from "../src/i18n.js";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
-describe("v0.35.1 XAUUSD setup-state repair",()=>{
- it("version everywhere",()=>{expect(makeT("en")("appVersion")).toContain("v0.35.1");expect(makeT("ar")("appVersion")).toContain("v0.35.1");expect(read("../../../CHANGELOG.md")).toContain("## v0.35.1");});
+describe("v0.36.0 XAUUSD setup-state repair",()=>{
+ it("version everywhere",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.0");expect(makeT("ar")("appVersion")).toContain("v0.36.0");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.0");});
  it("search note setup-required EN/AR, never Binance-check",()=>{
    const app=read("../src/App.tsx");
-   expect(app).toContain('s.symbol === "XAUUSD" ? t("xauusdSetup")');
+   expect(app).toContain('s.symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdPersonal" : "xauusdSetup")');
    expect(makeT("en")("xauusdSetup")).toContain("setup required");
    expect(makeT("ar")("xauusdSetup")).toContain("الإعداد مطلوب");
    expect(makeT("en")("xauusdSetup")).not.toContain("Binance");
  });
  it("spot body is spot rights copy, not DXY",()=>{
-   expect(makeT("en")("xauusdSetupBody")).toContain("XAUUSD spot stays off");
+   expect(makeT("en")("xauusdSetupBody")).toContain("personal use only");
    expect(makeT("en")("xauusdSetupBody")).not.toContain("DXY needs");
    expect(makeT("ar")("xauusdSetupBody")).toContain("XAUUSD الفوري");
    const app=read("../src/App.tsx");

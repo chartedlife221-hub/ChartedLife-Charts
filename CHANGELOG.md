@@ -1,3 +1,12 @@
+## v0.36.0 — XAUUSD spot personal-use only
+
+- Personal flag + signed-in owner allowlist gate (env-configured, no
+  hardcoded identity); guests/non-owners/flag-off stay setup-required.
+  Proxy verifies Supabase JWT + allowlist secret before cached or
+  upstream data; rights gate renamed personal-use confirmed; cache +
+  per-owner rate limit; Sifting key server-side only. EN/AR
+  "Personal use only — not public display" labels. GOLD perp unchanged.
+
 ## v0.35.1 — XAUUSD spot setup-state repair
 
 - Search/watchlist XAUUSD spot note now setup-required EN/AR (was not-verified/Binance); spot empty screen uses spot rights copy (was DXY copy); not-connected heading clear of tool rail portrait; Pulse/status show honest setup state instead of dash. GOLD perp unchanged, spot flag still off.

@@ -1,21 +1,52 @@
 /**
- * v0.35.0 XAUUSD spot (Sifting) — feature-flagged OFF by default.
- * Rights gate: Sifting Free forbids customer-facing display; Pro or
- * written permission required. Client never sees the API key:
- * it calls only our server proxy (Supabase Edge Function) which
- * holds the key in env secrets and enforces the rights gate.
+ * v0.36.0 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
+ * Founder Free key: individual/internal use, NOT public display.
+ * Client gate is UX only: spot loads only when the personal flag is
+ * on AND the signed-in identity matches the configured owner
+ * allowlist env (no hardcoded email/id). The server proxy re-verifies
+ * the Supabase JWT + its own allowlist secret before any data, and
+ * holds the Sifting key server-side; client never sees it.
+ * Everyone else (guest, non-owner, flag off) gets setup-required.
  * GOLD (XAUUSDT perp) is unchanged and distinct from XAUUSD spot.
  */
 import type { Candle, Interval } from "@chartedlife/chart-engine";
 export const XAUUSD_SPOT_SYMBOL = "XAUUSD";
 export const XAUUSD_PROXY_URL: string =
   (import.meta.env.VITE_SIFTING_PROXY_URL as string | undefined)?.trim() ?? "";
-export const xauusdSpotEnabled =
-  ((import.meta.env.VITE_XAUUSD_SPOT_ENABLED as string | undefined)?.trim() === "true")
-  && XAUUSD_PROXY_URL.length > 0;
-export type XauusdUiState = "setup-required" | "ready";
-export const xauusdUiState = (enabled = xauusdSpotEnabled): XauusdUiState =>
-  enabled ? "ready" : "setup-required";
+export const xauusdPersonalFlag =
+  (import.meta.env.VITE_XAUUSD_PERSONAL_ENABLED as string | undefined)?.trim() === "true";
+export const XAUUSD_OWNER_ALLOWLIST: string =
+  (import.meta.env.VITE_XAUUSD_OWNER_ALLOWLIST as string | undefined)?.trim() ?? "";
+export interface XauusdIdentity { id?: string | null; email?: string | null }
+export interface XauusdPersonalConfig {
+  personalFlag?: boolean; proxyUrl?: string; allowlist?: string;
+}
+export function parseOwnerAllowlist(raw: string): Set<string> {
+  return new Set(raw.split(/[\s,;]+/).map((v) => v.trim().toLowerCase()).filter(Boolean));
+}
+export function isAllowlistedOwner(
+  user: XauusdIdentity | null | undefined, allowlist = XAUUSD_OWNER_ALLOWLIST,
+): boolean {
+  if (!user) return false;
+  const allowed = parseOwnerAllowlist(allowlist);
+  if (!allowed.size) return false;
+  return [user.id, user.email].some(
+    (v) => typeof v === "string" && allowed.has(v.trim().toLowerCase()));
+}
+/** Personal spot access: flag + proxy + signed-in allowlisted owner. */
+export function canAccessXauusdPersonal(
+  user: XauusdIdentity | null | undefined,
+  config: XauusdPersonalConfig = {},
+): boolean {
+  const flag = config.personalFlag ?? xauusdPersonalFlag;
+  const proxyUrl = config.proxyUrl ?? XAUUSD_PROXY_URL;
+  return flag && proxyUrl.length > 0
+    && isAllowlistedOwner(user, config.allowlist ?? XAUUSD_OWNER_ALLOWLIST);
+}
+export type XauusdUiState = "setup-required" | "personal-ready";
+export const xauusdUiState = (
+  user: XauusdIdentity | null | undefined, config: XauusdPersonalConfig = {},
+): XauusdUiState => canAccessXauusdPersonal(user, config) ? "personal-ready" : "setup-required";
 const SUPPORTED = new Set(["1m","5m","15m","30m","1h","4h","1d","1w","1M"]);
 export function siftingInterval(interval: Interval): string {
   if (interval === "1M") return "1mo";
@@ -43,22 +74,41 @@ export function parseSiftingQuote(payload: unknown): {price:number;bid?:number|u
   if(!Number.isFinite(price)) return null;
   return {price,bid:Number.isFinite(bid)?bid:undefined,ask:Number.isFinite(ask)?ask:undefined,time:Number(d?.t??d?.timestamp)||undefined};
 }
-async function proxy(path:string, fetcher:typeof fetch=fetch):Promise<unknown>{
-  if(!xauusdSpotEnabled) throw new Error("XAUUSD spot setup required");
-  const res=await fetcher(`${XAUUSD_PROXY_URL}${path}`);
-  if(!res.ok) throw new Error(`XAUUSD proxy ${res.status}`);
+export interface XauusdFetchOptions {
+  accessToken?: string | null;
+  user?: XauusdIdentity | null;
+  fetcher?: typeof fetch;
+  config?: XauusdPersonalConfig;
+}
+async function proxy(path: string, opts: XauusdFetchOptions = {}): Promise<unknown> {
+  // Deny before any network call: guest/non-owner/flag-off/no-token.
+  if (!canAccessXauusdPersonal(opts.user, opts.config) || !opts.accessToken)
+    throw new Error("XAUUSD spot setup required");
+  const fetcher = opts.fetcher ?? fetch;
+  const proxyUrl = opts.config?.proxyUrl ?? XAUUSD_PROXY_URL;
+  const res = await fetcher(`${proxyUrl}${path}`, {
+    headers: { Authorization: `Bearer ${opts.accessToken}` },
+  });
+  if (!res.ok) throw new Error(`XAUUSD proxy ${res.status}`);
   return res.json();
 }
-export async function fetchXauusdHistory(interval:Interval, fetcher:typeof fetch=fetch):Promise<Candle[]>{
-  return parseSiftingBars(await proxy(`/bars?symbol=XAUUSD&interval=${siftingInterval(interval)}&limit=1000`,fetcher));
+export async function fetchXauusdHistory(
+  interval: Interval, opts: XauusdFetchOptions = {},
+): Promise<Candle[]> {
+  return parseSiftingBars(await proxy(
+    `/bars?symbol=XAUUSD&interval=${siftingInterval(interval)}&limit=1000`, opts));
 }
-export async function fetchXauusdQuote(fetcher:typeof fetch=fetch){
-  return parseSiftingQuote(await proxy(`/quote?symbol=XAUUSD`,fetcher));
+export async function fetchXauusdQuote(opts: XauusdFetchOptions = {}) {
+  return parseSiftingQuote(await proxy(`/quote?symbol=XAUUSD`, opts));
 }
 /** Polling fallback (WS stays server-side; key never in browser). */
-export function pollXauusdQuote(onQuote:(q:NonNullable<ReturnType<typeof parseSiftingQuote>>)=>void, ms=5000){
-  if(!xauusdSpotEnabled) return ()=>{};
-  let stop=false; const tick=async()=>{try{const q=await fetchXauusdQuote(); if(q&&!stop)onQuote(q);}catch{}};
+export function pollXauusdQuote(
+  onQuote: (q: NonNullable<ReturnType<typeof parseSiftingQuote>>) => void,
+  opts: XauusdFetchOptions = {}, ms = 5000,
+) {
+  if (!canAccessXauusdPersonal(opts.user, opts.config) || !opts.accessToken) return () => {};
+  let stop = false;
+  const tick = async () => { try { const q = await fetchXauusdQuote(opts); if (q && !stop) onQuote(q); } catch {} };
   void tick(); const id=setInterval(tick,Math.max(2000,ms));
   return ()=>{stop=true;clearInterval(id);};
 }

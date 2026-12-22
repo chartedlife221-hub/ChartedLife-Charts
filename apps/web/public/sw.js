@@ -1,7 +1,7 @@
-/* ChartedLife Charts service worker v0.35.1.
+/* ChartedLife Charts service worker v0.36.0.
    Shell cache-first; market/API/feed network-only (never cached,
    never fake-live). Updates wait for the user's tap (SKIP_WAITING). */
-const VERSION = "v0.35.1";
+const VERSION = "v0.36.0";
 const CACHE = `chartedlife-shell-${VERSION}`;
 const SHELL = [
   "./",
@@ -38,7 +38,7 @@ self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
 });
 
-/* v0.35.1 server alerts: Web Push display + click-through.
+/* v0.36.0 server alerts: Web Push display + click-through.
    Payload comes from the evaluate-alerts Edge Function; tag is the
    dedupe key so a re-send replaces, never stacks. */
 self.addEventListener("push", (event) => {

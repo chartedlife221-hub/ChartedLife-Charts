@@ -1,17 +1,34 @@
-# XAUUSD spot (Sifting) — v0.35.0 setup, flag OFF
+# XAUUSD spot (Sifting) — v0.36.0 PERSONAL-USE ONLY, flag OFF
 
-Rights: Sifting Free = individual/internal, NO customer-facing display.
-Enable only with Pro plan or written permission.
+Rights: Founder Free plan = individual/internal use, NO
+customer-facing/public display. Spot therefore loads ONLY for the
+signed-in owner on the allowlist; guests and other accounts always
+see setup-required. GOLD (XAUUSDT perp) is unchanged for everyone.
+Public spot display would need Pro/written permission first.
 
-Founder enable steps:
-1. Confirm Pro/written display permission (keep evidence).
-2. Supabase Edge secrets: `SIFTING_API_KEY` (never chat/repo/client),
-   `SIFTING_DISPLAY_RIGHTS_CONFIRMED=true`.
-3. Deploy: `supabase functions deploy sifting-xauusd --no-verify-jwt`
-4. Client env: `VITE_XAUUSD_SPOT_ENABLED=true`,
+Founder enable steps (personal use):
+1. Supabase Edge secrets (never chat/repo/client):
+   - `SIFTING_API_KEY` = your Free key
+   - `SIFTING_PERSONAL_USE_CONFIRMED=true`
+   - `XAUUSD_OWNER_ALLOWLIST=<your Supabase user id and/or email>`
+     (comma-separated; no identity is hardcoded in code)
+   `SUPABASE_URL` / `SUPABASE_ANON_KEY` are auto-provided to Edge
+   Functions and used to verify the caller's JWT.
+2. Deploy: `supabase functions deploy sifting-xauusd --no-verify-jwt`
+   (the function verifies the JWT itself against Supabase Auth,
+   then checks the allowlist before any cached/upstream data).
+3. Client env (Pages): `VITE_XAUUSD_PERSONAL_ENABLED=true`,
+   `VITE_XAUUSD_OWNER_ALLOWLIST=<same owner id/email>`,
    `VITE_SIFTING_PROXY_URL=https://<project>.supabase.co/functions/v1/sifting-xauusd`
-5. Redeploy client; verify XAUUSD spot vs GOLD perp labels, history,
-   polling quote, drawings/alerts separate per symbol, Arabic.
-6. Update Trust copy only after live proof.
+   Note: client env values are visible in the browser bundle — use
+   the Supabase user id (not a private email) if that matters; the
+   server allowlist secret is the real gate either way.
+4. Redeploy client; sign in as owner and verify: XAUUSD spot loads
+   labelled "Personal use only — not public display" EN/AR, guest
+   and non-owner accounts see setup-required, GOLD perp unchanged,
+   drawings/alerts separate per symbol.
+5. Upcoming project: reuse the same proxy/gate pattern; do not
+   widen the allowlist or flip to public display on the Free plan.
 
-Rollback: unset client flag / rights secret; GOLD perp unaffected.
+Rollback: unset `VITE_XAUUSD_PERSONAL_ENABLED` or
+`SIFTING_PERSONAL_USE_CONFIRMED`; GOLD perp unaffected.

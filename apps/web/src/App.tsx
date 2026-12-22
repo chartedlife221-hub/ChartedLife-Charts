@@ -48,7 +48,7 @@ import {
   fetchKlines, fetchSpotCatalog, fetchTickerSnapshots, fetchScreenerTickers, isGoldProxySymbol, needsValidation, symbolDisplayName, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
-import { fetchXauusdHistory, pollXauusdQuote, xauusdSpotEnabled } from "./feed/sifting.js";
+import { canAccessXauusdPersonal, fetchXauusdHistory, pollXauusdQuote } from "./feed/sifting.js";
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
 import {
   applyDrawings, clearCloudDeletedFor, cloudDeletedFor, collectDrawings,
@@ -716,11 +716,20 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, [legalDocFromHash]);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudAccessToken, setCloudAccessToken] = useState<string | null>(null);
+  // v0.36.0 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
+  const xauusdPersonalAccess = canAccessXauusdPersonal(cloudUser);
   const [authEmail, setAuthEmail] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
   useEffect(() => {
-    void supabase.auth.getSession().then(({ data }) => setCloudUser(data.session?.user ?? null));
-    const { data } = supabase.auth.onAuthStateChange((_e, session) => setCloudUser(session?.user ?? null));
+    void supabase.auth.getSession().then(({ data }) => {
+      setCloudUser(data.session?.user ?? null);
+      setCloudAccessToken(data.session?.access_token ?? null);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_e, session) => {
+      setCloudUser(session?.user ?? null);
+      setCloudAccessToken(session?.access_token ?? null);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
   const watchlistKey = cloudUser
@@ -1315,10 +1324,10 @@ export function App() {
     const seq = ++seqRef.current;
     setError(null);
     if (symbol === "XAUUSD") {
-      if (!xauusdSpotEnabled) { setCandles([]); setStatus("not-connected"); return; }
+      if (!xauusdPersonalAccess || !cloudAccessToken) { setCandles([]); setStatus("not-connected"); return; }
       setStatus("loading"); setCandles([]);
       let stopPoll: (() => void) | undefined;
-      fetchXauusdHistory(interval).then((history) => {
+      fetchXauusdHistory(interval, { accessToken: cloudAccessToken, user: cloudUser }).then((history) => {
         if (seqRef.current !== seq) return;
         setCandles(history); setStatus("live");
         stopPoll = pollXauusdQuote((q) => {
@@ -1332,7 +1341,7 @@ export function App() {
               : { ...last, high: Math.max(last.high, q.price), low: Math.min(last.low, q.price), close: q.price };
             return bucket > last.time ? [...prev, updated] : [...prev.slice(0, -1), updated];
           });
-        });
+        }, { accessToken: cloudAccessToken, user: cloudUser });
       }).catch(() => { if (seqRef.current === seq) setStatus("error"); });
       return () => stopPoll?.();
     }
@@ -1373,7 +1382,7 @@ export function App() {
         setError(e instanceof Error && !/failed to fetch/i.test(e.message) ? e.message : t("marketLoadFailed"));
       });
     return () => closeWs?.();
-  }, [info, interval]);
+  }, [info, interval, xauusdPersonalAccess, cloudAccessToken, cloudUser]);
 
   // Older-history backfill: when the visible window nears the oldest
   // loaded bar, fetch the previous page (endTime paging) and merge.
@@ -2580,7 +2589,7 @@ export function App() {
     s.symbol === "XAUUSDT" ? t("noteGoldPerp")
     : s.symbol === "PAXGUSDT" ? t("notePaxg")
     : s.symbol === "XAUTUSDT" ? t(validated.has(s.symbol) ? "noteXautChecked" : "noteXaut")
-    : s.symbol === "XAUUSD" ? t("xauusdSetup")
+    : s.symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdPersonal" : "xauusdSetup")
     : s.symbol === "DXY" ? t("noteDxy")
     : s.verified === false ? t(validated.has(s.symbol) ? "binanceChecked" : "noteNotVerified")
     : t("noteBinanceLive");
@@ -3344,7 +3353,7 @@ export function App() {
         <strong dir={last || symbol !== "XAUUSD" ? "ltr" : undefined} className={statusView === "reconnecting" ? "price-stale" : undefined} /* v0.30.4 sustained-only */>{last ? fmtTick(last.close, info.tickSize) : symbol === "XAUUSD" ? t("pulseSetup") : "—"}</strong>{lowLiqBadge(info)}
         {currentTicker && <span dir="ltr" className={currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}>{currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%</span>}
         <button type="button" className="pulse-toggle" aria-expanded={pulseExpanded} aria-label={t(pulseExpanded ? "pulseCollapse" : "pulseExpand")} onClick={() => setPulseExpanded((v) => !v)}>{pulseExpanded ? "▴" : "▾"}</button>
-        <span className="pulse-live">{statusView === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance")) : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected")) : statusView === "reconnecting" ? t("staleFeed") : t("loading")}</span>
+        <span className="pulse-live">{statusView === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : symbol === "XAUUSD" ? t("xauusdPersonalLive") : t("liveBinance")) : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected")) : statusView === "reconnecting" ? t("staleFeed") : t("loading")}</span>
         <span
           className={pulseAvg === null ? "pulse-mood" : pulseAvg >= 0 ? "chg-up" : "chg-down"}
           title={t("avgTitle")}
@@ -5084,7 +5093,7 @@ export function App() {
         <span className={`status-feed status-${replay ? "replay" : statusView}`}>
           <span className="dot" />
           {replay ? "REPLAY" : statusView === "live"
-            ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : t("liveBinance"))
+            ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : symbol === "XAUUSD" ? t("xauusdPersonalLive") : t("liveBinance"))
             : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected"))
             : statusView === "reconnecting" ? t("staleFeed") : t("loading")}
         </span>
