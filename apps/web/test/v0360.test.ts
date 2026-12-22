@@ -13,12 +13,12 @@ const stranger = { id: "stranger-id", email: "stranger@example.com" };
 const okFetcher = (payload: unknown) =>
   vi.fn(async () => ({ ok: true, status: 200, json: async () => payload })) as unknown as typeof fetch;
 
-describe("v0.36.2 XAUUSD spot personal-use only", () => {
+describe("v0.36.3 XAUUSD spot personal-use only", () => {
   it("version everywhere", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.2");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.2");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.2");
-    expect(read("../../../README.md")).toContain("v0.36.2 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.3");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.3");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.3");
+    expect(read("../../../README.md")).toContain("v0.36.3 beta");
   });
   it("allowlist parse + identity match (id or email, case-insensitive)", () => {
     expect(parseOwnerAllowlist(" a, B ;c ")).toEqual(new Set(["a", "b", "c"]));

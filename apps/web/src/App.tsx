@@ -717,7 +717,7 @@ export function App() {
   }, [legalDocFromHash]);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudAccessToken, setCloudAccessToken] = useState<string | null>(null);
-  // v0.36.2 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
+  // v0.36.3 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
   const xauusdPersonalAccess = canAccessXauusdPersonal(cloudUser);
   const [authEmail, setAuthEmail] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -1343,7 +1343,12 @@ export function App() {
             return bucket > last.time ? [...prev, updated] : [...prev.slice(0, -1), updated];
           });
         }, { accessToken: cloudAccessToken, user: cloudUser });
-      }).catch(() => { if (seqRef.current === seq) setStatus("error"); });
+      }).catch((e: unknown) => {
+        if (seqRef.current !== seq) return;
+        setStatus("error");
+        // Safe diagnostic code only (e.g. "no_bars · upstream 200 · bars 0").
+        setError(e instanceof Error ? e.message : "feed_error");
+      });
       return () => stopPoll?.();
     }
     if (!info.pair) {
@@ -4311,6 +4316,9 @@ export function App() {
             <div className="empty">
               <h2>{info.symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdError" : "xauusdSetup") : t("feedNotConnectedYet", { label: info.label })}</h2>
 <p>{info.symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdErrorBody" : "xauusdSetupBody") : t("noFakeData")}</p>
+              {info.symbol === "XAUUSD" && xauusdPersonalAccess && error && (
+                <p><code dir="ltr">{error}</code></p>
+              )}
             </div>
           )}
           {overlay.length > 0 && (() => {

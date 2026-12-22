@@ -1,5 +1,5 @@
 /**
- * sifting-xauusd proxy (v0.36.2, PERSONAL-USE ONLY).
+ * sifting-xauusd proxy (v0.36.3, PERSONAL-USE ONLY).
  * Founder Free Sifting key = individual/internal use, NOT public
  * display. Every request must pass ALL gates, in order, before any
  * cached or upstream data is returned:
@@ -94,13 +94,42 @@ Deno.serve(async (req: Request) => {
     "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
     "1w": 604_800_000, "1mo": 2_592_000_000,
   };
-  const start = new Date(Date.now() - (INTERVAL_MS[interval] ?? 900_000) * 1100)
+  // Upstream has no 4h bar size: fetch 1h, client aggregates to 4h.
+  const upstreamInterval = interval === "4h" ? "1h" : interval;
+  const start = new Date(Date.now() - (INTERVAL_MS[upstreamInterval] ?? 900_000) * 1100)
     .toISOString().slice(0, 10);
   const upstream = kind === "quote"
     ? "https://api.sifting.io/v1/last/quote/commodities/XAUUSD"
-    : `https://api.sifting.io/v1/hist/commodities/XAUUSD/bars?start=${start}&interval=${interval}&limit=1000&order=desc`;
-  const res = await fetch(upstream, { headers: { "X-API-Key": env("SIFTING_API_KEY"), "Accept-Encoding": "gzip" } });
-  const body = await res.text();
-  if (res.ok) cache.set(key, { at: Date.now(), body, status: res.status });
-  return new Response(body, { status: res.status, headers: { ...CORS, "content-type": "application/json", "x-cache": "miss" } });
+    : `https://api.sifting.io/v1/hist/commodities/XAUUSD/bars?start=${start}&interval=${upstreamInterval}&limit=1000&order=desc`;
+  // No manual Accept-Encoding: setting it can stop the runtime
+  // auto-decoding gzip, leaving garbled bytes res.text() cannot parse.
+  const res = await fetch(upstream, { headers: { "X-API-Key": env("SIFTING_API_KEY") } });
+  const raw = await res.text();
+  // Safe diagnostic meta for the owner only (all gates already passed):
+  // upstream status + bar count + first/last bar time. Never the key,
+  // never upstream error bodies.
+  const diag: Record<string, unknown> = {
+    upstream_status: res.status, interval, upstream_interval: upstreamInterval,
+    bar_count: 0, first_time: null, last_time: null,
+  };
+  let payload: unknown = null;
+  try { payload = JSON.parse(raw); } catch { /* handled below */ }
+  if (payload && typeof payload === "object") {
+    const rows = (payload as { data?: unknown }).data;
+    if (Array.isArray(rows)) {
+      const times = rows.map((r) => Number((r as { t?: unknown })?.t)).filter(Number.isFinite);
+      diag.bar_count = rows.length;
+      if (times.length) {
+        diag.first_time = Math.min(...times);
+        diag.last_time = Math.max(...times);
+      }
+    }
+    if (!res.ok)
+      return json({ error: "upstream_error", diag }, res.status);
+    const body = JSON.stringify({ ...(payload as object), diag });
+    cache.set(key, { at: Date.now(), body, status: res.status });
+    return new Response(body, { status: res.status, headers: { ...CORS, "content-type": "application/json", "x-cache": "miss" } });
+  }
+  return json({ error: res.ok ? "upstream_bad_body" : "upstream_error", diag },
+    res.ok ? 502 : res.status);
 });

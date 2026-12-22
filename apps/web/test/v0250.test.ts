@@ -61,10 +61,10 @@ describe("v0.25.0 D1 desktop frame", () => {
     expect(canvas).toContain("createRadialGradient");
   });
   it("version v0.29.0 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.2");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.2");
+    expect(makeT("en")("appVersion")).toContain("v0.36.3");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.3");
     expect(makeT("ar")("paletteVenue")).toBe("السوق");
-    expect(readme).toContain("v0.36.2 beta");
+    expect(readme).toContain("v0.36.3 beta");
     expect(changelog).toContain("## v0.29.0");
   });
 });

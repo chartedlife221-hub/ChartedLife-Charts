@@ -1,5 +1,5 @@
 /**
- * v0.36.2 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
+ * v0.36.3 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
  * Founder Free key: individual/internal use, NOT public display.
  * Client gate is UX only: spot loads only when the personal flag is
  * on AND the signed-in identity matches the configured owner
@@ -47,13 +47,59 @@ export type XauusdUiState = "setup-required" | "personal-ready";
 export const xauusdUiState = (
   user: XauusdIdentity | null | undefined, config: XauusdPersonalConfig = {},
 ): XauusdUiState => canAccessXauusdPersonal(user, config) ? "personal-ready" : "setup-required";
-const SUPPORTED = new Set(["1m","5m","15m","30m","1h","4h","1d","1w","1M"]);
+// Upstream bar sizes: 1m/5m/15m/30m/1h/1d/1w/1mo — no 4h (or 3m/2h/
+// 6h/12h). Those fetch the base below and aggregate client-side.
+const AGGREGATE: Partial<Record<Interval, { base: string; factor: number }>> = {
+  "3m": { base: "1m", factor: 3 },
+  "2h": { base: "1h", factor: 2 },
+  "4h": { base: "1h", factor: 4 },
+  "6h": { base: "1h", factor: 6 },
+  "12h": { base: "1h", factor: 12 },
+};
+const SUPPORTED = new Set(["1m","5m","15m","30m","1h","1d","1w","1M"]);
 export function siftingInterval(interval: Interval): string {
   if (interval === "1M") return "1mo";
+  if (AGGREGATE[interval]) return AGGREGATE[interval]!.base;
   if (SUPPORTED.has(interval)) return interval;
-  // Custom/other intervals aggregate client-side from 1m in future;
-  // for now request nearest supported base and label via caller.
   return "15m";
+}
+/** Aggregate ascending candles into UTC time buckets of factor hours/
+ *  minutes (bucket = floor(time / bucketMs)); partial last bucket kept. */
+export function aggregateSiftingBars(candles: Candle[], interval: Interval): Candle[] {
+  const plan = AGGREGATE[interval];
+  if (!plan || !candles.length) return candles;
+  const baseMs = plan.base === "1m" ? 60_000 : 3_600_000;
+  const bucketMs = baseMs * plan.factor;
+  const out: Candle[] = [];
+  for (const c of candles) {
+    const bucket = Math.floor(c.time / bucketMs) * bucketMs;
+    const last = out[out.length - 1];
+    if (last && last.time === bucket) {
+      last.high = Math.max(last.high, c.high);
+      last.low = Math.min(last.low, c.low);
+      last.close = c.close;
+      last.volume += c.volume;
+    } else {
+      out.push({ time: bucket, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume });
+    }
+  }
+  return out;
+}
+export interface XauusdDiag {
+  upstream_status?: number; bar_count?: number;
+  first_time?: number | null; last_time?: number | null;
+  interval?: string; upstream_interval?: string;
+}
+/** Owner-feed failure with a safe diagnostic code (no key, no data). */
+export class XauusdFeedError extends Error {
+  code: string; diag?: XauusdDiag | undefined;
+  constructor(code: string, diag?: XauusdDiag) {
+    super([code,
+      diag?.upstream_status != null ? `upstream ${diag.upstream_status}` : "",
+      diag?.bar_count != null ? `bars ${diag.bar_count}` : "",
+    ].filter(Boolean).join(" · "));
+    this.code = code; this.diag = diag;
+  }
 }
 export interface SiftingBar { t:number;o:number;h:number;l:number;c:number;v?:number }
 const normMs = (t: number) => (t > 0 && t < 1e12 ? t * 1000 : t);
@@ -94,14 +140,22 @@ async function proxy(path: string, opts: XauusdFetchOptions = {}): Promise<unkno
   const res = await fetcher(`${proxyUrl}${path}`, {
     headers: { Authorization: `Bearer ${opts.accessToken}` },
   });
-  if (!res.ok) throw new Error(`XAUUSD proxy ${res.status}`);
-  return res.json();
+  const payload: any = await res.json().catch(() => null);
+  if (!res.ok)
+    throw new XauusdFeedError(
+      typeof payload?.error === "string" ? payload.error : `proxy_${res.status}`,
+      payload?.diag);
+  if (!payload) throw new XauusdFeedError("proxy_bad_body", { upstream_status: res.status });
+  return payload;
 }
 export async function fetchXauusdHistory(
   interval: Interval, opts: XauusdFetchOptions = {},
 ): Promise<Candle[]> {
-  return parseSiftingBars(await proxy(
-    `/bars?symbol=XAUUSD&interval=${siftingInterval(interval)}&limit=1000`, opts));
+  const payload: any = await proxy(
+    `/bars?symbol=XAUUSD&interval=${siftingInterval(interval)}&limit=1000`, opts);
+  const bars = parseSiftingBars(payload);
+  if (!bars.length) throw new XauusdFeedError("no_bars", payload?.diag);
+  return aggregateSiftingBars(bars, interval);
 }
 export async function fetchXauusdQuote(opts: XauusdFetchOptions = {}) {
   return parseSiftingQuote(await proxy(`/quote?symbol=XAUUSD`, opts));

@@ -1,3 +1,17 @@
+## v0.36.3 — XAUUSD no-usable-bars repair
+
+- Proxy: removed manual `Accept-Encoding: gzip` upstream header
+  (can stop runtime auto-decode, leaving unparsable body). Upstream
+  has no 4h bar size: proxy maps 4h→1h, client aggregates 1h→4h
+  UTC buckets (also 3m/2h/6h/12h from base). Owner-only diagnostic
+  meta on proxy responses: upstream status, bar count, first/last
+  bar time, requested/upstream interval — never key or upstream
+  error body; unparsable upstream body is `upstream_bad_body` 502.
+- Client: empty bars throw `no_bars` with diag; owner error panel
+  shows safe code (e.g. `no_bars · upstream 200 · bars 0`).
+  GOLD perp unchanged, guests/non-owners unchanged.
+- NOTE: redeploy sifting-xauusd Edge Function for proxy change.
+
 ## v0.36.2 — XAUUSD personal feed repair
 
 - Root cause: XAUUSD pair is null, so main chart always rendered

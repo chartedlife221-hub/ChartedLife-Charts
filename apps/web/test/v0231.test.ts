@@ -39,9 +39,9 @@ describe("v0.23.1 polish wiring", () => {
     expect(makeT("en")("hintTapPlace")).toContain("Tap");
     expect(makeT("ar")("hintClickPlace")).not.toBe(makeT("en")("hintClickPlace"));
     expect(canvas).toContain("finePointer");
-    expect(makeT("en")("appVersion")).toContain("v0.36.2");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.2");
-    expect(readme).toContain("v0.36.2 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.3");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.3");
+    expect(readme).toContain("v0.36.3 beta");
     expect(changelog).toContain("## v0.23.1");
     expect(changelog).toContain("tab-open only");
   });
