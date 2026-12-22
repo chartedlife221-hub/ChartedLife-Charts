@@ -1,5 +1,5 @@
 /**
- * v0.36.4 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
+ * v0.36.5 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
  * Founder Free key: individual/internal use, NOT public display.
  * Client gate is UX only: spot loads only when the personal flag is
  * on AND the signed-in identity matches the configured owner
@@ -47,7 +47,7 @@ export type XauusdUiState = "setup-required" | "personal-ready";
 export const xauusdUiState = (
   user: XauusdIdentity | null | undefined, config: XauusdPersonalConfig = {},
 ): XauusdUiState => canAccessXauusdPersonal(user, config) ? "personal-ready" : "setup-required";
-// Deployed proxy contract (v0.36.4): GET /candles?tf=M15&limit=96
+// Deployed proxy contract (v0.36.5): GET /candles?tf=M15&limit=96
 // -> {symbol,tf,candles:[{t,o,h,l,c,v}]}; GET /quote ->
 // {symbol,bid,ask,mid,ts}. tf codes are M1/M5/M15/M30/H1/H4/D1/W1/
 // MN1; intervals without a tf code fetch the base tf and aggregate

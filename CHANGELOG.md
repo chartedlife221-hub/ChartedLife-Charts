@@ -1,3 +1,11 @@
+## v0.36.5 — XAUUSD CLATS + Replay owner feed
+
+- Owner personal XAUUSD feed now counts as connected (pair null only
+  means no Binance pair): CLATS analysis, Bar Replay, alert price +
+  panel current price use loaded owner candles. Guests/non-owners
+  unchanged setup-required; GOLD perp unchanged. Drawings already
+  rendered on owner canvas (audited, no gate change needed).
+
 ## v0.36.4 — XAUUSD proxy contract alignment
 
 - Client + function source aligned to the deployed sifting-xauusd
@@ -11,7 +19,7 @@
   `SIFTING_PERSONAL_USE_CONFIRMED`, `XAUUSD_OWNER_ALLOWLIST`.
   GOLD perp unchanged, guests/non-owners unchanged.
 
-## v0.36.4 — XAUUSD no-usable-bars repair
+## v0.36.3 — XAUUSD no-usable-bars repair
 
 - Proxy: removed manual `Accept-Encoding: gzip` upstream header
   (can stop runtime auto-decode, leaving unparsable body). Upstream

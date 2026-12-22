@@ -717,7 +717,7 @@ export function App() {
   }, [legalDocFromHash]);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudAccessToken, setCloudAccessToken] = useState<string | null>(null);
-  // v0.36.4 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
+  // v0.36.5 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
   const xauusdPersonalAccess = canAccessXauusdPersonal(cloudUser);
   const [authEmail, setAuthEmail] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -895,6 +895,9 @@ export function App() {
   const searchRef = useRef<HTMLInputElement>(null);
 
   const info = useMemo(() => symbolInfo(symbol, catalogBySymbol.get(symbol)), [symbol, catalogBySymbol]);
+  // v0.36.5: owner XAUUSD personal feed is a connected feed (pair null
+  // only means no Binance pair). Guests/non-owners unchanged.
+  const hasConnectedFeed = Boolean(info.pair) || (symbol === "XAUUSD" && xauusdPersonalAccess);
   const info2 = useMemo(() => symbolInfo(symbol2, catalogBySymbol.get(symbol2)), [symbol2, catalogBySymbol]);
   const splitActive = splitOn && wideViewport;
   const gridPanesAll: LayoutPane[] = [
@@ -1020,8 +1023,8 @@ export function App() {
   }, [showNotice, t]);
   const startReplayPicking = useCallback(() => {
     if (replay) { exitReplay(); return; }
-    if (!info.pair || candlesRef.current.length < 20) {
-      showNotice(info.pair
+    if (!hasConnectedFeed || candlesRef.current.length < 20) {
+      showNotice(hasConnectedFeed
         ? t("replayNeedsHistory", { n: candlesRef.current.length })
         : t("replayNeedsFeed"));
       return;
@@ -1031,7 +1034,7 @@ export function App() {
     setAlertsOpen(false);
     setWatchlistOpen(false);
     setReplayPicking(true);
-  }, [replay, exitReplay, info.pair, showNotice, t]);
+  }, [replay, exitReplay, hasConnectedFeed, showNotice, t]);
   // Playback clock: one bar per tick at the chosen speed.
   useEffect(() => {
     if (!replay?.state.playing) return;
@@ -2161,9 +2164,9 @@ export function App() {
   let lastClosedTime = 0;
   for (const c of displayCandles) if (c.closed) { closedCount++; lastClosedTime = c.time; }
   const clats = useMemo(
-    () => (showClats && info.pair ? analyzeChart(displayCandles, INTERVAL_MS[interval]) : null),
+    () => (showClats && hasConnectedFeed ? analyzeChart(displayCandles, INTERVAL_MS[interval]) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showClats, info.pair, interval, closedCount, lastClosedTime, symbol],
+    [showClats, hasConnectedFeed, interval, closedCount, lastClosedTime, symbol],
   );
   const dedupedAskMarks = useMemo(() => {
     const toggleIds = new Set((clats?.marks ?? []).map((m) => m.id));
@@ -2289,6 +2292,8 @@ export function App() {
     for (const a of alerts) {
       const pair = symbolInfo(a.symbol).pair;
       if (pair && tickers[pair]) priceBySymbol[a.symbol] = tickers[pair].price;
+      else if (a.symbol === "XAUUSD" && symbol === "XAUUSD" && xauusdPersonalAccess && liveLast)
+        priceBySymbol[a.symbol] = liveLast.close;
     }
     // Ticker stream only: when it drops, no prices arrive and nothing
     // fires on stale data — exactly what the alerts panel copy says.
@@ -5056,7 +5061,7 @@ export function App() {
             alerts={alerts}
             symbol={symbol}
             symbolLabel={info.label}
-            currentPrice={!replay && info.pair && liveLast ? liveLast.close : null}
+            currentPrice={!replay && hasConnectedFeed && liveLast ? liveLast.close : null}
             replayPaused={replay !== null}
             streamDown={priceIsStale(status, tickerLive) || status === "error"}
             hlines={drawings

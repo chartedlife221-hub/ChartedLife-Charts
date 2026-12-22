@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { canAccessXauusdPersonal, parseSiftingBars, parseSiftingQuote, siftingInterval, xauusdPersonalFlag, xauusdUiState } from "../src/feed/sifting.js";
 import { symbolInfo } from "../src/feed/binance.js";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
-describe("v0.36.4 XAUUSD spot flag-off",()=>{
- it("version everywhere",()=>{expect(read("../src/i18n.ts")).toContain("v0.36.4");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.4");});
+describe("v0.36.5 XAUUSD spot flag-off",()=>{
+ it("version everywhere",()=>{expect(read("../src/i18n.ts")).toContain("v0.36.5");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.5");});
  it("flag off by default, setup-required honesty",()=>{expect(xauusdPersonalFlag).toBe(false);expect(canAccessXauusdPersonal(null)).toBe(false);expect(xauusdUiState(null)).toBe("setup-required");expect(read("../src/i18n.ts")).toContain("setup required");expect(read("../src/i18n.ts")).toContain("الإعداد مطلوب");});
  it("mocked Sifting bars/quote parse, distinct from GOLD perp",()=>{
    const bars=parseSiftingBars({data:[{t:2000000000000,o:2,h:3,l:1,c:2.5,v:10},{t:1000000000000,o:1,h:2,l:0.5,c:1.5},{t:3000000000000,o:9,h:1,l:8,c:9}]});

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { makeT } from "../src/i18n.js";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
-describe("v0.36.4 XAUUSD setup-state repair",()=>{
- it("version everywhere",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.4");expect(makeT("ar")("appVersion")).toContain("v0.36.4");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.4");});
+describe("v0.36.5 XAUUSD setup-state repair",()=>{
+ it("version everywhere",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.5");expect(makeT("ar")("appVersion")).toContain("v0.36.5");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.5");});
  it("search note setup-required EN/AR, never Binance-check",()=>{
    const app=read("../src/App.tsx");
    expect(app).toContain('s.symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdPersonal" : "xauusdSetup")');
