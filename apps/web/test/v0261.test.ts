@@ -55,11 +55,11 @@ describe("v0.26.1 D2.1 repair wiring", () => {
     expect(d21).toContain("header .signin-label{display:none}");
     expect(d21).toContain("header .profile-btn{flex:0 0 44px;width:44px");
     expect(d21).toContain("flex-wrap:nowrap");
-    expect(makeT("en")("appVersion")).toContain("v0.36.8");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.8");
+    expect(makeT("en")("appVersion")).toContain("v0.36.9");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.9");
     expect(makeT("en")("alertsShort")).toBe("Alerts");
     expect(makeT("ar")("alertsShort")).not.toBe("Alerts");
-    expect(readme).toContain("v0.36.8 beta");
+    expect(readme).toContain("v0.36.9 beta");
     expect(changelog).toContain("## v0.29.0");
   });
 });

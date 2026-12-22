@@ -168,6 +168,26 @@ export function dataWindowNext<T>(prev: T | null, next: T | null,
   if (coarsePointer && source !== "tap") return prev;
   return next;
 }
+/** Keyed data window (v0.36.9): the pinned/hover candle belongs to
+ *  one symbol+interval. dataWindowNext alone keeps the previous
+ *  candle on a null report (pin persistence), so an unkeyed readout
+ *  showed the prior symbol's OHLC in the footer after a switch
+ *  (BTC values while on GOLD). Keying makes a switch read blank
+ *  in the same render — no one-frame flash, no stale values. */
+export interface KeyedDataWindow<T> { key: string; candle: T | null }
+export function dataWindowKey(symbol: string, intervalLabel: string): string {
+  return `${symbol}|${intervalLabel}`;
+}
+export function keyedDataWindowNext<T>(prev: KeyedDataWindow<T>,
+  key: string, next: T | null, source: "tap" | "hover",
+  coarsePointer: boolean): KeyedDataWindow<T> {
+  return { key, candle: dataWindowNext(
+    prev.key === key ? prev.candle : null, next, source, coarsePointer) };
+}
+export function keyedDataWindowCandle<T>(state: KeyedDataWindow<T>,
+  key: string): T | null {
+  return state.key === key ? state.candle : null;
+}
 /** Three own-scale tick values (min/mid/max) for compare axis labels. */
 export function compareScaleTicks(mn: number, mx: number): number[] {
   if (!(mx > mn)) return [mn];

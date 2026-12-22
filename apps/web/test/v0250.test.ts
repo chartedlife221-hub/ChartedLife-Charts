@@ -51,7 +51,7 @@ describe("v0.25.0 D1 desktop frame", () => {
   it("status strip: feed honesty, OHLC idle-blank, pulse in watchlist", () => {
     expect(app).toContain('className="status-strip"');
     expect(app).toContain('symbol === "XAUUSDT" ? t("liveGoldPerp") : symbol === "XAUUSD" ? t("xauusdPersonalLive") : t("liveBinance")');
-    expect(app).toContain('dataWindowNext(prev, c, "hover"');
+    expect(app).toContain('keyedDataWindowNext(prev, hoverKey, c, "hover"');
     expect(app).toContain('className="watch-pulse-line"');
     expect(canvas).toContain("onHoverCandle?: (c: Candle | null) => void");
   });
@@ -61,10 +61,10 @@ describe("v0.25.0 D1 desktop frame", () => {
     expect(canvas).toContain("createRadialGradient");
   });
   it("version v0.29.0 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.8");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.8");
+    expect(makeT("en")("appVersion")).toContain("v0.36.9");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.9");
     expect(makeT("ar")("paletteVenue")).toBe("السوق");
-    expect(readme).toContain("v0.36.8 beta");
+    expect(readme).toContain("v0.36.9 beta");
     expect(changelog).toContain("## v0.29.0");
   });
 });

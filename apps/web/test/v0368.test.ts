@@ -18,10 +18,10 @@ class FakeWs {
   close() { /* async onclose, like a real socket */ queueMicrotask(() => this.onclose?.()); }
 }
 
-describe("v0.36.8 STALE scope + GOLD watchlist seed", () => {
+describe("v0.36.9 STALE scope + GOLD watchlist seed", () => {
   it("version", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.8");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.8");
+    expect(makeT("en")("appVersion")).toContain("v0.36.9");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.9");
   });
 
   it("ticker liveness is per-market; non-Binance feed ignores it", () => {

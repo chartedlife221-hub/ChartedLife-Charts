@@ -25,7 +25,8 @@ import {
   splitAlreadyWatched,
   validatePaneCount, visiblePaneCount,
   type ImportPreview, type LayoutPane, type PaneCount,
-  aggregateCandles, candlesToCsv, dataWindowNext, explainAlert, heatIntensity, journalR,
+  aggregateCandles, candlesToCsv, dataWindowKey, explainAlert, heatIntensity, journalR,
+  keyedDataWindowCandle, keyedDataWindowNext, type KeyedDataWindow,
   journalStats, journalToCsv, journalToJson, parseCustomInterval, sanitizeJournalTags,
   validateIndicatorTemplates, validateJournal, validateStyleTemplates,
   deleteSavedFormula, upsertSavedFormula, validateSavedFormulas,
@@ -866,7 +867,22 @@ export function App() {
   const [searchExpanded, setSearchExpanded] = useState(false);
   const [searchResults, setSearchResults] = useState<SymbolInfo[]>(SYMBOLS.slice(0, POPULAR_COUNT));
   const [paletteIndex, setPaletteIndex] = useState(0);
-  const [hoverCandle, setHoverCandle] = useState<Candle | null>(null);
+  // v0.36.9: footer/data-window OHLC is keyed by symbol+interval.
+  // Unkeyed, the pinned candle survived a symbol switch (the new
+  // canvas reports null, pin persistence keeps prev) and the footer
+  // showed the prior symbol's values. Keyed derivation reads blank
+  // in the switch render itself; the effect drops the stored candle
+  // so switching back cannot resurrect it either.
+  const [hoverState, setHoverState] = useState<KeyedDataWindow<Candle>>(
+    { key: "", candle: null });
+  const hoverKey = dataWindowKey(symbol,
+    customInterval && customInterval.base === interval
+      ? customInterval.label : interval);
+  const hoverCandle = keyedDataWindowCandle(hoverState, hoverKey);
+  useEffect(() => {
+    setHoverState((prev) => prev.key === hoverKey
+      ? prev : { key: hoverKey, candle: null });
+  }, [hoverKey]);
   // Binance spot catalog (v0.22.0): cached 6h on device, fetched
   // browser-direct on first search open. Stale cache stays usable
   // while refreshing; failure keeps builtins + typed-pair checks and
@@ -4340,9 +4356,11 @@ export function App() {
               priceDecimals={tickSizeDecimals(info.tickSize)}
               onVisibleStartChange={onVisibleStartChange}
               onClatsStatus={handleClatsStatus}
-              onHoverCandle={(c) => setHoverCandle((prev) => dataWindowNext(prev, c, "hover",
-                typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches))}
-              onTapCandle={(c) => setHoverCandle((prev) => dataWindowNext(prev, c, "tap", true))}
+              onHoverCandle={(c) => setHoverState((prev) =>
+                keyedDataWindowNext(prev, hoverKey, c, "hover",
+                  typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches))}
+              onTapCandle={(c) => setHoverState((prev) =>
+                keyedDataWindowNext(prev, hoverKey, c, "tap", true))}
               onAddAlertAtPrice={(price) =>
                 createLevelAlert(price, t("alertFromChart"))}
               onSnapshot={() => { setShareOpen(true); setOpenPanel(null); }}

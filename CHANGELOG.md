@@ -1,3 +1,14 @@
+## v0.36.9 — Footer OHLC readout keyed by symbol+interval
+
+- Footer status-strip / data-window OHLC retained the prior
+  symbol's candle after a symbol switch (BTC values while on
+  GOLD): the pinned candle was unkeyed and pin persistence kept
+  it when the remounted canvas reported null. The readout is now
+  keyed by symbol+interval (custom interval label included), so
+  a switch reads blank in the same render and the stored candle
+  is dropped — never prior-symbol values, no resurrection on
+  switching back. Tap/hover pinning within one symbol unchanged.
+
 ## v0.36.8 — STALE scope fix + GOLD watchlist seed
 
 - Persistent "STALE — reconnecting" + paused alerts while prices

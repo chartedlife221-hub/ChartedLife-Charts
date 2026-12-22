@@ -10,9 +10,9 @@ const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url)
 
 describe("v0.30.3 repair wiring", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.8");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.8");
-    expect(readme).toContain("v0.36.8 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.9");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.9");
+    expect(readme).toContain("v0.36.9 beta");
     expect(changelog).toContain("## v0.30.3");
   });
   it("ratio/compare, custom interval, persistent data window", () => {
@@ -22,7 +22,7 @@ describe("v0.30.3 repair wiring", () => {
     expect(app).toContain("displayIntervalLabel");
     expect(app).toContain("findGapsMs(displayCandles, customInterval.ms,");
     expect(app).toContain('t("customIntervalRemove")');
-    expect(app).toContain("dataWindowNext(prev, c, \"hover\"");
+    expect(app).toContain("keyedDataWindowNext(prev, hoverKey, c, \"hover\"");
     expect(canvas).toContain("candleTimeRemainingMs(last.time, p.customIntervalMs, now)");
   });
   it("watchlist, renko/baseline, vp/avwap", () => {
