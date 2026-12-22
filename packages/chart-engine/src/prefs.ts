@@ -18,7 +18,7 @@ export const EMPTY_FAVOURITES: Favourites = { tools: [], intervals: [], indicato
 const TOOLS: readonly string[] = [
   "cursor", "trendline", "hline", "vline", "rectangle", "fib", "text",
   "ellipse", "triangle", "arrow", "channel", "longposition", "shortposition",
-  "ray", "extended", "fibext", "measure",
+  "ray", "extended", "fibext", "measure", "arc",
 ];
 
 function pick<T extends string>(value: unknown, known: readonly string[], max: number): T[] {

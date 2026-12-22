@@ -1,7 +1,7 @@
-/* ChartedLife Charts service worker v0.30.11.
+/* ChartedLife Charts service worker v0.32.0.
    Shell cache-first; market/API/feed network-only (never cached,
    never fake-live). Updates wait for the user's tap (SKIP_WAITING). */
-const VERSION = "v0.30.11";
+const VERSION = "v0.32.0";
 const CACHE = `chartedlife-shell-${VERSION}`;
 const SHELL = [
   "./",
@@ -36,6 +36,40 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+/* v0.32.0 server alerts: Web Push display + click-through.
+   Payload comes from the evaluate-alerts Edge Function; tag is the
+   dedupe key so a re-send replaces, never stacks. */
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
+  const title = payload.title || "ChartedLife Charts alert";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: payload.body || "",
+      tag: payload.tag || undefined,
+      icon: "./icon-192.png",
+      badge: "./favicon-32.png",
+      data: { url: (payload.data && payload.data.url) || "./" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || "./";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ("focus" in client) {
+          if ("navigate" in client) client.navigate(target).catch(() => {});
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(target);
+    }),
+  );
 });
 
 function isNetworkOnly(url) {

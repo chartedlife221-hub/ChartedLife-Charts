@@ -1,5 +1,40 @@
 # Changelog
 
+## v0.32.0 — R2-A improvement batch (2026-12-22)
+- Drawings 16 -> 17 tools: arc (3-point quadratic curve; parallel
+  channel + ellipse already existed and were verified, not re-claimed).
+  Magnet mode snaps drawing points to nearest candle OHLC (~14px).
+  Multi-select: Shift-click toggle, touch long-press toggle,
+  Shift-drag box-select; group move + group delete (locked kept).
+  Cap unchanged: 500 drawings/symbol, never the paywall.
+- Indicators 16 -> 20 kinds (still max 12 instances / 3 panes):
+  VWAP Bands (UTC-day, volume-weighted deviation), RSI Divergence
+  (confirmed-pivot markers, no future leak), SMC-lite (BOS/CHoCH +
+  order-block lite, deterministic heuristic, not advice), Formula
+  lite (EMA/SMA/RSI arithmetic over OHLCV, safe recursive parser,
+  no eval/code execution, invalid formula labelled).
+- Watchlist multi-list: up to 10 named lists, 50 symbols/list,
+  create/rename/delete (last list kept), move symbol between lists,
+  alert-from-row quick cross alert (tab-open honesty kept). Legacy
+  watchlist migrates; lists sync additively in settings.watchlists.
+- Performance proof: scripts/perf-benchmark.mjs + PERFORMANCE.json
+  (engine compute at 500/2,000/5,000 candles + bundle gzip; no
+  browser FPS claim). Server alerts remain flag-off (v0.31.0,
+  Founder deploy later) — tab-open alerts are still the live truth.
+- EN/AR copy + Trust counts updated (17 tools, 20 kinds).
+
+## v0.31.0 — server alerts beta setup (2026-12-22)
+- Full batch built locally, feature-flagged OFF until a VAPID public
+  key is configured: client push opt-in EN/AR (signed-in only,
+  honest beta/not-guaranteed/iPhone Home Screen copy), service
+  worker push + notificationclick, alert sync to Supabase
+  server_alerts (RLS own rows), Edge Function evaluator
+  (supabase/functions/evaluate-alerts, VAPID from env secrets only),
+  migration + cron setup docs. Caps 10 active/user, 20 push/day,
+  30-day expiry. Tab-open alerts unchanged as fallback; UI labels
+  server push "coming in beta setup" until deployed + real-device
+  tested. No deploy/secrets in this batch.
+
 ## v0.30.11 — symbol/timeframe persistence (2026-12-22)
 - Founder repro: change BTC→GOLD, refresh, chart back to BTC.
   Root cause: main symbol/interval state was never persisted

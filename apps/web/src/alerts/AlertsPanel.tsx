@@ -3,6 +3,7 @@ import { alertLevel, type AlertCondition, type PriceAlert } from "@chartedlife/c
 import { symbolInfo } from "../feed/binance.js";
 import { Icon } from "../ui/icons.js";
 import { makeT, type Language } from "../i18n.js";
+import type { ServerAlertUiState } from "./serverAlerts.js";
 
 export function formatAlertPrice(price: number): string {
   return price.toLocaleString(undefined, {
@@ -60,6 +61,11 @@ interface Props {
   onRearm: (id: string) => void;
   onRequestNotifications: () => void;
   onClose: () => void;
+  /** v0.31.0 server alerts beta setup (flag-gated, honest labels). */
+  serverState: ServerAlertUiState;
+  serverError?: string | null;
+  onEnableServerAlerts: () => void;
+  onDisableServerAlerts: () => void;
 }
 
 export function AlertsPanel(props: Props) {
@@ -366,6 +372,42 @@ export function AlertsPanel(props: Props) {
         )}
         {notifPermission === "denied" && (
 <p className="alerts-note">{t("notifDenied")}</p>
+        )}
+
+        <div className="panel-group-label">{t("serverAlertsTitle")}</div>
+        {props.serverState === "coming-soon" && (
+          <p className="alerts-note">{t("serverAlertsComingSoon")}</p>
+        )}
+        {props.serverState === "sign-in-required" && (
+          <p className="alerts-note">{t("serverAlertsSignIn")}</p>
+        )}
+        {props.serverState === "ios-install-first" && (
+          <p className="alerts-note">{t("serverAlertsIos")}</p>
+        )}
+        {props.serverState === "unsupported" && (
+          <p className="alerts-note">{t("serverAlertsUnsupported")}</p>
+        )}
+        {props.serverState === "denied" && (
+          <p className="alerts-note">{t("serverAlertsDenied")}</p>
+        )}
+        {props.serverState === "ready-to-enable" && (
+          <>
+            <p className="alerts-note">{t("serverAlertsBody")}</p>
+            <button className="option alerts-notif" onClick={props.onEnableServerAlerts}>
+              {t("serverAlertsEnable")}
+            </button>
+          </>
+        )}
+        {props.serverState === "enabled" && (
+          <>
+            <p className="alerts-note">{t("serverAlertsEnabled")}</p>
+            <button className="option alerts-notif" onClick={props.onDisableServerAlerts}>
+              {t("serverAlertsDisable")}
+            </button>
+          </>
+        )}
+        {props.serverError && (
+          <p className="alerts-error" role="alert">{t("serverAlertsError", { error: props.serverError })}</p>
         )}
       </aside>
     </>

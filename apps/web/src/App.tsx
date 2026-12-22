@@ -29,6 +29,9 @@ import {
   journalToCsv, parseCustomInterval, validateIndicatorTemplates,
   validateJournal, validateStyleTemplates,
   type AlertExplanation, type CompareMode, type CustomInterval,
+  validateWatchlists, createWatchlist, renameWatchlist, deleteWatchlist,
+  setActiveWatchlist, moveSymbolToList, activeWatchlistSymbols,
+  deleteDrawings, type WatchlistsState,
   type IndicatorTemplate, type DrawingStyleTemplate, type JournalEntry,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, mergeNearLevels, type ClatsMark } from "@chartedlife/clats-core";
@@ -49,6 +52,10 @@ import {
 } from "./auth/sync.js";
 import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
 import { AlertsPanel, formatAlertPrice, type NewAlertInput } from "./alerts/AlertsPanel.js";
+import {
+  disableServerAlerts, enableServerAlerts, isPushSubscribed, pushSupported,
+  serverAlertUiState, serverAlertsEnabled, syncServerAlerts,
+} from "./alerts/serverAlerts.js";
 import { Icon, type IconName } from "./ui/icons.js";
 import { makeT, type StringKey } from "./i18n.js";
 import { installEntryState, isIosDevice, isStandaloneDisplay, registerServiceWorker, type BeforeInstallPromptEvent } from "./pwa.js";
@@ -74,6 +81,7 @@ const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }
       { id: "rectangle", label: "toolRectangle" },
       { id: "ellipse", label: "toolEllipse" },
       { id: "triangle", label: "toolTriangle" },
+      { id: "arc", label: "toolArc" },
     ],
   },
   {
@@ -99,7 +107,7 @@ const TOOL_ICONS: Record<Tool, IconName> = {
   arrow: "arrow", channel: "channel", rectangle: "rectangle", ellipse: "ellipse",
   triangle: "triangle", fib: "fib", text: "text",
   longposition: "longposition", shortposition: "shortposition",
-  ray: "ray", extended: "extended", fibext: "fibext", measure: "measure",
+  ray: "ray", extended: "extended", fibext: "fibext", measure: "measure", arc: "arc",
 };
 
 const COLORS = [
@@ -179,7 +187,7 @@ function syncedStateSignature(parts: {
   watchlist: unknown; alerts: unknown; style: unknown;
   indicators: unknown; showClats: unknown; lang: unknown;
   chartType?: unknown; favourites?: unknown;
-  layouts?: unknown; activeLayoutId?: unknown; grid?: unknown;
+  layouts?: unknown; activeLayoutId?: unknown; grid?: unknown; watchlists?: unknown;
 }): string {
   return JSON.stringify({ ...parts, drawings: collectDrawings() });
 }
@@ -204,7 +212,7 @@ function ExtraPane(props: {
   catalogEntry?: CatalogEntry | undefined;
   syncCrosshairTime: number | null;
   onCrosshairTime: (time: number | null) => void;
-  headLabel: string;
+  headLabel: string; magnet?: boolean;
 }) {
   const t = makeT(props.lang);
   const info = symbolInfo(props.pane.symbol, props.catalogEntry);
@@ -285,6 +293,7 @@ function ExtraPane(props: {
           onAlertLineClick={props.onAlertLineClick}
           syncCrosshairTime={props.syncCrosshairTime}
           onCrosshairTime={props.onCrosshairTime}
+          magnet={props.magnet}
         />
       ) : (
         <div className="empty">
@@ -303,7 +312,7 @@ function ExtraPane(props: {
 }
 
 export function App() {
-  // v0.30.11: last symbol/timeframe persist across refresh (guest
+  // v0.31.0: last symbol/timeframe persist across refresh (guest
   // localStorage). Share link still wins for that landing; the
   // effect below then saves it as the new last view.
   const [symbol, setSymbol] = useState<string>(() => {
@@ -573,6 +582,8 @@ export function App() {
   const askSeq = useRef(0);
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [magnet, setMagnet] = useState<boolean>(() => loadStored("chartedlife.magnet") === true);
   const [, setSelectedBounds] = useState<SelectedBounds | null>(null);
   const [draggingDrawing, setDraggingDrawing] = useState(false);
   // CLATS marks whose explanation was dismissed this session: tapping
@@ -695,6 +706,35 @@ export function App() {
   }, [watchlistKey]);
   // Persist every change under current identity key.
   useEffect(() => { saveJson(watchlistKey, watchlist); }, [watchlist, watchlistKey]);
+  // v0.32.0 multi-list watchlists: `watchlist` stays the active list's
+  // symbols (all existing flows unchanged); named lists persist beside
+  // it per identity and sync additively in settings.watchlists.
+  const [watchlists, setWatchlists] = useState<WatchlistsState>(() =>
+    validateWatchlists(loadStored("chartedlife.watchlist.lists"),
+      validateWatchlist(loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST)));
+  const [watchlistNameDraft, setWatchlistNameDraft] = useState("");
+  const watchlistsKeyRef = useRef(watchlistKey);
+  useEffect(() => {
+    if (watchlistsKeyRef.current === watchlistKey) return;
+    watchlistsKeyRef.current = watchlistKey;
+    const saved = loadStored(`${watchlistKey}.lists`);
+    setWatchlists(validateWatchlists(saved,
+      validateWatchlist(loadStored(watchlistKey), DEFAULT_WATCHLIST)));
+  }, [watchlistKey]);
+  useEffect(() => { saveJson(`${watchlistKey}.lists`, watchlists); }, [watchlists, watchlistKey]);
+  useEffect(() => {
+    const active = activeWatchlistSymbols(watchlists);
+    if (JSON.stringify(active) !== JSON.stringify(watchlist)) setWatchlist(active);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchlists]);
+  useEffect(() => {
+    setWatchlists((prev) => {
+      const active = prev.lists.find((l) => l.id === prev.activeId);
+      if (!active || JSON.stringify(active.symbols) === JSON.stringify(watchlist)) return prev;
+      return { ...prev, lists: prev.lists.map((l) =>
+        l.id === prev.activeId ? { ...l, symbols: [...watchlist] } : l) };
+    });
+  }, [watchlist]);
   const [watchlistOpen, setWatchlistOpen] = useState(false);
   // Free price alerts: guest + signed-in, persisted locally and synced
   // additively in cloud state. Evaluated in-browser while open (no push).
@@ -707,6 +747,32 @@ export function App() {
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | "unsupported">(
     () => ("Notification" in window ? Notification.permission : "unsupported"));
   useEffect(() => { saveJson("chartedlife.alerts", alerts); }, [alerts]);
+  // v0.31.0 server alerts (beta setup): flag-gated off until a VAPID
+  // public key is configured; tab-open alerts above are unchanged.
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [serverAlertError, setServerAlertError] = useState<string | null>(null);
+  useEffect(() => {
+    if (serverAlertsEnabled) void isPushSubscribed().then(setPushSubscribed);
+  }, []);
+  const serverState = serverAlertUiState({
+    enabled: serverAlertsEnabled,
+    signedIn: cloudUser !== null,
+    supported: typeof window !== "undefined" && pushSupported(),
+    ios: typeof navigator !== "undefined"
+      && isIosDevice(navigator.userAgent, navigator.maxTouchPoints),
+    standalone: typeof window !== "undefined"
+      && isStandaloneDisplay((q) => window.matchMedia(q),
+        (navigator as { standalone?: boolean }).standalone),
+    permission: notifPermission,
+    subscribed: pushSubscribed,
+  });
+  // Mirror eligible alerts while opted in; no-op when flag off.
+  useEffect(() => {
+    if (!serverAlertsEnabled || !cloudUser || !pushSubscribed) return;
+    void syncServerAlerts(cloudUser.id, alerts).then((err) => {
+      if (err) setServerAlertError(err);
+    });
+  }, [alerts, cloudUser, pushSubscribed]);
   // Frankfurter daily FX reference for Pulse (USD/KWD + USD Basket
   // proxy, not DXY). Cached 6h in localStorage; stale cache renders
   // labelled; no cache + fetch failure hides the FX row entirely.
@@ -1006,8 +1072,8 @@ export function App() {
   // unchanged, debounced pushes are suppressed (see signature helper).
   const pushHoldRef = useRef<{ userId: string; signature: string } | null>(null);
   const cloudRevRef = useRef<number | undefined>(undefined);
-  const stateRef = useRef({ watchlist, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState });
-  stateRef.current = { watchlist, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState };
+  const stateRef = useRef({ watchlist, watchlists, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState });
+  stateRef.current = { watchlist, watchlists, style, indicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState };
   // L2: on sign-in, cloud wins if present; first time, import this
   // device — unless this account deleted its cloud data on this
   // device (tombstone), in which case import is suppressed.
@@ -1032,6 +1098,10 @@ export function App() {
         if (cloud && (cloud.watchlist !== undefined || cloud.drawings || cloud.alerts !== undefined)) {
           if (cloud.watchlist !== undefined) {
             setWatchlist(validateWatchlist(cloud.watchlist, DEFAULT_WATCHLIST));
+          }
+          if (cloud.settings?.watchlists !== undefined) {
+            setWatchlists(validateWatchlists(cloud.settings.watchlists,
+              validateWatchlist(cloud.watchlist, DEFAULT_WATCHLIST)));
           }
           if (cloud.drawings) { applyDrawings(cloud.drawings); setDrawings(loadDrawings(symbol)); }
           if (cloud.alerts !== undefined) setAlerts(validateAlerts(cloud.alerts));
@@ -1097,7 +1167,7 @@ export function App() {
           const cur = stateRef.current;
           cloudRevRef.current = await pushCloudState(cloudUser.id, {
             watchlist: cur.watchlist, drawings: collectDrawings(), alerts: cur.alerts,
-            settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang, chartType: cur.chartType, favourites: cur.favourites, layouts: cur.layouts, activeLayoutId: cur.activeLayoutId, grid: cur.grid },
+            settings: { style: cur.style, indicators: instancesToLegacySettings(cur.indicators), indicatorInstances: cur.indicators, showEma: instancesToLegacySettings(cur.indicators).showEma, showRsi: instancesToLegacySettings(cur.indicators).showRsi, showClats: cur.showClats, language: cur.lang, chartType: cur.chartType, favourites: cur.favourites, layouts: cur.layouts, activeLayoutId: cur.activeLayoutId, grid: cur.grid, watchlists: cur.watchlists },
           }, cloudRevRef.current);
           clearCloudDeletedFor(cloudUser.id);
           if (!cancelled) { setSyncStatus("synced"); setSyncMsg(t("importedDevice")); }
@@ -1127,7 +1197,7 @@ export function App() {
   useEffect(() => {
     if (!cloudUser || syncReadyRef.current !== cloudUser.id) return;
     const signature = syncedStateSignature(
-      { watchlist, alerts, style, indicators, showClats, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState });
+      { watchlist, watchlists, alerts, style, indicators, showClats, lang, chartType, favourites, layouts, activeLayoutId, grid: gridState });
     const hold = pushHoldRef.current;
     if (hold?.userId === cloudUser.id && hold.signature === signature) return;
     const timer = setTimeout(() => {
@@ -1140,7 +1210,7 @@ export function App() {
       setSyncStatus("syncing");
       void pushCloudState(cloudUser.id, {
         watchlist, drawings: collectDrawings(), alerts,
-        settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, layouts, activeLayoutId, grid: gridState },
+        settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, layouts, activeLayoutId, grid: gridState, watchlists },
       }, cloudRevRef.current).then((rev) => {
         cloudRevRef.current = rev;
         if (pushHoldRef.current?.userId === cloudUser.id) {
@@ -1152,7 +1222,7 @@ export function App() {
       }).catch((e: unknown) => { setSyncStatus("error"); setSyncMsg(e instanceof SyncConflictError ? t("syncConflict") : t("syncFailed")); });
     }, 1200);
     return () => clearTimeout(timer);
-  }, [cloudUser, watchlist, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, gridState, syncRetryNonce, t]);
+  }, [cloudUser, watchlist, watchlists, drawings, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, gridState, syncRetryNonce, t]);
 
   const retrySync = useCallback(() => {
     // Initial sync failed: allow it to run again. Push failed: the
@@ -1528,6 +1598,14 @@ export function App() {
           return;
         }
         case "delete": {
+          if (selectedIds.length > 1) {
+            window.clearTimeout(undoTimer.current);
+            setUndo({ drawings, selectedId, label: t("drawingDeleted") });
+            undoTimer.current = window.setTimeout(() => setUndo(null), 6000);
+            updateDrawings(deleteDrawings(drawings, selectedIds));
+            setSelectedIds([]); setSelectedId(null);
+            return;
+          }
           if (!selectedId || selectedId.startsWith(CLATS_ID_PREFIX)) return;
           if (drawings.find((d) => d.id === selectedId)?.locked) {
             showNotice(t("lockedUnlockDelete")); return;
@@ -1543,7 +1621,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawings, selectedId, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, updateExtraPane, dockTab, closeDock, closeImport, sortMenuOpen, helpOpen, importOpen, legalDoc, closeLegal, shareOpen, profileOpen, gridMenuOpen, searchOpen, searchExpanded, openPanel, alertsOpen, watchlistOpen, layoutOpen]);
+  }, [drawings, selectedId, selectedIds, updateDrawings, interval, showNotice, t, undo, exitReplay, wideViewport, focusMode, splitActive, activePane, interval2, updateExtraPane, dockTab, closeDock, closeImport, sortMenuOpen, helpOpen, importOpen, legalDoc, closeLegal, shareOpen, profileOpen, gridMenuOpen, searchOpen, searchExpanded, openPanel, alertsOpen, watchlistOpen, layoutOpen]);
 
   // Fetch/refresh the spot catalog when search opens (or landing on a
   // catalog-only pair) and the cache is stale/absent. The ref is an
@@ -1815,13 +1893,13 @@ export function App() {
       app: "ChartedLife Charts", exportedAt: new Date().toISOString(),
       account: cloudUser?.email ?? null, localProfile: profile || null,
       watchlist, drawings: collectDrawings(), alerts, layouts, activeLayoutId,
-      settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, grid: gridState },
+      settings: { style, indicators: legacyIndicators, indicatorInstances: indicators, showEma: legacyIndicators.showEma, showRsi: legacyIndicators.showRsi, showClats, language: lang, chartType, favourites, grid: gridState, watchlists },
     };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url; a.download = "chartedlife-my-data.json"; a.click();
     URL.revokeObjectURL(url);
-  }, [cloudUser, profile, watchlist, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, gridState]);
+  }, [cloudUser, profile, watchlist, watchlists, style, indicators, legacyIndicators, showClats, alerts, lang, chartType, favourites, layouts, activeLayoutId, gridState]);
   const knownImportSymbols = useCallback(() => new Set([
     ...SYMBOLS.map((x) => x.symbol), ...catalog.map((e) => e.symbol),
   ]), [catalog]);
@@ -1986,7 +2064,14 @@ export function App() {
       setDismissedMarks((prev) => { const next = new Set(prev); next.delete(id); return next; });
     }
     setSelectedId(id);
+    setSelectedIds(id && !id.startsWith(CLATS_ID_PREFIX) ? [id] : []);
   }, [selectedId, dismissedMarks]);
+  const deleteSelectedMany = useCallback(() => {
+    if (selectedIds.length === 0) return;
+    offerUndo(t("drawingDeleted"));
+    updateDrawings(deleteDrawings(drawings, selectedIds));
+    setSelectedIds([]); setSelectedId(null);
+  }, [drawings, selectedIds, updateDrawings, offerUndo, t]);
   const dismissMark = useCallback(() => {
     if (selectedId?.startsWith(CLATS_ID_PREFIX))
       setDismissedMarks((prev) => new Set(prev).add(selectedId));
@@ -2224,6 +2309,21 @@ export function App() {
       showNotice(p === "granted" ? t("notifOn") : t("notifOff"));
     }).catch(() => setNotifPermission(Notification.permission));
   }, [showNotice, t]);
+  const enableServer = useCallback(() => {
+    if (!cloudUser) return;
+    setServerAlertError(null);
+    void enableServerAlerts(cloudUser.id, lang).then(async (err) => {
+      if ("Notification" in window) setNotifPermission(Notification.permission);
+      if (err) { setServerAlertError(err); return; }
+      setPushSubscribed(true);
+      const syncErr = await syncServerAlerts(cloudUser.id, alerts);
+      if (syncErr) setServerAlertError(syncErr);
+    });
+  }, [cloudUser, lang, alerts]);
+  const disableServer = useCallback(() => {
+    if (!cloudUser) return;
+    void disableServerAlerts(cloudUser.id).then(() => setPushSubscribed(false));
+  }, [cloudUser]);
 
   // Watchlist sparklines: real last-24 hourly closes, fetched only
   // while the watchlist is open/docked, cached per symbol in-session.
@@ -3700,6 +3800,10 @@ export function App() {
                       : entry.kind === "obv" ? "obvSub"
                       : entry.kind === "avwap" ? "avwapSub"
                       : entry.kind === "vrvp" ? "vrvpSub"
+                      : entry.kind === "vwapbands" ? "vwapBandsSub"
+                      : entry.kind === "rsidiv" ? "rsiDivSub"
+                      : entry.kind === "smc" ? "smcSub"
+                      : entry.kind === "formula" ? "formulaSub"
                       : "macdSub")}</small></span>
                     <Icon name="plus" size={18} />
                   </button>
@@ -3749,13 +3853,13 @@ export function App() {
                 {(inst.kind === "ema" || inst.kind === "sma" || inst.kind === "bollinger" ||
                   inst.kind === "rsi" || inst.kind === "atr" || inst.kind === "stochastic" ||
                   inst.kind === "adx" || inst.kind === "cci" || inst.kind === "williams" ||
-                  inst.kind === "supertrend") && (
+                  inst.kind === "supertrend" || inst.kind === "rsidiv" || inst.kind === "smc") && (
                   <label>{t("period")}<input type="number" min={1} max={inst.kind === "ema" || inst.kind === "sma" ? 500 : 100} inputMode="numeric" dir="ltr"
                     aria-label={`${indicatorInstanceLabel(inst)} ${t("period")}`}
                     value={inst.params.period ?? 14}
                     onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id, { params: { period: Number(e.target.value) } }))} /></label>
                 )}
-                {(inst.kind === "bollinger" || inst.kind === "supertrend") && (
+                {(inst.kind === "bollinger" || inst.kind === "supertrend" || inst.kind === "vwapbands") && (
                   <label>{t("mult")}<input type="number" min={0.1} max={5} step={0.1} inputMode="decimal" dir="ltr"
                     aria-label={`${indicatorInstanceLabel(inst)} ${t("mult")}`}
                     value={inst.params.mult ?? 2}
@@ -3793,6 +3897,15 @@ export function App() {
                         </option>
                       ))}
                     </select>
+                  </label>
+                )}
+                {inst.kind === "formula" && (
+                  <label>{t("formulaExpression")}
+                    <input className="formula-input" dir="ltr" value={inst.params.expression ?? ""}
+                      aria-label={t("formulaExpression")}
+                      onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id,
+                        { params: { expression: e.target.value } }))} />
+                    <small className="toggle-sub">{t("formulaHint")}</small>
                   </label>
                 )}
                 <button type="button" className="mini-btn"
@@ -3912,6 +4025,9 @@ export function App() {
               drawings={drawingsVisible ? drawings : []}
               onDrawingsChange={updateDrawings}
               selectedId={selectedId}
+              selectedIds={selectedIds}
+              onSelectMany={(ids) => { setSelectedIds(ids); setSelectedId(ids[ids.length - 1] ?? null); }}
+              magnet={magnet}
               onSelect={handleSelect}
               indicators={indicators}
               style={style}
@@ -3990,6 +4106,18 @@ export function App() {
                 else createLevelAlert(selectedAlert.price, selected.text || t("alertFromDrawing"));
               } : undefined}
             />
+          )}
+          {selectedIds.length > 1 && (
+            <div className="multi-select-bar" role="status">
+              <span>{t("selectedCount", { n: selectedIds.length })}</span>
+              <button type="button" className="option" onClick={deleteSelectedMany}>
+                {t("deleteSelectedMany", { n: selectedIds.length })}
+              </button>
+              <button type="button" className="option"
+                onClick={() => { setSelectedIds([]); setSelectedId(null); }}>
+                {t("clearSelection")}
+              </button>
+            </div>
           )}
           <div className="toast-stack">
           {undo && (
@@ -4208,6 +4336,14 @@ export function App() {
                     </div>
                   </div>
                 ))}
+                <div className="best-row">
+                  <button type="button" className={magnet ? "option selected" : "option"}
+                    aria-pressed={magnet}
+                    onClick={() => { setMagnet(!magnet); saveJson("chartedlife.magnet", !magnet); showNotice(t(!magnet ? "magnetOn" : "magnetOff")); }}>
+                    <Icon name="magnet" size={16} /> {t("magnet")}
+                  </button>
+                </div>
+                <p className="plan-note">{t("multiSelectHint")}</p>
                 <p className="plan-note">{t("drawingsCapNote")}</p>
                 {objectTree(true)}
                 <div className="sheet-actions">
@@ -4363,6 +4499,7 @@ export function App() {
                 syncCrosshairTime={crosshairSync.source === 1
                   ? null : crosshairTimes[1] ?? null}
                 onCrosshairTime={(time) => reportCrosshair(1, time)}
+                magnet={magnet}
               />
             ) : (
               <div className="empty">
@@ -4401,7 +4538,7 @@ export function App() {
             syncCrosshairTime={crosshairSync.source === i + 2
               ? null : crosshairTimes[i + 2] ?? null}
             onCrosshairTime={(time) => reportCrosshair(i + 2, time)}
-            headLabel={t("paneChart", { n: i + 3 })}
+            headLabel={t("paneChart", { n: i + 3 })} magnet={magnet}
           />
         ))}
         </div>
@@ -4422,6 +4559,36 @@ export function App() {
               {pulseBest && <> · {t("strongest")} <bdi dir="ltr">{pulseBest.info.label}</bdi></>}
               {pulseWorst && pulseWorst.sym !== pulseBest?.sym && <> · {t("weakest")} <bdi dir="ltr">{pulseWorst.info.label}</bdi></>}
               {sessionLabel && <> · {sessionLabel}</>}
+            </div>
+            <div className="watch-lists" role="tablist" aria-label={t("watchlists")}>
+              {watchlists.lists.map((list) => (
+                <button key={list.id} type="button" role="tab"
+                  aria-selected={list.id === watchlists.activeId}
+                  className={list.id === watchlists.activeId ? "watch-list-tab active" : "watch-list-tab"}
+                  onClick={() => setWatchlists((prev) => setActiveWatchlist(prev, list.id))}>
+                  {list.name} ({list.symbols.length})
+                </button>
+              ))}
+            </div>
+            <div className="watch-list-actions">
+              <input value={watchlistNameDraft} maxLength={40}
+                placeholder={t("watchlistName")} aria-label={t("watchlistName")}
+                onChange={(e) => setWatchlistNameDraft(e.target.value)} />
+              <button type="button" className="option" onClick={() => {
+                const next = createWatchlist(watchlists,
+                  watchlistNameDraft.trim() || `${t("watchlist")} ${watchlists.lists.length + 1}`,
+                  crypto.randomUUID());
+                if (!next) { showNotice(t("indicatorLimit")); return; }
+                setWatchlists(next); setWatchlistNameDraft("");
+              }}>{t("newWatchlist")}</button>
+              <button type="button" className="option" disabled={!watchlistNameDraft.trim()}
+                onClick={() => { setWatchlists((prev) =>
+                  renameWatchlist(prev, prev.activeId, watchlistNameDraft.trim()));
+                  setWatchlistNameDraft(""); }}>
+                {t("renameWatchlist")}</button>
+              <button type="button" className="option" disabled={watchlists.lists.length <= 1}
+                onClick={() => setWatchlists((prev) => deleteWatchlist(prev, prev.activeId))}>
+                {t("deleteWatchlist")}</button>
             </div>
             <div className="watch-tools">
               <div className="sort-menu-wrap">
@@ -4504,6 +4671,36 @@ export function App() {
                             stroke={tick && tick.changePct < 0 ? "#ef5350" : "#26a69a"} />
                         </svg>
                       ) : <span className="sparkline spark-empty" aria-hidden="true" />}
+                      <button type="button" className="icon-btn"
+                        aria-label={t("alertFromRow", { label: s2.label })}
+                        title={t("alertFromRow", { label: s2.label })}
+                        onClick={() => {
+                          if (!tick || !(tick.price > 0)) {
+                            showNotice(t("alertQuickNoPrice", { label: s2.label })); return;
+                          }
+                          const alert: PriceAlert = {
+                            id: crypto.randomUUID(), symbol: sym, condition: "cross",
+                            price: tick.price, note: t("alertFromRow", { label: s2.label }),
+                            state: "active", createdAt: Date.now(),
+                          };
+                          setAlerts((prev) => [alert, ...prev]);
+                          showNotice(t("alertQuickSet", {
+                            label: s2.label, price: formatAlertPrice(tick.price) }));
+                        }}>
+                        <Icon name="bell" size={17} />
+                      </button>
+                      {watchlists.lists.length > 1 && (
+                        <select className="watch-move" aria-label={t("moveToList")}
+                          value="" onChange={(e) => {
+                            if (!e.target.value) return;
+                            setWatchlists((prev) => moveSymbolToList(
+                              prev, sym, prev.activeId, e.target.value));
+                          }}>
+                          <option value="">{t("moveToList")}</option>
+                          {watchlists.lists.filter((l) => l.id !== watchlists.activeId)
+                            .map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                        </select>
+                      )}
                       <button
                         className="icon-btn"
                         aria-label={t("removeFromWatchlist", { label: s2.label })}
@@ -4576,6 +4773,10 @@ export function App() {
             onTogglePause={togglePauseAlert}
             onRearm={rearm}
             onRequestNotifications={requestNotifications}
+            serverState={serverState}
+            serverError={serverAlertError}
+            onEnableServerAlerts={enableServer}
+            onDisableServerAlerts={disableServer}
             onClose={() => { if (wideViewport) closeDock(); else setAlertsOpen(false); }}
           />
         )}

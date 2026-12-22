@@ -22,8 +22,8 @@ TradingView ahead on data breadth, Pine/community and server
 alerts. Basic figures checked Dec 2026; plans change. No ads on
 Charts; not a complete TradingView replacement.
 
-## What works today (v0.30.11 beta)
-- PWA (v0.30.11): installable app (manifest + two-tier logo: tier-1 HD rendered header/og/app icons, tier-2 silhouette favicon, theme = tile navy), offline cached shell with honest offline/stale label, update prompt; market data is never cached or shown as live offline.
+## What works today (v0.32.0 beta)
+- PWA: installable app (manifest + two-tier logo: tier-1 HD rendered header/og/app icons, tier-2 silhouette favicon, theme = tile navy), offline cached shell with honest offline/stale label, update prompt; market data is never cached or shown as live offline.
 
 - Live candlestick charts: **40 curated symbols** (BTC, ETH, SOL, XRP,
   DOGE, ADA and other majors, Binance public feed) plus the **full
@@ -71,10 +71,10 @@ Charts; not a complete TradingView replacement.
 - Own canvas chart engine: smooth pan, cursor-anchored wheel zoom,
   midpoint-anchored pinch zoom, +/- zoom buttons, double-tap reset,
   price-axis and time-axis drag scaling, crosshair + OHLC, volume,
-  EMA 20/50, RSI 14, ATR readout. Indicator library (16 kinds,
+  EMA 20/50, RSI 14, ATR readout. Indicator library (20 kinds,
   search-and-add, up to 12 instances): EMA, SMA, Bollinger, VWAP,
   Ichimoku Cloud, Supertrend, RSI, MACD, ATR, Stochastic, ADX, CCI,
-  Williams %R, OBV, Anchored VWAP, Visible Volume Profile (POC/VAH/VAL). Object tree (desktop dock tab, phone tools
+  Williams %R, OBV, Anchored VWAP, Visible Volume Profile (POC/VAH/VAL), VWAP Bands (UTC day), RSI Divergence (confirmed pivots), SMC-lite (BOS/CHoCH + order-block lite, heuristic not advice), Formula lite (EMA/SMA/RSI arithmetic, safe parser, no code execution). Object tree (desktop dock tab, phone tools
   sheet) lists drawings/indicators/alerts with hide/lock/delete.
 - Live candle countdown (legend + price-axis chip), last-price line with
   tick flash, highlighted live candle, "go to realtime" button.
@@ -88,16 +88,16 @@ Charts; not a complete TradingView replacement.
   landing and watchlist add stays gated until it passes; if the
   catalog fetch fails the sheet says so, popular + typed search still
   work, and reopening search retries the fetch) and a
-  toggleable watchlist drawer (live price/24h %, add/remove, persisted).
+  toggleable watchlist drawer (named multi-lists up to 10, move symbol between lists, alert-from-row quick cross alert, live price/24h %, add/remove, persisted + synced).
   No symbol tabs on the chart page.
 - Drawing tools: trendline, ray, extended line, horizontal/vertical
   line, arrow, parallel channel (draggable offset handle), rectangle,
-  ellipse (Shift = circle), triangle, ready-made Fibonacci (drag
+  ellipse (Shift = circle), triangle, arc (3-point curve), ready-made Fibonacci (drag
   swing-to-swing, levels auto-drawn), Fibonacci extension (3-point),
   measure (price/%/bars readout, persistent),
   long/short position (entry/target/stop zones with R:R and % labels
   anchored to the drawing; analysis only, no orders, no profit claim),
-  text. Drag-draw with live preview, auto-return to cursor after placing,
+  text. Magnet mode snaps drawing points to candle OHLC; multi-select via Shift-click, long-press, or Shift-drag box-select with group move/delete. Drag-draw with live preview, auto-return to cursor after placing,
   drag endpoints/body to adjust, anchored to time+price, persisted
   per symbol across timeframes (up to 500 per symbol —
   drawings are never the paywall, never claim unlimited).
@@ -105,7 +105,7 @@ Charts; not a complete TradingView replacement.
   Applies to the next drawing (default persisted) and live to the
   selected drawing; stored per drawing, legacy drawings load with defaults.
 - Dark, mobile-responsive; tool/style rows scroll horizontally on phones.
-- Alerts (tab open only — no server/push alerts): price cross/touch,
+- Alerts (tab open only live today; server push in beta setup, flag-gated off until VAPID + Edge Function deploy + real-device test — see supabase/README-server-alerts.md): price cross/touch,
   %-move, trendline-touch that follows the line's value over time, and
   RSI-cross (custom period/threshold) checked while that symbol's
   chart is open. Indicator settings per instance (periods, source
@@ -182,11 +182,13 @@ DXY has no connected feed yet and the
 UI says so instead of faking data. Feeds may be delayed or interrupted
 (e.g. regional HTTP 451); the UI surfaces that.
 
-## Bundle size (measured, v0.29.0 production build)
+## Bundle size (measured, v0.32.0 production build)
 
-Honest numbers from `npm run build` (vite) on 2026-12-21:
-JS 814.65 kB minified / 241.44 kB gzip, CSS 111.84 kB / 20.25 kB
-gzip, HTML 2.57 kB / 0.93 kB gzip — about 263 kB gzip total.
+Honest numbers from `npm run build` (vite) on 2026-12-22:
+JS 894.27 kB minified / 266.93 kB gzip, CSS 119.21 kB / 21.75 kB
+gzip, HTML 3.79 kB / 1.19 kB gzip — about 290 kB gzip total
+(v0.32.0 measured; `npm run perf` writes PERFORMANCE.json with
+engine compute at 500/2,000/5,000 candles — no browser FPS claim).
 It is a single JS chunk (vite warns >500 kB); code-splitting is
 roadmap work, not done. No runtime FPS/memory claim is made here —
 bundle size is what was measured. Grid panes with identical

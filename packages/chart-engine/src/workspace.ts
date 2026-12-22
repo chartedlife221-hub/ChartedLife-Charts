@@ -678,3 +678,251 @@ export function escapeTopLayer(open: EscapeOpenState): EscapeLayer {
   for (const layer of order) if (open[layer]) return layer;
   return "none";
 }
+
+/* ---- Watchlist multi-list engine (R2a) --------------------------- */
+/**
+ * Multiple named watchlists. Pure + immutable: every operation
+ * returns a fresh state (inputs are never mutated) and re-normalises,
+ * so caps/dedupe/active-id invariants hold even for hand-edited or
+ * synced values. Invariants: 1..MAX_WATCHLISTS lists (never zero),
+ * <=MAX_WATCHLIST_SYMBOLS symbols per list, symbols deduped within a
+ * list (the same symbol may live in several lists), activeId always
+ * points at an existing list.
+ */
+export interface WatchlistList { id: string; name: string; symbols: string[] }
+export interface WatchlistsState { lists: WatchlistList[]; activeId: string }
+/** Generous vs Basic's single list; a sane storage cap, stated honestly. */
+export const MAX_WATCHLISTS = 10;
+/** Per-list symbol cap (matches the legacy single-watchlist cap). */
+export const MAX_WATCHLIST_SYMBOLS = 50;
+export const MAX_WATCHLIST_NAME = 40;
+export const DEFAULT_WATCHLIST_ID = "default";
+export const DEFAULT_WATCHLIST_NAME = "Watchlist";
+
+/** Trim + uppercase; null when not a valid symbol (DXY included). */
+function cleanWatchSymbol(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim().toUpperCase();
+  return SYMBOL_RE.test(s) ? s : null;
+}
+
+/** Valid symbols only, deduped in order, capped per list. */
+function cleanWatchSymbols(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of value) {
+    const s = cleanWatchSymbol(item);
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s);
+    if (out.length >= MAX_WATCHLIST_SYMBOLS) break;
+  }
+  return out;
+}
+
+/** Trimmed, length-capped name; "" when nothing usable remains. */
+function cleanWatchlistName(v: unknown): string {
+  return typeof v === "string" ? v.trim().slice(0, MAX_WATCHLIST_NAME).trimEnd() : "";
+}
+
+function defaultList(symbols: string[]): WatchlistsState {
+  return {
+    lists: [{ id: DEFAULT_WATCHLIST_ID, name: DEFAULT_WATCHLIST_NAME, symbols }],
+    activeId: DEFAULT_WATCHLIST_ID,
+  };
+}
+
+/** Sanitise raw list records: unique ids (missing/duplicate ids are
+ *  regenerated, never dropping a list's symbols), capped counts. */
+function cleanWatchlistLists(raw: unknown[]): WatchlistList[] {
+  const out: WatchlistList[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= MAX_WATCHLISTS) break;
+    if (!isRecord(item)) continue;
+    let id = typeof item.id === "string" ? item.id.trim().slice(0, 80) : "";
+    if (!id || seen.has(id)) {
+      let n = out.length + 1;
+      id = `list-${n}`;
+      while (seen.has(id)) id = `list-${++n}`;
+    }
+    seen.add(id);
+    const name = cleanWatchlistName(item.name) ||
+      (out.length === 0 ? DEFAULT_WATCHLIST_NAME : `List ${out.length + 1}`);
+    out.push({ id, name, symbols: cleanWatchSymbols(item.symbols) });
+  }
+  return out;
+}
+
+/**
+ * Validate/migrate a stored watchlists value:
+ * - legacy `string[]` (pre-multi-list) becomes one default list;
+ *   an empty array is a deliberate empty watchlist and stays empty,
+ *   while a non-empty array with no valid symbols falls back;
+ * - `{ lists, activeId }` (or a bare list-record array) is sanitised
+ *   per list; an unknown/missing activeId resolves to the first list;
+ * - anything else (null, junk, no usable lists) falls back to
+ *   `fallbackSymbols` in one default list. Fallback symbols are
+ *   sanitised the same way, so the result always satisfies the
+ *   invariants above.
+ */
+export function validateWatchlists(
+  value: unknown, fallbackSymbols: readonly string[] = [],
+): WatchlistsState {
+  const fallback = () => defaultList(cleanWatchSymbols([...fallbackSymbols]));
+  if (Array.isArray(value)) {
+    if (value.some(isRecord)) {
+      const lists = cleanWatchlistLists(value);
+      return lists.length > 0 ? { lists, activeId: lists[0]!.id } : fallback();
+    }
+    // Legacy single watchlist.
+    if (value.length === 0) return defaultList([]);
+    const symbols = cleanWatchSymbols(value);
+    return symbols.length > 0 ? defaultList(symbols) : fallback();
+  }
+  if (isRecord(value) && Array.isArray(value.lists)) {
+    const lists = cleanWatchlistLists(value.lists);
+    if (lists.length === 0) return fallback();
+    const activeId = typeof value.activeId === "string" &&
+      lists.some((l) => l.id === value.activeId)
+      ? value.activeId : lists[0]!.id;
+    return { lists, activeId };
+  }
+  return fallback();
+}
+
+/** Normalised deep copy of a typed state (operations start here). */
+const normalizeWatchlists = (state: WatchlistsState): WatchlistsState =>
+  validateWatchlists(state, []);
+
+/** The active list (always exists after normalisation). */
+export function activeWatchlist(state: WatchlistsState): WatchlistList {
+  const s = normalizeWatchlists(state);
+  return s.lists.find((l) => l.id === s.activeId) ?? s.lists[0]!;
+}
+
+/** Copy of the active list's symbols. */
+export function activeWatchlistSymbols(state: WatchlistsState): string[] {
+  return [...activeWatchlist(state).symbols];
+}
+
+/**
+ * Append a new empty list and make it active. Null when the list cap
+ * is reached or the id is empty/already used, so the UI can surface
+ * the cap instead of silently dropping (mirrors createLayout).
+ * An empty name defaults to "List N".
+ */
+export function createWatchlist(
+  state: WatchlistsState, name: string, id: string,
+): WatchlistsState | null {
+  const s = normalizeWatchlists(state);
+  const cleanId = typeof id === "string" ? id.trim().slice(0, 80) : "";
+  if (s.lists.length >= MAX_WATCHLISTS || !cleanId ||
+      s.lists.some((l) => l.id === cleanId)) return null;
+  const list: WatchlistList = {
+    id: cleanId,
+    name: cleanWatchlistName(name) || `List ${s.lists.length + 1}`,
+    symbols: [],
+  };
+  return { lists: [...s.lists, list], activeId: cleanId };
+}
+
+/** Rename a list; empty name or unknown id leaves state unchanged. */
+export function renameWatchlist(
+  state: WatchlistsState, id: string, name: string,
+): WatchlistsState {
+  const s = normalizeWatchlists(state);
+  const clean = cleanWatchlistName(name);
+  if (!clean) return s;
+  return {
+    ...s,
+    lists: s.lists.map((l) => (l.id === id ? { ...l, name: clean } : l)),
+  };
+}
+
+/**
+ * Delete a list. The last remaining list is never deleted and an
+ * unknown id is a no-op. Deleting the active list activates its
+ * next neighbour (or the previous one when it was last).
+ */
+export function deleteWatchlist(
+  state: WatchlistsState, id: string,
+): WatchlistsState {
+  const s = normalizeWatchlists(state);
+  const idx = s.lists.findIndex((l) => l.id === id);
+  if (idx < 0 || s.lists.length <= 1) return s;
+  const lists = s.lists.filter((l) => l.id !== id);
+  const activeId = s.activeId === id
+    ? lists[Math.min(idx, lists.length - 1)]!.id : s.activeId;
+  return { lists, activeId };
+}
+
+/** Switch the active list; unknown id leaves state unchanged. */
+export function setActiveWatchlist(
+  state: WatchlistsState, id: string,
+): WatchlistsState {
+  const s = normalizeWatchlists(state);
+  return s.lists.some((l) => l.id === id) ? { ...s, activeId: id } : s;
+}
+
+/**
+ * Move a symbol between lists: removed from the source, appended to
+ * the destination. No-op when the symbol is invalid, either list is
+ * unknown, source === destination, or the symbol is not in the
+ * source. If the destination already holds it, the source copy is
+ * still removed (dedupe). If the destination is full, nothing moves
+ * — the symbol is never lost from the source.
+ */
+export function moveSymbolToList(
+  state: WatchlistsState, symbol: string, fromId: string, toId: string,
+): WatchlistsState {
+  const s = normalizeWatchlists(state);
+  const sym = cleanWatchSymbol(symbol);
+  if (!sym || fromId === toId) return s;
+  const from = s.lists.find((l) => l.id === fromId);
+  const to = s.lists.find((l) => l.id === toId);
+  if (!from || !to || !from.symbols.includes(sym)) return s;
+  const destHas = to.symbols.includes(sym);
+  if (!destHas && to.symbols.length >= MAX_WATCHLIST_SYMBOLS) return s;
+  return {
+    ...s,
+    lists: s.lists.map((l) => {
+      if (l.id === fromId) return { ...l, symbols: l.symbols.filter((x) => x !== sym) };
+      if (l.id === toId && !destHas) return { ...l, symbols: [...l.symbols, sym] };
+      return l;
+    }),
+  };
+}
+
+/** Add a symbol to the active list; invalid/duplicate/full is a no-op. */
+export function addSymbolToActive(
+  state: WatchlistsState, symbol: string,
+): WatchlistsState {
+  const s = normalizeWatchlists(state);
+  const sym = cleanWatchSymbol(symbol);
+  if (!sym) return s;
+  return {
+    ...s,
+    lists: s.lists.map((l) =>
+      l.id === s.activeId && !l.symbols.includes(sym) &&
+        l.symbols.length < MAX_WATCHLIST_SYMBOLS
+        ? { ...l, symbols: [...l.symbols, sym] } : l),
+  };
+}
+
+/** Toggle a symbol in the active list (add honours the per-list cap). */
+export function toggleSymbolInActive(
+  state: WatchlistsState, symbol: string,
+): WatchlistsState {
+  const s = normalizeWatchlists(state);
+  const sym = cleanWatchSymbol(symbol);
+  if (!sym) return s;
+  if (!activeWatchlistSymbols(s).includes(sym)) return addSymbolToActive(s, sym);
+  return {
+    ...s,
+    lists: s.lists.map((l) =>
+      l.id === s.activeId
+        ? { ...l, symbols: l.symbols.filter((x) => x !== sym) } : l),
+  };
+}

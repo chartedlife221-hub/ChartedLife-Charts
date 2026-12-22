@@ -50,7 +50,7 @@ export function fibLevelLines(a: Anchor, b: Anchor, fib?: FibSettings):
 /** Two-point tools need a real second point; one-point tools place on tap. */
 export const TWO_POINT_KINDS: ReadonlySet<DrawingKind> = new Set([
   "trendline", "rectangle", "fib", "ellipse", "triangle", "arrow", "channel",
-  "longposition", "shortposition", "ray", "extended", "fibext", "measure",
+  "longposition", "shortposition", "ray", "extended", "fibext", "measure", "arc",
 ]);
 
 export const isPositionKind = (kind: DrawingKind): boolean =>
@@ -453,6 +453,180 @@ export function cloneDrawing(d: Drawing, id: string, interval: Interval): Drawin
 }
 
 /**
+ * Arc drawing: a/b are the endpoints, c is the quadratic Bézier
+ * control point. Default control for a freshly drawn (or legacy /
+ * hand-edited, c-less) arc: chord midpoint pushed up in price, so
+ * the curve bulges visibly above the chord (apex sits halfway
+ * between chord midpoint and control). Offset scales with the
+ * price span, with a 1%-of-price floor so a horizontal arc still
+ * curves; a zero-price chord falls back to 1 price unit.
+ */
+export function defaultArcControl(a: Anchor, b: Anchor): Anchor {
+  const midPrice = (a.price + b.price) / 2;
+  const offset = Math.max(Math.abs(b.price - a.price) * 0.5, Math.abs(midPrice) * 0.01) || 1;
+  return { time: (a.time + b.time) / 2, price: midPrice + offset };
+}
+
+/**
+ * Pixel points along the quadratic Bézier A -> B with control C
+ * (drawing anchors a, b, c projected to pixels by the caller).
+ * Returns `segments + 1` points, endpoints exact. `segments` is
+ * floored and clamped to 1..256; non-finite falls back to 32.
+ */
+export function arcPoints(a: Point, b: Point, c: Point, segments = 32): Point[] {
+  const n = Number.isFinite(segments)
+    ? Math.max(1, Math.min(256, Math.floor(segments))) : 32;
+  const pts: Point[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const u = 1 - t;
+    pts.push({
+      x: u * u * a.x + 2 * u * t * c.x + t * t * b.x,
+      y: u * u * a.y + 2 * u * t * c.y + t * t * b.y,
+    });
+  }
+  return pts;
+}
+
+/** Pixel distance from (px, py) to the arc A -> B (control C),
+ *  measured to the sampled polyline — for arc picking. */
+export function distanceToArc(
+  px: number, py: number, a: Point, b: Point, c: Point, segments = 32,
+): number {
+  const pts = arcPoints(a, b, c, segments);
+  let best = Infinity;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const p = pts[i]!, q = pts[i + 1]!;
+    best = Math.min(best, distanceToSegment(px, py, p.x, p.y, q.x, q.y));
+  }
+  return best;
+}
+
+export type MagnetSnapField = "open" | "high" | "low" | "close";
+export interface MagnetSnapResult {
+  anchor: Anchor;
+  snapped: boolean;
+  /** Which OHLC field the price snapped to; absent when not snapped. */
+  field?: MagnetSnapField;
+}
+
+/**
+ * Magnet snap (pure): snap the anchor's PRICE to the nearest OHLC
+ * value of the candle nearest in time to the anchor, when that
+ * value is within `thresholdPrice` (inclusive). Time never moves —
+ * the anchor stays where the user put it horizontally. Omitting
+ * `thresholdPrice` snaps unconditionally (caller gates magnet
+ * on/off); a negative or NaN threshold never snaps. No candles or
+ * a non-finite anchor price returns the anchor unsnapped. Ties:
+ * earliest candle, then open/high/low/close order.
+ */
+export function magnetSnapAnchor(
+  anchor: Anchor,
+  candles: readonly Candle[],
+  thresholdPrice?: number,
+): MagnetSnapResult {
+  const unsnapped: MagnetSnapResult = { anchor: { ...anchor }, snapped: false };
+  if (!Number.isFinite(anchor.price) || !Number.isFinite(anchor.time)) return unsnapped;
+  if (thresholdPrice !== undefined
+    && !(thresholdPrice >= 0)) return unsnapped; // negative / NaN
+  let nearest: Candle | null = null;
+  let nearestDt = Infinity;
+  for (const candle of candles) {
+    if (!Number.isFinite(candle.time)) continue;
+    const dt = Math.abs(candle.time - anchor.time);
+    if (dt < nearestDt) { nearestDt = dt; nearest = candle; }
+  }
+  if (!nearest) return unsnapped;
+  let field: MagnetSnapField | null = null;
+  let price = NaN;
+  let best = Infinity;
+  for (const f of ["open", "high", "low", "close"] as const) {
+    const v = nearest[f];
+    if (!Number.isFinite(v)) continue;
+    const d = Math.abs(v - anchor.price);
+    if (d < best) { best = d; field = f; price = v; }
+  }
+  if (!field || (thresholdPrice !== undefined && best > thresholdPrice)) return unsnapped;
+  return { anchor: { time: anchor.time, price }, snapped: true, field };
+}
+
+/** Multi-select: toggle one id in the selection, preserving order
+ *  (new selections go last, toggling off removes every copy). */
+export function toggleSelectedId(ids: readonly string[], id: string): string[] {
+  return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
+}
+
+/** Marquee bounds in market coordinates; either corner order works. */
+export interface DrawingSelectionBox {
+  timeMin: number;
+  timeMax: number;
+  priceMin: number;
+  priceMax: number;
+}
+
+/**
+ * Drawings with any anchor (a, b, or c) inside the box, bounds
+ * inclusive — a marquee that clips one end of a drawing still
+ * selects it. Hidden drawings are never picked (they are not
+ * rendered); locked drawings CAN be selected (lock only blocks
+ * moving/reshaping/deleting). Non-finite bounds select nothing.
+ */
+export function drawingsInBox(
+  drawings: readonly Drawing[],
+  box: DrawingSelectionBox,
+): Drawing[] {
+  const tLo = Math.min(box.timeMin, box.timeMax);
+  const tHi = Math.max(box.timeMin, box.timeMax);
+  const pLo = Math.min(box.priceMin, box.priceMax);
+  const pHi = Math.max(box.priceMin, box.priceMax);
+  if (![tLo, tHi, pLo, pHi].every(Number.isFinite)) return [];
+  const inside = (a: Anchor): boolean =>
+    a.time >= tLo && a.time <= tHi && a.price >= pLo && a.price <= pHi;
+  return drawings.filter((d) =>
+    !d.hidden && (inside(d.a) || inside(d.b) || (d.c !== undefined && inside(d.c))));
+}
+
+/**
+ * Move every selected drawing by (dt, dp), shifting a/b/c together
+ * so shape is preserved. Locked and hidden drawings never move
+ * (hidden ones are not picked, so a stale id must not shift them
+ * unseen); unselected drawings keep their identity. Pure: inputs
+ * are not mutated. Non-finite dt/dp moves nothing.
+ */
+export function moveDrawings(
+  drawings: readonly Drawing[],
+  ids: readonly string[] | ReadonlySet<string>,
+  dt: number,
+  dp: number,
+): Drawing[] {
+  const selected = ids instanceof Set ? ids : new Set(ids);
+  if (!Number.isFinite(dt) || !Number.isFinite(dp) || (dt === 0 && dp === 0)) {
+    return [...drawings];
+  }
+  const shift = (a: Anchor): Anchor => ({ time: a.time + dt, price: a.price + dp });
+  return drawings.map((d) => {
+    if (!selected.has(d.id) || d.locked || d.hidden) return d;
+    const moved: Drawing = { ...d, a: shift(d.a), b: shift(d.b) };
+    if (d.c) moved.c = shift(d.c);
+    return moved;
+  });
+}
+
+/**
+ * Delete the selected drawings, returning the remaining ones in
+ * order. Locked drawings are kept even when selected (unlock
+ * first); hidden drawings CAN be deleted by explicit id (the
+ * Tools list is how they are managed). Pure.
+ */
+export function deleteDrawings(
+  drawings: readonly Drawing[],
+  ids: readonly string[] | ReadonlySet<string>,
+): Drawing[] {
+  const selected = ids instanceof Set ? ids : new Set(ids);
+  return drawings.filter((d) => !selected.has(d.id) || d.locked);
+}
+
+/**
  * Tap-to-fit range for off-screen CLATS marks (v0.13.0 blocker fix).
  * Only marks near the visible candle range may expand the scale:
  * expansion is clamped to twice the candle span on each side and the
@@ -501,7 +675,7 @@ export function axisWidthPx(widthPx: number): number {
 
 /** Touch pick radius per kind: thin lines need a fat finger target. */
 export function pickThresholdPx(kind: DrawingKind): number {
-  if (kind === "trendline" || kind === "arrow" || kind === "channel" || kind === "fib") return 24;
+  if (kind === "trendline" || kind === "arrow" || kind === "channel" || kind === "fib" || kind === "arc") return 24;
   if (kind === "hline" || kind === "vline") return 20;
   return 14;
 }

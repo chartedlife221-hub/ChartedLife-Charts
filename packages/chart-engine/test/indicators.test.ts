@@ -104,7 +104,7 @@ describe("indicator instances (v0.17.0 library)", () => {
     expect(migrateIndicatorSettings({ ...DEFAULT_INDICATOR_SETTINGS, showEma: false })).toEqual([]);
   });
   it("search filters catalog by name and keyword", () => {
-    expect(searchIndicatorCatalog("").length).toBe(16); // v0.30 catalog
+    expect(searchIndicatorCatalog("").length).toBe(20); // v0.30 catalog
     expect(searchIndicatorCatalog("ema").map((e) => e.kind)).toEqual(["ema"]);
     expect(searchIndicatorCatalog("momentum").map((e) => e.kind))
       .toEqual(["rsi", "stochastic", "cci", "williams"]);

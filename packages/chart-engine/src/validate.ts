@@ -1,3 +1,4 @@
+import { defaultArcControl } from "./geometry.js";
 import {
   DEFAULT_DRAWING_STYLE, DEFAULT_FIB_LEVELS, cloneFibSettings,
   type Anchor,
@@ -22,7 +23,7 @@ const MAX_DRAWINGS = 500;
 const DRAWING_KINDS: ReadonlySet<string> = new Set<DrawingKind>([
   "trendline", "hline", "vline", "rectangle", "fib", "text",
   "ellipse", "triangle", "arrow", "channel", "longposition", "shortposition",
-  "ray", "extended", "fibext", "measure",
+  "ray", "extended", "fibext", "measure", "arc",
 ]);
 const LINE_STYLES: ReadonlySet<string> = new Set<LineStyle>([
   "solid", "dashed", "dotted",
@@ -177,7 +178,10 @@ function validateDrawing(input: unknown): Drawing | null {
   // Drop invisible zero-size two-point drawings left by the old
   // tap-to-place bug; one-point kinds legitimately have a == b.
   if (drawing.kind === "fibext" && !drawing.c) drawing.c = { ...b };
-  const twoPoint = ["trendline","rectangle","fib","ellipse","triangle","arrow","channel","longposition","shortposition","ray","extended","fibext","measure"].includes(drawing.kind);
+  // Arc without a control point (older/hand-edited data): derive the
+  // default midpoint-offset control instead of dropping the drawing.
+  if (drawing.kind === "arc" && !drawing.c) drawing.c = defaultArcControl(a, b);
+  const twoPoint = ["trendline","rectangle","fib","ellipse","triangle","arrow","channel","longposition","shortposition","ray","extended","fibext","measure","arc"].includes(drawing.kind);
   if (twoPoint && a.time === b.time && a.price === b.price) return null;
   return drawing;
 }

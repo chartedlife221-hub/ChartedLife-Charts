@@ -8,7 +8,7 @@ import {
   triangleVertices, yToPrice, zoomView,
   extendedLineSegmentPx, fibExtensionLines, measureReadout,
   ichimokuSeries, supertrendSeries, williamsRSeries, obvSeries,
-  anchoredVwapSeries, volumeProfileVisible, vpLinePrices, renkoCandles, renkoBrickFromPct, baselineSeries, baselineScale, compareSeries, compareVisibleValues, compareScaleTicks, compareTickLabels, candleTimeRemainingMs, type CompareMode,
+  anchoredVwapSeries, volumeProfileVisible, arcPoints, distanceToArc, vwapBandsSeries, rsiDivergenceSeries, smcLite, formulaSeries, formulaParseError, defaultArcControl, magnetSnapAnchor, toggleSelectedId, drawingsInBox, moveDrawings, vpLinePrices, renkoCandles, renkoBrickFromPct, baselineSeries, baselineScale, compareSeries, compareVisibleValues, compareScaleTicks, compareTickLabels, candleTimeRemainingMs, type CompareMode,
   visibleBarsForRange, endOffsetForTime, type RangePresetId,
   timeAxisLabelKind, measureLabelLayout, measurePillHitBox,
   chartContextActions, contextMenuPlacement, crosshairPriceTagY,
@@ -35,6 +35,9 @@ interface Props {
   drawings: Drawing[];
   onDrawingsChange: (d: Drawing[]) => void;
   selectedId: string | null;
+  selectedIds?: string[];
+  onSelectMany?: (ids: string[]) => void;
+  magnet?: boolean | undefined;
   onSelect: (id: string | null) => void;
   indicators: IndicatorInstance[];
   /** Style applied to the next drawing created. */
@@ -123,7 +126,9 @@ type Drag =
       startT: number; alertTap?: boolean }
   | { type: "time-axis"; x: number; view: ChartView }
   | { type: "endpoint"; id: string; which: "a" | "b" | "c" }
-  | { type: "body"; id: string; start: Anchor; orig: Drawing };
+  | { type: "body"; id: string; start: Anchor; orig: Drawing }
+  | { type: "group"; ids: string[]; start: Anchor; orig: Drawing[] }
+  | { type: "box"; x: number; y: number; curX: number; curY: number };
 
 const dateLocale = (lang: Language) => (lang === "ar" ? "ar-KW-u-nu-latn" : undefined);
 /** Grouped thousands everywhere (v0.27.1): axis/crosshair/live/tags
@@ -227,6 +232,8 @@ export function ChartCanvas(p: Props) {
     draftRef.current = d;
     setDraftState(d);
   }, []);
+  const [selectBox, setSelectBox] = useState<{ x: number; y: number; curX: number; curY: number } | null>(null);
+  const longPressRef = useRef<{ timer: number; id: string; x: number; y: number } | null>(null);
   const [manualRange, setManualRange] = useState<{ min: number; max: number } | null>(null);
   // v0.21.1: no pill, no chevrons. Counts go to the CLATS panel only;
   // nothing on-chart can be hit accidentally during analysis.
@@ -344,13 +351,17 @@ export function ChartCanvas(p: Props) {
     return { plotW, plotH, panes, paneH, volH, priceH, start, end, startF, endF, scale, step, volMax, xForIndex, indexForX, axisW: axisWidthPx(size.w), candleMin: min, candleMax: max };
   }, [manualRange, p.candles, p.indicators, plotH, size.w, view]);
 
-  const anchorAt = useCallback((x: number, y: number): Anchor => {
+  const anchorAt = useCallback((x: number, y: number, snap = true): Anchor => {
     const g = geom();
-    return {
+    const raw = {
       time: indexToTime(p.candles, p.interval, g.indexForX(x)),
       price: yToPrice(g.scale, y),
     };
-  }, [geom, p.candles, p.interval]);
+    if (!snap || !p.magnet) return raw;
+    // Magnet: snap price to nearest candle OHLC within ~14px.
+    const threshold = Math.abs(yToPrice(g.scale, y) - yToPrice(g.scale, y + 14));
+    return magnetSnapAnchor(raw, p.candles, threshold).anchor;
+  }, [geom, p.candles, p.interval, p.magnet]);
 
   const xyOf = useCallback((g: ReturnType<typeof geom>, a: Anchor) => ({
     x: g.xForIndex(timeToIndex(p.candles, p.interval, a.time)),
@@ -694,6 +705,19 @@ export function ChartCanvas(p: Props) {
               inst.params.anchor ?? p.candles[Math.max(0, g.start)]?.time ?? 0),
             width: 1.8, alpha: 1,
           }]
+        : inst.kind === "vwapbands" ? (() => {
+            const b = vwapBandsSeries(p.candles, inst.params.mult ?? 1);
+            return [
+              { series: b.upper, width: 1.1, alpha: 0.75 },
+              { series: b.vwap, width: 1.6, alpha: 1 },
+              { series: b.lower, width: 1.1, alpha: 0.75 },
+            ];
+          })()
+        : inst.kind === "formula" ? [{
+            series: formulaSeries(p.candles, inst.params.expression ?? "EMA(close,20)"),
+            width: 1.6, alpha: 1,
+          }]
+        : inst.kind === "smc" ? []
         : inst.kind === "vrvp" ? []
         : [{ series: vwapSeries(p.candles), width: 1.6, alpha: 1 }];
       for (const { series, width, alpha, color } of seriesList) {
@@ -732,13 +756,49 @@ export function ChartCanvas(p: Props) {
       ctx.beginPath(); ctx.arc(x, 14, 4, 0, Math.PI * 2); ctx.fill();
       ctx.fillText(t("avwapAnchor"), x + 7, 17);
     }
+    // SMC-lite (v0.32.0): OB-lite zones + BOS/CHoCH labels, honest
+    // lite heuristic — confirmed swings only, no repaint.
+    for (const inst of p.indicators) {
+      if (!inst.visible || inst.kind !== "smc" || chartType === "baseline") continue;
+      const smc = smcLite(p.candles, inst.params.period ?? 5);
+      for (const zone of smc.orderBlocks.slice(-12)) {
+        if (zone.createdIndex >= g.end || zone.invalidatedIndex !== null &&
+            zone.invalidatedIndex < g.start) continue;
+        const x1 = g.xForIndex(Math.max(g.start, zone.startIndex));
+        const x2 = zone.invalidatedIndex !== null
+          ? g.xForIndex(Math.min(g.end - 1, zone.invalidatedIndex)) : g.plotW;
+        const y1 = priceToY(g.scale, zone.top);
+        const y2 = priceToY(g.scale, zone.bottom);
+        ctx.fillStyle = zone.direction === "bullish"
+          ? "rgba(38,166,154,.14)" : "rgba(239,83,80,.14)";
+        ctx.fillRect(x1, Math.min(y1, y2), Math.max(1, x2 - x1), Math.max(1, Math.abs(y2 - y1)));
+        ctx.fillStyle = zone.direction === "bullish" ? UP : DOWN;
+        ctx.font = "600 10px system-ui, sans-serif";
+        ctx.fillText("OB lite", x1 + 3, Math.min(y1, y2) + 11);
+      }
+      ctx.font = "600 10.5px system-ui, sans-serif";
+      for (const ev of smc.events) {
+        if (ev.index < g.start || ev.index >= g.end) continue;
+        const x = g.xForIndex(ev.index);
+        const y = priceToY(g.scale, ev.level);
+        ctx.strokeStyle = ev.direction === "bullish" ? UP : DOWN;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(Math.min(g.plotW, x + 48), y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = ev.direction === "bullish" ? UP : DOWN;
+        ctx.fillText(ev.kind, x + 3, y - 4);
+      }
+      ctx.font = "11.5px system-ui, sans-serif";
+    }
     ctx.restore(); // end price-pane clip
     // Pane instances stack below volume in list order (cap in geom).
     g.panes.forEach((inst, paneIdx) => {
       const top = g.priceH + g.volH + paneIdx * g.paneH;
-      if (inst.kind === "rsi") {
+      if (inst.kind === "rsi" || inst.kind === "rsidiv") {
         const period = inst.params.period ?? 14;
-        const rsi = rsiSeries(p.candles, period, inst.params.source);
+        const div = inst.kind === "rsidiv"
+          ? rsiDivergenceSeries(p.candles, period) : null;
+        const rsi = div ? div.rsi : rsiSeries(p.candles, period, inst.params.source);
         ctx.strokeStyle = GRID;
         for (const level of [30, 70]) {
           const y = top + g.paneH - (level / 100) * g.paneH;
@@ -755,6 +815,24 @@ export function ChartCanvas(p: Props) {
           if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
         }
         ctx.stroke();
+        if (div) {
+          for (const m of div.markers) {
+            if (m.index < g.start || m.index >= g.end) continue;
+            const x = g.xForIndex(m.index);
+            const y = top + g.paneH - (m.rsi / 100) * g.paneH;
+            ctx.fillStyle = m.type === "bullish" ? UP : DOWN;
+            ctx.beginPath();
+            if (m.type === "bullish") {
+              ctx.moveTo(x, y + 8); ctx.lineTo(x - 5, y + 16); ctx.lineTo(x + 5, y + 16);
+            } else {
+              ctx.moveTo(x, y - 8); ctx.lineTo(x - 5, y - 16); ctx.lineTo(x + 5, y - 16);
+            }
+            ctx.closePath(); ctx.fill();
+            ctx.font = "600 9.5px system-ui, sans-serif";
+            ctx.fillText(m.type === "bullish" ? "DIV+" : "DIV-", x + 6, y + 3);
+            ctx.font = "11.5px system-ui, sans-serif";
+          }
+        }
         ctx.fillStyle = TEXT;
         const rsiLast = [...rsi].reverse().find((v) => v != null);
         ctx.fillText(rsiLast != null ? `${indicatorInstanceLabel(inst)} · ${rsiLast.toFixed(1)}` : indicatorInstanceLabel(inst), 58, top + 14);
@@ -942,7 +1020,7 @@ export function ChartCanvas(p: Props) {
         : d.kind === "trendline" || d.kind === "channel" ? extendSegmentToRight(A, rawB, g.plotW)
         : rawB;
       const clatsLabel = !isDraft && "source" in d && d.source === "clats" ? d.text : undefined;
-      const selected = !isDraft && "id" in d && d.id === p.selectedId;
+      const selected = !isDraft && "id" in d && (d.id === p.selectedId || (p.selectedIds?.includes(d.id) ?? false));
       const st = isDraft ? p.style : drawingStyle(d as Drawing);
       ctx.strokeStyle = st.color;
       ctx.fillStyle = st.color;
@@ -1142,6 +1220,13 @@ export function ChartCanvas(p: Props) {
           x: x1 + 12, y: stopY + (long ? 14 : -4), color: DOWN,
           font: "11.5px system-ui, sans-serif", priority: 4,
         });
+      } else if (d.kind === "arc") {
+        const cAnchor = ("c" in d && d.c) ? d.c : defaultArcControl(d.a, d.b);
+        const C = xyOf(g, cAnchor);
+        const pts = arcPoints(A, B, C, 48);
+        ctx.beginPath();
+        pts.forEach((pt, i) => { if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+        ctx.stroke();
       } else if (d.kind === "rectangle") {
         fillShape(() => { ctx.beginPath(); ctx.rect(Math.min(A.x, B.x), Math.min(A.y, B.y), Math.abs(B.x - A.x), Math.abs(B.y - A.y)); });
       } else if (d.kind === "ellipse") {
@@ -1640,7 +1725,7 @@ export function ChartCanvas(p: Props) {
         const B = xyOf(g, d.b);
         handle(A.x, A.y, d.id === p.selectedId);
         handle(B.x, B.y, d.id === p.selectedId);
-        if ((d.kind === "channel" || d.kind === "fibext" || isPositionKind(d.kind)) && d.c) {
+        if ((d.kind === "channel" || d.kind === "fibext" || d.kind === "arc" || isPositionKind(d.kind)) && d.c) {
           const C = xyOf(g, d.c);
           // Position stop handle sits at entry x, stop price y.
           if (isPositionKind(d.kind)) handle(A.x, C.y, d.id === p.selectedId);
@@ -1656,7 +1741,7 @@ export function ChartCanvas(p: Props) {
       if (isPositionKind(draft.kind)) {
         handle(A.x, priceToY(g.scale, defaultPositionStop(draft.kind, draft.a.price, draft.b.price)), true);
       }
-      if (draft.kind === "fibext" && draft.c) {
+      if ((draft.kind === "fibext" || draft.kind === "arc") && draft.c) {
         const C = xyOf(g, draft.c);
         handle(C.x, C.y, true);
       }
@@ -1689,7 +1774,7 @@ export function ChartCanvas(p: Props) {
         const B = xyOf(g, d.b);
         if (Math.hypot(x - B.x, y - A.y) <= HANDLE_HIT) return { id: d.id, which: "b" };
       }
-      if ((d.kind === "channel" || d.kind === "fibext" || isPositionKind(d.kind)) && d.c) {
+      if ((d.kind === "channel" || d.kind === "fibext" || d.kind === "arc" || isPositionKind(d.kind)) && d.c) {
         const C = xyOf(g, d.c);
         const hx = isPositionKind(d.kind) ? A.x : C.x;
         if (Math.hypot(x - hx, y - C.y) <= HANDLE_HIT) return { id: d.id, which: "c" };
@@ -1831,6 +1916,8 @@ export function ChartCanvas(p: Props) {
                   ...fibExtensionLines(d.a, d.b, d.c ?? d.b).map(({ price }) =>
                     distanceToSegment(x, y, 0, priceToY(g.scale, price),
                       g.plotW, priceToY(g.scale, price))))
+            : d.kind === "arc"
+              ? distanceToArc(x, y, A, B, xyOf(g, d.c ?? defaultArcControl(d.a, d.b)))
             : d.kind === "channel" && d.c
               ? Math.min(distanceToSegment(x, y, A.x, A.y, B.x, B.y),
                   (() => { const { a2, b2 } = channelParallel(d.a, d.b, d.c);
@@ -1960,6 +2047,7 @@ export function ChartCanvas(p: Props) {
         ? { c: { time: dft.a.time, price: defaultPositionStop(dft.kind, dft.a.price, dft.b.price) } }
         : {}),
       ...(dft.kind === "fibext" ? { c: dft.c ?? dft.b } : {}),
+      ...(dft.kind === "arc" ? { c: dft.c ?? defaultArcControl(dft.a, dft.b) } : {}),
     };
     setDraft(null);
     p.onDrawingsChange([...p.drawings, d]);
@@ -2037,7 +2125,7 @@ export function ChartCanvas(p: Props) {
         return;
       }
       if (armed?.awaiting && armed.kind === p.tool) {
-        if (p.tool === "fibext") {
+        if (p.tool === "fibext" || p.tool === "arc") {
           // justArmedThird: this click's own release must not place
           // (v0.28.0 audit: click-click-click silently completed at
           // the second click, ignoring the third).
@@ -2070,7 +2158,40 @@ export function ChartCanvas(p: Props) {
       return;
     }
     const picked = pickDrawing(x, y);
+    // Multi-select (v0.32.0): Shift-click toggles; long-press toggles
+    // on touch; Shift-drag on empty chart box-selects (below).
+    if (picked && picked.source !== "clats" && e.shiftKey && p.onSelectMany) {
+      const base = p.selectedIds?.length ? p.selectedIds
+        : p.selectedId ? [p.selectedId] : [];
+      p.onSelectMany(toggleSelectedId(base, picked.id));
+      dragRef.current = startPan(x, y);
+      return;
+    }
+    if (!picked && e.shiftKey && p.onSelectMany && x <= g.plotW && y <= g.priceH) {
+      dragRef.current = { type: "box", x, y, curX: x, curY: y };
+      setSelectBox({ x, y, curX: x, curY: y });
+      return;
+    }
     if (picked && picked.source !== "clats") {
+      if (p.onSelectMany && e.pointerType === "touch") {
+        const id = picked.id;
+        const timer = window.setTimeout(() => {
+          const base = p.selectedIds?.length ? p.selectedIds
+            : p.selectedId ? [p.selectedId] : [];
+          p.onSelectMany?.(toggleSelectedId(base, id));
+          dragRef.current = null;
+          longPressRef.current = null;
+        }, 550);
+        longPressRef.current = { timer, id, x, y };
+      }
+      // Group drag when grabbing a member of a multi-selection.
+      if (p.selectedIds && p.selectedIds.length > 1 &&
+          p.selectedIds.includes(picked.id) && !picked.locked) {
+        dragRef.current = { type: "group", ids: [...p.selectedIds],
+          start: anchorAt(x, y, false), orig: p.drawings };
+        p.onDraggingChange?.(true);
+        return;
+      }
       // Own drawing: select immediately so body drag works.
       p.onSelect(picked.id);
       if (picked.kind === "hline" && hlineExtentOf(picked) !== "segment") {
@@ -2082,7 +2203,7 @@ export function ChartCanvas(p: Props) {
         // and other body drags remain intentional moves.
         dragRef.current = startPan(x, y);
       } else if (!picked.locked) {
-        dragRef.current = { type: "body", id: picked.id, start: anchorAt(x, y), orig: picked };
+        dragRef.current = { type: "body", id: picked.id, start: anchorAt(x, y, false), orig: picked };
         p.onDraggingChange?.(true);
       } else {
         dragRef.current = startPan(x, y);
@@ -2143,7 +2264,19 @@ export function ChartCanvas(p: Props) {
 
     const drag = dragRef.current;
     if (!drag) return;
-    if (drag.type === "pan") {
+    if (longPressRef.current &&
+        Math.hypot(x - longPressRef.current.x, y - longPressRef.current.y) > 10) {
+      window.clearTimeout(longPressRef.current.timer);
+      longPressRef.current = null;
+    }
+    if (drag.type === "box") {
+      drag.curX = x; drag.curY = y;
+      setSelectBox({ x: drag.x, y: drag.y, curX: x, curY: y });
+    } else if (drag.type === "group") {
+      const cur = anchorAt(x, y, false);
+      p.onDrawingsChange(moveDrawings(drag.orig, drag.ids,
+        cur.time - drag.start.time, cur.price - drag.start.price));
+    } else if (drag.type === "pan") {
       // Free 2D pan: hold the middle of the chart and move it up/down/
       // left/right — content follows the finger in both axes.
       const dx = x - drag.x;
@@ -2194,7 +2327,7 @@ export function ChartCanvas(p: Props) {
         return drag.which === "a" ? { ...d, a: anchor } : { ...d, b: anchor };
       }));
     } else if (drag.type === "body") {
-      const cur = anchorAt(x, y);
+      const cur = anchorAt(x, y, false);
       const kind = drag.orig.kind;
       const dt = kind === "hline" && hlineExtentOf(drag.orig) !== "segment" ? 0 : cur.time - drag.start.time;
       const dp = kind === "vline" ? 0 : cur.price - drag.start.price;
@@ -2227,7 +2360,7 @@ export function ChartCanvas(p: Props) {
     }
     if (curDraft && !curDraft.awaiting) {
       const dragPx = Math.hypot(x - curDraft.startX, y - curDraft.startY);
-      if (curDraft.kind === "fibext" && placementOnRelease(curDraft.kind, dragPx) === "place") {
+      if ((curDraft.kind === "fibext" || curDraft.kind === "arc") && placementOnRelease(curDraft.kind, dragPx) === "place") {
         const anchor = anchorAt(x, y);
         setDraft({ ...curDraft, b: anchor, c: anchor, awaitingThird: true });
       } else if (placementOnRelease(curDraft.kind, dragPx) === "await-end") {
@@ -2245,6 +2378,21 @@ export function ChartCanvas(p: Props) {
 
     const drag = dragRef.current;
     dragRef.current = null;
+    if (longPressRef.current) {
+      window.clearTimeout(longPressRef.current.timer);
+      longPressRef.current = null;
+    }
+    if (drag?.type === "box") {
+      const a1 = anchorAt(drag.x, drag.y, false);
+      const a2 = anchorAt(x, y, false);
+      const found = drawingsInBox(p.drawings, {
+        timeMin: a1.time, timeMax: a2.time, priceMin: a1.price, priceMax: a2.price,
+      }).map((d) => d.id);
+      p.onSelectMany?.(found);
+      setSelectBox(null);
+      p.onDraggingChange?.(false);
+      return;
+    }
     p.onDraggingChange?.(false);
     // Crosshair reappears after a drag without waiting for the next
     // move (v0.27.1 audit defect), fine pointer only.
@@ -2366,6 +2514,8 @@ export function ChartCanvas(p: Props) {
       ? (() => { const s = anchoredVwapSeries(p.candles, i.params.anchor ?? 0);
           const v = [...s].reverse().find((x) => x != null);
           return `${indicatorInstanceLabel(i)}${v != null ? ` · ${fmt(v)}` : ""}`; })()
+      : i.kind === "formula" && formulaParseError(i.params.expression ?? "")
+      ? `${indicatorInstanceLabel(i)} · ${t("formulaInvalid")}`
       : indicatorInstanceLabel(i) }));
   const last = p.candles.at(-1);
   // Zoom controls anchor to the MAIN pane bottom (v0.23.1), above the
@@ -2467,6 +2617,14 @@ export function ChartCanvas(p: Props) {
         onDoubleClick={resetView}
         onContextMenu={onContextMenu}
       />
+      {selectBox && (
+        <div aria-hidden="true" style={{
+          position: "absolute", pointerEvents: "none", zIndex: 5,
+          left: Math.min(selectBox.x, selectBox.curX), top: Math.min(selectBox.y, selectBox.curY),
+          width: Math.abs(selectBox.curX - selectBox.x), height: Math.abs(selectBox.curY - selectBox.y),
+          border: "1px solid rgba(201,162,75,.9)", background: "rgba(201,162,75,.12)",
+        }} />
+      )}
       {ctxMenu && (
         <div
           ref={ctxMenuRef}
@@ -2544,11 +2702,13 @@ export function ChartCanvas(p: Props) {
       )}
       {p.tool !== "cursor" && !textEdit && (
         <div className="draw-hint">
-          {draft?.awaitingThird ? t("hintFibExtThird")
+          {draft?.awaitingThird ? (draft.kind === "arc" ? t("hintArcThird") : t("hintFibExtThird"))
             : draft?.awaiting ? t(finePointer ? "hintAwaitingClick" : "hintAwaiting")
             : draft ? t("hintDragEnd")
             : p.tool === "hline" || p.tool === "vline" || p.tool === "text"
               ? t(finePointer ? "hintClickPlace" : "hintTapPlace")
+              : p.tool === "arc"
+                ? t("hintArc")
               : p.tool === "fibext"
                 ? t("hintFibExt")
                 : p.tool === "fib"

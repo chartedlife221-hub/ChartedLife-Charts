@@ -29,17 +29,17 @@ const TRUST_KEYS: StringKey[] = [
 
 describe("v0.30.4 comparison + trust", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.11");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.11");
-    expect(readme).toContain("v0.30.11 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.32.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.32.0");
+    expect(readme).toContain("v0.32.0 beta");
     expect(changelog).toContain("## v0.30.4");
     expect(changelog).toContain("## v0.30.3");
   });
 
-  it("actual counts: 16 drawing kinds, 16 indicator kinds, 12 instances", () => {
+  it("actual counts: 17 drawing kinds, 20 indicator kinds, 12 instances", () => {
     const kindBlock = types.split("export type DrawingKind =")[1]!.split(";")[0]!;
-    expect(kindBlock.match(/"[a-z]+"/g)).toHaveLength(16);
-    expect(INDICATOR_CATALOG).toHaveLength(16);
+    expect(kindBlock.match(/"[a-z]+"/g)).toHaveLength(17);
+    expect(INDICATOR_CATALOG).toHaveLength(20);
     expect(MAX_INDICATOR_INSTANCES).toBe(12);
     expect(INDICATOR_CATALOG.some((e) => e.kind === "vrvp")).toBe(true);
     expect(INDICATOR_CATALOG.some((e) => e.kind === "avwap")).toBe(true);
@@ -68,7 +68,7 @@ describe("v0.30.4 comparison + trust", () => {
     expect(t("trustAlerts")).toContain("not live yet");
     expect(t("trustDrawings")).toContain("500");
     expect(t("trustDrawings")).toContain("never the paywall");
-    expect(t("trustDrawings")).toContain("16 drawing tools");
+    expect(t("trustDrawings")).toContain("17 drawing tools");
     expect(t("trustAccount")).toContain("Export");
     expect(t("trustAccount")).toContain("delete your synced cloud data");
     expect(t("trustBeta")).toContain("not a free-forever promise");
@@ -77,7 +77,7 @@ describe("v0.30.4 comparison + trust", () => {
     expect(t("trustCompareNote")).toContain("plans change");
     expect(t("trustCompareNote")).toContain("not a complete TradingView replacement");
     expect(t("trustRowAds")).toContain("No ads on Charts");
-    expect(t("trustRowIndicators")).toContain("12 instances from 16 kinds");
+    expect(t("trustRowIndicators")).toContain("12 instances from 20 kinds");
     expect(t("trustRowVolumeProfile")).toContain("Both free");
     expect(t("trustRowData")).toContain("Spot gold (XAUUSD), DXY");
     expect(t("trustRowPine")).toContain("Huge library");

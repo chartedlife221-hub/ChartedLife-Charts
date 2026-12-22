@@ -8,9 +8,9 @@ const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf
 const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8");
 describe("v0.30.2 focused repair wiring (version superseded)", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.11");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.11");
-    expect(readme).toContain("v0.30.11 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.32.0");
+    expect(makeT("ar")("appVersion")).toContain("v0.32.0");
+    expect(readme).toContain("v0.32.0 beta");
     expect(changelog).toContain("## v0.30.3");
   });
   it("VP single source, compare ticks in plot, baseline zero", () => {

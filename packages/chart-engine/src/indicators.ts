@@ -292,6 +292,44 @@ export function vwapSeries(candles: readonly Candle[]): (number | null)[] {
   return out;
 }
 
+export interface VwapBandsSeries {
+  vwap: (number | null)[]; upper: (number | null)[]; lower: (number | null)[];
+}
+/** VWAP Bands(mult): UTC-day VWAP (same anchor/typical price as
+ *  vwapSeries) +/- mult * volume-weighted population standard
+ *  deviation of typical price around that VWAP, accumulated within
+ *  the same UTC day. Null while cumulative (positive) volume is zero.
+ *  Slice-only: value i depends only on candles[0..i] of its UTC day. */
+export function vwapBandsSeries(candles: readonly Candle[], mult = 1): VwapBandsSeries {
+  if (!Number.isFinite(mult) || mult < 0) throw new Error("VWAP Bands mult must be >= 0");
+  const n = candles.length;
+  const vwap: (number | null)[] = new Array(n).fill(null);
+  const upper: (number | null)[] = new Array(n).fill(null);
+  const lower: (number | null)[] = new Array(n).fill(null);
+  let day = -1; let pv = 0; let pv2 = 0; let vol = 0;
+  for (let i = 0; i < n; i++) {
+    const c = candles[i]!;
+    const d = Math.floor(c.time / 86_400_000);
+    if (d !== day) { day = d; pv = 0; pv2 = 0; vol = 0; }
+    const typical = (c.high + c.low + c.close) / 3;
+    const v = Number.isFinite(c.volume) && c.volume > 0 && Number.isFinite(typical)
+      ? c.volume : 0;
+    pv += typical * v;
+    pv2 += typical * typical * v;
+    vol += v;
+    if (vol > 0) {
+      const mean = pv / vol;
+      // E[x^2] - E[x]^2; clamp float dust below zero.
+      const variance = Math.max(0, pv2 / vol - mean * mean);
+      const sd = Math.sqrt(variance);
+      vwap[i] = mean;
+      upper[i] = mean + mult * sd;
+      lower[i] = mean - mult * sd;
+    }
+  }
+  return { vwap, upper, lower };
+}
+
 export interface IchimokuSeries {
   tenkan: (number | null)[]; kijun: (number | null)[];
   senkouA: (number | null)[]; senkouB: (number | null)[];
@@ -416,6 +454,485 @@ export function obvSeries(candles: readonly Candle[]): (number | null)[] {
   return out;
 }
 
+/** ---- RSI divergence, SMC-lite, Formula (R2A additions) ------------- */
+
+interface Pivot { index: number; price: number; kind: "high" | "low" }
+/** Strict pivots: a low (high) strictly below (above) the `lookback`
+ *  bars on EACH side. A pivot at i is therefore only knowable at bar
+ *  i + lookback (its confirmation bar) — callers must not surface it
+ *  earlier. Ties are not pivots, so plateaus yield no marker. */
+function strictPivots(candles: readonly Candle[], lookback: number): Pivot[] {
+  const out: Pivot[] = [];
+  for (let i = lookback; i + lookback < candles.length; i++) {
+    const c = candles[i]!;
+    let isLow = true; let isHigh = true;
+    for (let j = i - lookback; j <= i + lookback; j++) {
+      if (j === i) continue;
+      if (!(c.low < candles[j]!.low)) isLow = false;
+      if (!(c.high > candles[j]!.high)) isHigh = false;
+    }
+    if (isLow) out.push({ index: i, price: c.low, kind: "low" });
+    if (isHigh) out.push({ index: i, price: c.high, kind: "high" });
+  }
+  return out;
+}
+const requirePositiveInt = (v: number, what: string): void => {
+  if (!Number.isInteger(v) || v < 1) throw new Error(`${what} must be an integer >= 1`);
+};
+
+export interface RsiDivergenceMarker {
+  /** Pivot bar the marker is anchored to (drawing position). */
+  index: number; time: number;
+  type: "bullish" | "bearish";
+  /** Pivot price (low for bullish, high for bearish) and RSI there. */
+  price: number; rsi: number;
+  priorIndex: number; priorPrice: number; priorRsi: number;
+  /** First bar at which this marker is knowable: index + pivot
+   *  lookback. Renderers/replay must not show it before this bar. */
+  confirmedIndex: number; confirmedTime: number;
+}
+/** RSI divergence markers between consecutive same-kind strict price
+ *  pivots (`pivotLookback` bars each side, default 5): bullish = lower
+ *  pivot low with higher RSI, bearish = higher pivot high with lower
+ *  RSI. No future leak beyond pivot confirmation: a marker anchored
+ *  at pivot i is emitted only when the passed slice includes bar
+ *  i + pivotLookback, and prefix slices return exactly the markers
+ *  whose confirmedIndex lies inside the prefix, unchanged. The RSI
+ *  value read at a pivot depends only on bars up to that pivot. */
+export function rsiDivergenceMarkers(
+  candles: readonly Candle[], period = 14, pivotLookback = 5,
+): RsiDivergenceMarker[] {
+  requirePositiveInt(period, "RSI period");
+  requirePositiveInt(pivotLookback, "Pivot lookback");
+  const rsi = rsiSeries(candles, period);
+  const markers: RsiDivergenceMarker[] = [];
+  let priorLow: (Pivot & { rsi: number }) | null = null;
+  let priorHigh: (Pivot & { rsi: number }) | null = null;
+  for (const pivot of strictPivots(candles, pivotLookback)) {
+    const value = rsi[pivot.index];
+    if (value == null) continue;
+    const confirmedIndex = pivot.index + pivotLookback;
+    if (pivot.kind === "low") {
+      if (priorLow && pivot.price < priorLow.price && value > priorLow.rsi) {
+        markers.push({
+          index: pivot.index, time: candles[pivot.index]!.time, type: "bullish",
+          price: pivot.price, rsi: value,
+          priorIndex: priorLow.index, priorPrice: priorLow.price, priorRsi: priorLow.rsi,
+          confirmedIndex, confirmedTime: candles[confirmedIndex]!.time,
+        });
+      }
+      priorLow = { ...pivot, rsi: value };
+    } else {
+      if (priorHigh && pivot.price > priorHigh.price && value < priorHigh.rsi) {
+        markers.push({
+          index: pivot.index, time: candles[pivot.index]!.time, type: "bearish",
+          price: pivot.price, rsi: value,
+          priorIndex: priorHigh.index, priorPrice: priorHigh.price, priorRsi: priorHigh.rsi,
+          confirmedIndex, confirmedTime: candles[confirmedIndex]!.time,
+        });
+      }
+      priorHigh = { ...pivot, rsi: value };
+    }
+  }
+  return markers;
+}
+export interface RsiDivergenceSeries {
+  rsi: (number | null)[]; markers: RsiDivergenceMarker[];
+}
+/** Pane payload for the rsidiv kind: RSI line + divergence markers. */
+export function rsiDivergenceSeries(
+  candles: readonly Candle[], period = 14, pivotLookback = 5,
+): RsiDivergenceSeries {
+  return { rsi: rsiSeries(candles, period), markers: rsiDivergenceMarkers(candles, period, pivotLookback) };
+}
+
+export interface SmcSwing {
+  index: number; time: number; kind: "high" | "low"; price: number;
+  confirmedIndex: number; confirmedTime: number;
+}
+export interface SmcEvent {
+  index: number; time: number;
+  kind: "BOS" | "CHoCH"; direction: "bullish" | "bearish";
+  /** Broken swing level and the swing it came from. */
+  level: number; swingIndex: number; swingConfirmedIndex: number;
+}
+export interface SmcOrderBlock {
+  direction: "bullish" | "bearish";
+  top: number; bottom: number;
+  /** Bar whose high/low form the zone, and the break bar that
+   *  created it. The zone is knowable only from createdIndex. */
+  startIndex: number; startTime: number;
+  createdIndex: number; createdTime: number;
+  /** First later bar trading back into the zone / closing through
+   *  its far side, within the passed slice; null if not (yet). */
+  mitigatedIndex: number | null; invalidatedIndex: number | null;
+}
+export interface SmcLiteResult {
+  swings: SmcSwing[]; events: SmcEvent[]; orderBlocks: SmcOrderBlock[];
+}
+/** SMC-lite (honest lite semantics — a heuristic overlay, not proof
+ *  of institutional order flow): strict swing pivots (`swing` bars
+ *  each side, default 5) become usable only at their confirmation
+ *  bar; a close through the latest confirmed swing high/low is a
+ *  break — BOS when it continues (or first establishes) the trend,
+ *  CHoCH when it breaks against it. Each swing level breaks at most
+ *  once. The order-block zone for a break is the last opposite-colour
+ *  candle between the broken swing and the break bar (search capped
+ *  at 50 bars back); no such candle, no zone. No liquidity sweeps,
+ *  fair-value gaps, premium/discount or inducement logic.
+ *  Slice-safe: swings/events/zones are created only from bars up to
+ *  their confirmation/creation bar and never repaint; a prefix slice
+ *  returns exactly the items created inside it, with mitigated /
+ *  invalidated fields filling in only once those bars are included. */
+export function smcLite(candles: readonly Candle[], swing = 5): SmcLiteResult {
+  requirePositiveInt(swing, "SMC swing");
+  const pivots = strictPivots(candles, swing);
+  const swings: SmcSwing[] = pivots.map((p) => ({
+    index: p.index, time: candles[p.index]!.time, kind: p.kind, price: p.price,
+    confirmedIndex: p.index + swing, confirmedTime: candles[p.index + swing]!.time,
+  }));
+  const confirmingAt = new Map<number, SmcSwing[]>();
+  for (const s of swings) {
+    const list = confirmingAt.get(s.confirmedIndex) ?? [];
+    list.push(s);
+    confirmingAt.set(s.confirmedIndex, list);
+  }
+  const events: SmcEvent[] = [];
+  const orderBlocks: SmcOrderBlock[] = [];
+  let lastHigh: SmcSwing | null = null;
+  let lastLow: SmcSwing | null = null;
+  let trend: "up" | "down" | null = null;
+  for (let i = 0; i < candles.length; i++) {
+    for (const s of confirmingAt.get(i) ?? []) {
+      if (s.kind === "high") lastHigh = s; else lastLow = s;
+    }
+    const close = candles[i]!.close;
+    let broken: SmcSwing | null = null;
+    let direction: "bullish" | "bearish" | null = null;
+    if (lastHigh && close > lastHigh.price) { broken = lastHigh; direction = "bullish"; }
+    else if (lastLow && close < lastLow.price) { broken = lastLow; direction = "bearish"; }
+    if (!broken || !direction) continue;
+    const against = (direction === "bullish" && trend === "down")
+      || (direction === "bearish" && trend === "up");
+    events.push({
+      index: i, time: candles[i]!.time,
+      kind: against ? "CHoCH" : "BOS", direction,
+      level: broken.price, swingIndex: broken.index,
+      swingConfirmedIndex: broken.confirmedIndex,
+    });
+    trend = direction === "bullish" ? "up" : "down";
+    if (direction === "bullish") lastHigh = null; else lastLow = null;
+    // Order-block lite: last opposite-colour candle before the break.
+    const floor = Math.max(broken.index, i - 50);
+    for (let j = i - 1; j >= floor; j--) {
+      const c = candles[j]!;
+      const opposite = direction === "bullish" ? c.close < c.open : c.close > c.open;
+      if (!opposite) continue;
+      orderBlocks.push({
+        direction, top: c.high, bottom: c.low,
+        startIndex: j, startTime: c.time,
+        createdIndex: i, createdTime: candles[i]!.time,
+        mitigatedIndex: null, invalidatedIndex: null,
+      });
+      break;
+    }
+  }
+  for (const zone of orderBlocks) {
+    for (let i = zone.createdIndex + 1; i < candles.length; i++) {
+      const c = candles[i]!;
+      if (zone.mitigatedIndex === null
+        && (zone.direction === "bullish" ? c.low <= zone.top : c.high >= zone.bottom)) {
+        zone.mitigatedIndex = i;
+      }
+      if (zone.direction === "bullish" ? c.close < zone.bottom : c.close > zone.top) {
+        zone.invalidatedIndex = i;
+        break;
+      }
+    }
+  }
+  return { swings, events, orderBlocks };
+}
+
+/** Default formula: price-scale, so the overlay sits on the candles. */
+export const DEFAULT_FORMULA_EXPRESSION = "EMA(close,20)";
+export const FORMULA_EXPRESSION_MAX_LENGTH = 200;
+const FORMULA_MAX_DEPTH = 32;
+const FORMULA_SOURCES = ["open", "high", "low", "close", "volume"] as const;
+type FormulaSource = (typeof FORMULA_SOURCES)[number];
+type FormulaNode =
+  | { type: "number"; value: number }
+  | { type: "source"; source: FormulaSource }
+  | { type: "call"; fn: "EMA" | "SMA" | "RSI"; source: FormulaSource; period: number }
+  | { type: "unary"; op: "+" | "-"; arg: FormulaNode }
+  | { type: "binary"; op: "+" | "-" | "*" | "/"; left: FormulaNode; right: FormulaNode };
+
+/** Safe recursive-descent formula parser — no eval/Function, no
+ *  property access, no identifiers beyond open/high/low/close/volume
+ *  and EMA/SMA/RSI(source,period). Grammar: + - * / parentheses,
+ *  unary +/-, decimal numbers. Anything else is a parse error. */
+function parseFormula(expression: string): FormulaNode {
+  if (expression.length > FORMULA_EXPRESSION_MAX_LENGTH) {
+    throw new Error(`Expression exceeds ${FORMULA_EXPRESSION_MAX_LENGTH} characters`);
+  }
+  if (!/^[A-Za-z0-9_+\-*/(),. \t]*$/.test(expression)) {
+    throw new Error("Expression contains unsupported characters");
+  }
+  let pos = 0;
+  const peek = (): string => expression[pos] ?? "";
+  const skipWs = (): void => { while (peek() === " " || peek() === "\t") pos++; };
+  const fail = (msg: string): never => { throw new Error(`${msg} at position ${pos}`); };
+
+  function parseExpr(depth: number): FormulaNode {
+    let left = parseTerm(depth);
+    for (;;) {
+      skipWs();
+      const op = peek();
+      if (op !== "+" && op !== "-") return left;
+      pos++;
+      left = { type: "binary", op, left, right: parseTerm(depth) };
+    }
+  }
+  function parseTerm(depth: number): FormulaNode {
+    let left = parseUnary(depth);
+    for (;;) {
+      skipWs();
+      const op = peek();
+      if (op !== "*" && op !== "/") return left;
+      pos++;
+      left = { type: "binary", op, left, right: parseUnary(depth) };
+    }
+  }
+  function parseUnary(depth: number): FormulaNode {
+    if (depth > FORMULA_MAX_DEPTH) fail("Expression nested too deeply");
+    skipWs();
+    const op = peek();
+    if (op === "+" || op === "-") {
+      pos++;
+      return { type: "unary", op, arg: parseUnary(depth + 1) };
+    }
+    return parsePrimary(depth);
+  }
+  function parseIdent(): string {
+    skipWs();
+    const match = /^[A-Za-z][A-Za-z0-9_]*/.exec(expression.slice(pos));
+    if (!match) fail("Expected a value");
+    pos += match![0].length;
+    return match![0];
+  }
+  function parsePrimary(depth: number): FormulaNode {
+    if (depth > FORMULA_MAX_DEPTH) fail("Expression nested too deeply");
+    skipWs();
+    const ch = peek();
+    if (ch === "(") {
+      pos++;
+      const inner = parseExpr(depth + 1);
+      skipWs();
+      if (peek() !== ")") fail("Expected )");
+      pos++;
+      return inner;
+    }
+    if (/[0-9.]/.test(ch)) {
+      const match = /^(?:\d+(?:\.\d+)?|\.\d+)/.exec(expression.slice(pos));
+      if (!match) fail("Invalid number");
+      pos += match![0].length;
+      const value = Number(match![0]);
+      if (!Number.isFinite(value)) fail("Invalid number");
+      return { type: "number", value };
+    }
+    if (/[A-Za-z]/.test(ch)) {
+      const ident = parseIdent();
+      const upper = ident.toUpperCase();
+      if (upper === "EMA" || upper === "SMA" || upper === "RSI") {
+        skipWs();
+        if (peek() !== "(") fail(`Expected ( after ${upper}`);
+        pos++;
+        const sourceName = parseIdent().toLowerCase();
+        if (!(FORMULA_SOURCES as readonly string[]).includes(sourceName)) {
+          fail(`${upper} source must be open/high/low/close/volume`);
+        }
+        skipWs();
+        if (peek() !== ",") fail(`Expected , in ${upper}(source,period)`);
+        pos++;
+        skipWs();
+        const periodMatch = /^\d+/.exec(expression.slice(pos));
+        if (!periodMatch) fail(`${upper} period must be a positive integer`);
+        pos += periodMatch![0].length;
+        const period = Number(periodMatch![0]);
+        if (!Number.isInteger(period) || period < 1 || period > 500) {
+          fail(`${upper} period must be 1..500`);
+        }
+        skipWs();
+        if (peek() !== ")") fail(`Expected ) to close ${upper}(`);
+        pos++;
+        return { type: "call", fn: upper, source: sourceName as FormulaSource, period };
+      }
+      const lower = ident.toLowerCase();
+      if ((FORMULA_SOURCES as readonly string[]).includes(lower)) {
+        return { type: "source", source: lower as FormulaSource };
+      }
+      fail(`Unknown name "${ident}"`);
+    }
+    return fail(ch === "" ? "Unexpected end of expression" : `Unexpected "${ch}"`);
+  }
+
+  skipWs();
+  if (pos >= expression.length) fail("Expression is empty");
+  const node = parseExpr(0);
+  skipWs();
+  if (pos < expression.length) fail(`Unexpected "${peek()}"`);
+  return node;
+}
+
+/** Parse error for a formula expression, or null when it is valid.
+ *  Non-strings and empty/oversized/unsupported-character input error. */
+export function formulaParseError(expression: unknown): string | null {
+  if (typeof expression !== "string") return "Expression must be text";
+  try {
+    parseFormula(expression);
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : "Invalid expression";
+  }
+}
+
+/** Stored-expression sanitizer: trims, and falls back to the default
+ *  when empty, oversized or carrying unsupported characters. A
+ *  well-formed-character but unparseable expression is kept as-is so
+ *  the UI can surface formulaParseError instead of silently swapping
+ *  the user's formula; formulaSeries yields nulls for it. */
+function sanitizeFormulaExpression(value: unknown): string {
+  if (typeof value !== "string") return DEFAULT_FORMULA_EXPRESSION;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > FORMULA_EXPRESSION_MAX_LENGTH
+    || !/^[A-Za-z0-9_+\-*/(),. \t]+$/.test(trimmed)) {
+    return DEFAULT_FORMULA_EXPRESSION;
+  }
+  return trimmed;
+}
+
+function formulaSourceValues(candles: readonly Candle[], source: FormulaSource): (number | null)[] {
+  return candles.map((c) => {
+    const v = c[source];
+    return Number.isFinite(v) ? v : null;
+  });
+}
+/** EMA/SMA/Wilder-RSI over a value series (volume included, unlike
+ *  IndicatorSource), same seeding/null rules as emaSeries/smaSeries/
+ *  rsiSeries: null until seeded, and a null input breaks seeding
+ *  runs (non-finite candle fields are the only null inputs). */
+function formulaCallSeries(
+  values: readonly (number | null)[], fn: "EMA" | "SMA" | "RSI", period: number,
+): (number | null)[] {
+  const n = values.length;
+  const out: (number | null)[] = new Array(n).fill(null);
+  if (fn === "SMA") {
+    let sum = 0; let seen = 0;
+    for (let i = 0; i < n; i++) {
+      const v = values[i];
+      if (v == null) { sum = 0; seen = 0; continue; }
+      sum += v; seen++;
+      if (seen > period) sum -= values[i - period]!;
+      if (seen >= period) out[i] = sum / period;
+    }
+    return out;
+  }
+  if (fn === "EMA") {
+    const k = 2 / (period + 1);
+    let seed = 0; let seen = 0; let ema: number | null = null;
+    for (let i = 0; i < n; i++) {
+      const v = values[i];
+      if (v == null) { seed = 0; seen = 0; ema = null; continue; }
+      if (ema === null) {
+        seed += v; seen++;
+        if (seen === period) { ema = seed / period; out[i] = ema; }
+      } else {
+        ema = v * k + ema * (1 - k);
+        out[i] = ema;
+      }
+    }
+    return out;
+  }
+  // Wilder RSI, seeded from the first `period` consecutive changes.
+  let gain = 0; let loss = 0; let changes = 0;
+  let avgGain: number | null = null; let avgLoss = 0;
+  for (let i = 1; i < n; i++) {
+    const prev = values[i - 1]; const v = values[i];
+    if (prev == null || v == null) {
+      gain = 0; loss = 0; changes = 0; avgGain = null;
+      continue;
+    }
+    const d = v - prev;
+    if (avgGain === null) {
+      if (d > 0) gain += d; else loss -= d;
+      changes++;
+      if (changes === period) {
+        avgGain = gain / period; avgLoss = loss / period;
+        out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+      }
+    } else {
+      avgGain = (avgGain * (period - 1) + Math.max(d, 0)) / period;
+      avgLoss = (avgLoss * (period - 1) + Math.max(-d, 0)) / period;
+      out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    }
+  }
+  return out;
+}
+function evalFormulaNode(
+  node: FormulaNode, candles: readonly Candle[],
+  cache: Map<string, (number | null)[]>,
+): (number | null)[] {
+  const n = candles.length;
+  switch (node.type) {
+    case "number":
+      return new Array(n).fill(node.value);
+    case "source": {
+      const key = node.source;
+      if (!cache.has(key)) cache.set(key, formulaSourceValues(candles, node.source));
+      return cache.get(key)!;
+    }
+    case "call": {
+      const key = `${node.fn}(${node.source},${node.period})`;
+      if (!cache.has(key)) {
+        cache.set(key, formulaCallSeries(
+          formulaSourceValues(candles, node.source), node.fn, node.period));
+      }
+      return cache.get(key)!;
+    }
+    case "unary": {
+      const arg = evalFormulaNode(node.arg, candles, cache);
+      return arg.map((v) => v == null ? null : node.op === "-" ? -v : v);
+    }
+    case "binary": {
+      const left = evalFormulaNode(node.left, candles, cache);
+      const right = evalFormulaNode(node.right, candles, cache);
+      return left.map((a, i) => {
+        const b = right[i];
+        if (a == null || b == null) return null;
+        const v = node.op === "+" ? a + b
+          : node.op === "-" ? a - b
+          : node.op === "*" ? a * b
+          : b === 0 ? null : a / b;
+        return v !== null && Number.isFinite(v) ? v : null;
+      });
+    }
+  }
+}
+/** Formula overlay series. Invalid expression -> all-null series of
+ *  candle length (use formulaParseError for the reason); division by
+ *  zero and non-finite results are null per bar, and nulls (unseeded
+ *  EMA/SMA/RSI) propagate through arithmetic. Slice-only. */
+export function formulaSeries(
+  candles: readonly Candle[], expression: string = DEFAULT_FORMULA_EXPRESSION,
+): (number | null)[] {
+  let node: FormulaNode;
+  try {
+    node = parseFormula(expression);
+  } catch {
+    return new Array(candles.length).fill(null);
+  }
+  return evalFormulaNode(node, candles, new Map());
+}
+
 /** ---- Indicator instances (v0.17.0 library model) --------------------
  * Indicators are added from a searchable catalog as instances, not
  * on/off switches: the catalog scales to many indicators, duplicates
@@ -423,8 +940,9 @@ export function obvSeries(candles: readonly Candle[]): (number | null)[] {
  * params/visibility/color. Legacy IndicatorSettings migrate to
  * instances and are still derived back for old sync clients. */
 export type IndicatorKind = "ema" | "sma" | "bollinger" | "vwap" | "rsi" | "macd" | "atr" | "stochastic" | "adx"
-  | "ichimoku" | "supertrend" | "cci" | "williams" | "obv" | "avwap" | "vrvp";
-export interface IndicatorParams { period?: number; fast?: number; slow?: number; signal?: number; mult?: number; smooth?: number; source?: IndicatorSource; anchor?: number }
+  | "ichimoku" | "supertrend" | "cci" | "williams" | "obv" | "avwap" | "vrvp"
+  | "vwapbands" | "rsidiv" | "smc" | "formula";
+export interface IndicatorParams { period?: number; fast?: number; slow?: number; signal?: number; mult?: number; smooth?: number; source?: IndicatorSource; anchor?: number; expression?: string }
 export interface IndicatorInstance {
   id: string; kind: IndicatorKind; visible: boolean;
   params: IndicatorParams; color: string;
@@ -451,6 +969,10 @@ export const INDICATOR_CATALOG: readonly IndicatorCatalogEntry[] = [
   { kind: "obv", name: "OBV", keywords: "on balance volume obv volume flow", pane: true, defaults: {} },
   { kind: "avwap", name: "Anchored VWAP", keywords: "anchored vwap avwap volume weighted anchor", pane: false, defaults: {} },
   { kind: "vrvp", name: "Volume Profile (visible)", keywords: "volume profile vrvp poc vah val value area", pane: false, defaults: { period: 24 } },
+  { kind: "vwapbands", name: "VWAP Bands", keywords: "vwap bands deviation volume weighted utc day", pane: false, defaults: { mult: 1 } },
+  { kind: "rsidiv", name: "RSI Divergence", keywords: "rsi divergence bullish bearish pivot", pane: true, defaults: { period: 14 } },
+  { kind: "smc", name: "SMC (lite)", keywords: "smc smart money bos choch order block structure swing", pane: false, defaults: { period: 5 } },
+  { kind: "formula", name: "Formula", keywords: "formula custom expression arithmetic script", pane: false, defaults: { expression: DEFAULT_FORMULA_EXPRESSION } },
 ];
 export const MAX_INDICATOR_INSTANCES = 12;
 /** Pane instances (RSI/MACD) stack, capped so the price pane survives. */
@@ -496,6 +1018,14 @@ function sanitizeParams(kind: IndicatorKind, raw: unknown): IndicatorParams {
   if (kind === "obv") return {};
   if (kind === "avwap") return typeof p.anchor === "number" && Number.isFinite(p.anchor) && p.anchor > 0 ? { anchor: p.anchor } : {};
   if (kind === "vrvp") return { period: clampPeriod(p.period, d.period!, 64) };
+  if (kind === "vwapbands") return {
+    mult: typeof p.mult === "number" && Number.isFinite(p.mult)
+      ? Math.min(5, Math.max(0.1, Math.round(p.mult * 10) / 10)) : d.mult!,
+  };
+  if (kind === "rsidiv") return { period: clampPeriod(p.period, d.period!, 100) };
+  // smc reuses `period` as the swing-pivot length (bars each side).
+  if (kind === "smc") return { period: clampPeriod(p.period, d.period!, 20) };
+  if (kind === "formula") return { expression: sanitizeFormulaExpression(p.expression) };
   if (kind === "macd") {
     let fast = clampPeriod(p.fast, d.fast!, 100);
     let slow = clampPeriod(p.slow, d.slow!, 200);
@@ -596,6 +1126,13 @@ export function indicatorInstanceLabel(inst: IndicatorInstance): string {
   if (inst.kind === "obv") return "OBV";
   if (inst.kind === "avwap") return "Anchored VWAP";
   if (inst.kind === "vrvp") return `Volume Profile ${p.period ?? 24}`;
+  if (inst.kind === "vwapbands") return `VWAP Bands ${p.mult ?? 1} (UTC day)`;
+  if (inst.kind === "rsidiv") return `RSI Div ${p.period ?? 14}`;
+  if (inst.kind === "smc") return `SMC lite · swing ${p.period ?? 5}`;
+  if (inst.kind === "formula") {
+    const expr = p.expression ?? DEFAULT_FORMULA_EXPRESSION;
+    return `Formula: ${expr.length > 40 ? `${expr.slice(0, 39)}…` : expr}`;
+  }
   return `MACD ${p.fast},${p.slow},${p.signal}${src}`;
 }
 

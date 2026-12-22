@@ -10,7 +10,8 @@
     "dev": "npm run dev --workspace @chartedlife/web",
     "dev:api": "npm run build --workspace @chartedlife/clats-core && npm run dev --workspace @chartedlife/api",
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run build --workspace @chartedlife/chart-engine && npm run build --workspace @chartedlife/clats-core && npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run build --workspace @chartedlife/chart-engine && npm run build --workspace @chartedlife/clats-core && npm run typecheck --workspaces --if-present",
+    "perf": "node scripts/perf-benchmark.mjs"
   },
   "type": "module",
   "version": "0.1.0",
