@@ -31,6 +31,8 @@ import {
   type AlertExplanation, type CompareMode, type CustomInterval,
   validateWatchlists, createWatchlist, renameWatchlist, deleteWatchlist,
   setActiveWatchlist, moveSymbolToList, activeWatchlistSymbols,
+  toggleSymbolInActive, replaceActiveWatchlistSymbols, insertSymbolInList,
+  quickAlertTarget,
   deleteDrawings, type WatchlistsState,
   type IndicatorTemplate, type DrawingStyleTemplate, type JournalEntry,
 } from "@chartedlife/chart-engine";
@@ -335,6 +337,8 @@ export function App() {
   const [lang, setLang] = useState<Language>(() =>
     validateLanguage(loadStored("chartedlife.language")));
   const t = useMemo(() => makeT(lang), [lang]);
+  const indicatorName = (kind: string, fallback: string): string =>
+    lang === "ar" ? t(`indName_${kind}` as StringKey) : fallback;
   // Pointer-aware a11y wording (v0.23.2): desktop says click, not tap.
   const finePointer = typeof window !== "undefined"
     && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -583,6 +587,7 @@ export function App() {
   const [tickers, setTickers] = useState<Record<string, Ticker>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [multiSelect, setMultiSelect] = useState(false);
   const [magnet, setMagnet] = useState<boolean>(() => loadStored("chartedlife.magnet") === true);
   const [, setSelectedBounds] = useState<SelectedBounds | null>(null);
   const [draggingDrawing, setDraggingDrawing] = useState(false);
@@ -683,64 +688,52 @@ export function App() {
     : profile
       ? `chartedlife.watchlist.${profile.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
       : "chartedlife.watchlist";
-  const [watchlist, setWatchlist] = useState<string[]>(() => {
+  // v0.32.1 single source of truth: `watchlists` owns every list;
+  // `watchlist` is DERIVED from the active list. The old dual state
+  // (watchlist + watchlists synced by two effects) raced: adding a
+  // symbol while a custom list was active could write the main
+  // list's symbols over it and counts disagreed (audit defect 5).
+  const loadWatchlistsFor = (key: string): WatchlistsState =>
+    validateWatchlists(loadStored(`${key}.lists`),
+      validateWatchlist(loadStored(key) ?? loadStored("chartedlife.watchlist"),
+        DEFAULT_WATCHLIST));
+  const [watchlists, setWatchlists] = useState<WatchlistsState>(() => {
     const v = loadStored("chartedlife.profile");
     const name = typeof v === "string" ? v.slice(0, 40) : "";
     const key = name
       ? `chartedlife.watchlist.${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`
       : "chartedlife.watchlist";
-    return validateWatchlist(loadStored(key) ?? loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST);
+    return loadWatchlistsFor(key);
   });
-  const watchlistKeyRef = useRef(watchlistKey);
-  // On identity change (Google sign-in/out, local profile), load that
-  // identity's saved watchlist; first time, carry current list over.
-  useEffect(() => {
-    if (watchlistKeyRef.current === watchlistKey) return;
-    watchlistKeyRef.current = watchlistKey;
-    const saved = loadStored(watchlistKey);
-    if (saved !== undefined) {
-      setWatchlist(validateWatchlist(saved, DEFAULT_WATCHLIST));
-    } else {
-      setWatchlist((cur) => { saveJson(watchlistKey, cur); return cur; });
-    }
-  }, [watchlistKey]);
-  // Persist every change under current identity key.
-  useEffect(() => { saveJson(watchlistKey, watchlist); }, [watchlist, watchlistKey]);
-  // v0.32.0 multi-list watchlists: `watchlist` stays the active list's
-  // symbols (all existing flows unchanged); named lists persist beside
-  // it per identity and sync additively in settings.watchlists.
-  const [watchlists, setWatchlists] = useState<WatchlistsState>(() =>
-    validateWatchlists(loadStored("chartedlife.watchlist.lists"),
-      validateWatchlist(loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST)));
+  const [watchlistsIdentity, setWatchlistsIdentity] = useState(watchlistKey);
   const [watchlistNameDraft, setWatchlistNameDraft] = useState("");
-  const watchlistsKeyRef = useRef(watchlistKey);
+  const watchlist = useMemo(() => activeWatchlistSymbols(watchlists), [watchlists]);
+  // On identity change load that identity's lists. Persist effect
+  // below is identity-gated so the previous identity's lists are
+  // never written under the new identity's key.
   useEffect(() => {
-    if (watchlistsKeyRef.current === watchlistKey) return;
-    watchlistsKeyRef.current = watchlistKey;
-    const saved = loadStored(`${watchlistKey}.lists`);
-    setWatchlists(validateWatchlists(saved,
-      validateWatchlist(loadStored(watchlistKey), DEFAULT_WATCHLIST)));
-  }, [watchlistKey]);
-  useEffect(() => { saveJson(`${watchlistKey}.lists`, watchlists); }, [watchlists, watchlistKey]);
-  useEffect(() => {
-    const active = activeWatchlistSymbols(watchlists);
-    if (JSON.stringify(active) !== JSON.stringify(watchlist)) setWatchlist(active);
+    if (watchlistsIdentity === watchlistKey) return;
+    setWatchlists(loadWatchlistsFor(watchlistKey));
+    setWatchlistsIdentity(watchlistKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watchlists]);
+  }, [watchlistKey, watchlistsIdentity]);
   useEffect(() => {
-    setWatchlists((prev) => {
-      const active = prev.lists.find((l) => l.id === prev.activeId);
-      if (!active || JSON.stringify(active.symbols) === JSON.stringify(watchlist)) return prev;
-      return { ...prev, lists: prev.lists.map((l) =>
-        l.id === prev.activeId ? { ...l, symbols: [...watchlist] } : l) };
-    });
-  }, [watchlist]);
+    if (watchlistsIdentity !== watchlistKey) return;
+    saveJson(`${watchlistKey}.lists`, watchlists);
+    saveJson(watchlistKey, activeWatchlistSymbols(watchlists));
+  }, [watchlists, watchlistKey, watchlistsIdentity]);
   const [watchlistOpen, setWatchlistOpen] = useState(false);
   // Free price alerts: guest + signed-in, persisted locally and synced
   // additively in cloud state. Evaluated in-browser while open (no push).
   const [alerts, setAlerts] = useState<PriceAlert[]>(() =>
     validateAlerts(loadStored("chartedlife.alerts")));
   const [alertsOpen, setAlertsOpen] = useState(false);
+  // v0.32.1 alert-from-row quick sheet: never an instant cross at
+  // the current price (fired within seconds, toast behind panel).
+  const [quickAlert, setQuickAlert] = useState<{
+    sym: string; label: string; current: number;
+    target: string; direction: "above" | "below"; done: boolean;
+  } | null>(null);
   const [alertToast, setAlertToast] = useState<string | null>(null);
   const alertToastTimer = useRef<number | undefined>(undefined);
   const alertPrevPrices = useRef<Map<string, number>>(new Map());
@@ -1051,7 +1044,7 @@ export function App() {
     setLegendSeen(true);
     saveJson("chartedlife.clatsLegendSeen", true);
   }, []);
-  const [watchUndo, setWatchUndo] = useState<{ sym: string; index: number } | null>(null);
+  const [watchUndo, setWatchUndo] = useState<{ sym: string; index: number; listId: string } | null>(null);
   const [alertUndo, setAlertUndo] = useState<PriceAlert | null>(null);
   // v0.23.1: one-tap drawing alerts offer Undo (same pattern as
   // deletion) instead of silently creating with no way back.
@@ -1096,11 +1089,11 @@ export function App() {
         cloudRevRef.current = typeof cloud?.rev === "number" ? cloud.rev : 0;
         if (cancelled) return;
         if (cloud && (cloud.watchlist !== undefined || cloud.drawings || cloud.alerts !== undefined)) {
-          if (cloud.watchlist !== undefined) {
-            setWatchlist(validateWatchlist(cloud.watchlist, DEFAULT_WATCHLIST));
-          }
           if (cloud.settings?.watchlists !== undefined) {
             setWatchlists(validateWatchlists(cloud.settings.watchlists,
+              validateWatchlist(cloud.watchlist, DEFAULT_WATCHLIST)));
+          } else if (cloud.watchlist !== undefined) {
+            setWatchlists((prev) => replaceActiveWatchlistSymbols(prev,
               validateWatchlist(cloud.watchlist, DEFAULT_WATCHLIST)));
           }
           if (cloud.drawings) { applyDrawings(cloud.drawings); setDrawings(loadDrawings(symbol)); }
@@ -1603,7 +1596,7 @@ export function App() {
             setUndo({ drawings, selectedId, label: t("drawingDeleted") });
             undoTimer.current = window.setTimeout(() => setUndo(null), 6000);
             updateDrawings(deleteDrawings(drawings, selectedIds));
-            setSelectedIds([]); setSelectedId(null);
+            setSelectedIds([]); setSelectedId(null); setMultiSelect(false);
             return;
           }
           if (!selectedId || selectedId.startsWith(CLATS_ID_PREFIX)) return;
@@ -1863,12 +1856,9 @@ export function App() {
     chartType, indicators, showClats, drawingsVisible, updateLayouts, showNotice, t]);
 
   const toggleWatchlist = useCallback((sym: string) => {
-    setWatchlist((prev) => {
-      const next = prev.includes(sym) ? prev.filter((s) => s !== sym) : [...prev, sym];
-      saveJson(watchlistKey, next);
-      return next;
-    });
-  }, [watchlistKey]);
+    // Active list only — other lists (incl. main) never touched.
+    setWatchlists((prev) => toggleSymbolInActive(prev, sym));
+  }, []);
 
   const signInLocal = useCallback(() => {
     const name = profileDraft.trim().slice(0, 40);
@@ -1876,17 +1866,18 @@ export function App() {
     const key = `chartedlife.watchlist.${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
     setProfile(name);
     saveJson("chartedlife.profile", name);
-    setWatchlist(validateWatchlist(loadStored(key) ?? loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST));
+    setWatchlists(loadWatchlistsFor(key));
+    setWatchlistsIdentity(key);
     setProfileOpen(false);
     setProfileDraft("");
   }, [profileDraft]);
   const signOutLocal = useCallback(() => {
-    saveJson(watchlistKey, watchlist);
     setProfile("");
     saveJson("chartedlife.profile", "");
-    setWatchlist(validateWatchlist(loadStored("chartedlife.watchlist"), DEFAULT_WATCHLIST));
+    setWatchlists(loadWatchlistsFor("chartedlife.watchlist"));
+    setWatchlistsIdentity("chartedlife.watchlist");
     setProfileOpen(false);
-  }, [watchlist, watchlistKey]);
+  }, []);
 
   const exportMyData = useCallback(() => {
     const data = {
@@ -1925,7 +1916,7 @@ export function App() {
     if (preview.kind === "watchlist") {
       const merged = mergeWatchlistSymbols(
         watchlist, preview.mapped.map((m) => m.symbol));
-      setWatchlist(merged.watchlist);
+      setWatchlists((prev) => replaceActiveWatchlistSymbols(prev, merged.watchlist));
       parts.push(`${merged.added} watchlist`);
     } else {
       let added = 0;
@@ -1944,7 +1935,7 @@ export function App() {
       if (preview.kind === "charts-export") {
         if (preview.watchlist.length > 0) {
           const merged = mergeWatchlistSymbols(watchlist, preview.watchlist);
-          setWatchlist(merged.watchlist);
+          setWatchlists((prev) => replaceActiveWatchlistSymbols(prev, merged.watchlist));
           parts.push(`${merged.added} watchlist`);
         }
         if (preview.layouts.length > 0) {
@@ -2065,12 +2056,13 @@ export function App() {
     }
     setSelectedId(id);
     setSelectedIds(id && !id.startsWith(CLATS_ID_PREFIX) ? [id] : []);
+    setMultiSelect(false);
   }, [selectedId, dismissedMarks]);
   const deleteSelectedMany = useCallback(() => {
     if (selectedIds.length === 0) return;
     offerUndo(t("drawingDeleted"));
     updateDrawings(deleteDrawings(drawings, selectedIds));
-    setSelectedIds([]); setSelectedId(null);
+    setSelectedIds([]); setSelectedId(null); setMultiSelect(false);
   }, [drawings, selectedIds, updateDrawings, offerUndo, t]);
   const dismissMark = useCallback(() => {
     if (selectedId?.startsWith(CLATS_ID_PREFIX))
@@ -3777,7 +3769,7 @@ export function App() {
                 .map((entry) => (
                 <div key={entry.kind} className="ind-catalog-row">
                   <button type="button" className="ind-catalog-main"
-                    aria-label={t("addIndicator", { name: entry.name })}
+                    aria-label={t("addIndicator", { name: indicatorName(entry.kind, entry.name) })}
                     onClick={() => {
                       let next = addIndicatorInstance(indicators, entry.kind, crypto.randomUUID());
                       if (next.length === indicators.length) { showNotice(t("indicatorLimit")); return; }
@@ -3788,7 +3780,7 @@ export function App() {
                       }
                       updateIndicators(() => next);
                     }}>
-                    <span>{entry.name}<small className="toggle-sub">{t(
+                    <span>{indicatorName(entry.kind, entry.name)}<small className="toggle-sub">{t(
                       entry.kind === "ema" ? "emaSub" : entry.kind === "sma" ? "smaSub"
                       : entry.kind === "bollinger" ? "bollingerSub" : entry.kind === "vwap" ? "vwapSub"
                       : entry.kind === "rsi" ? "rsiSub" : entry.kind === "atr" ? "atrSub"
@@ -3809,7 +3801,7 @@ export function App() {
                   </button>
                   <button type="button" className="fav-star"
                     aria-pressed={favourites.indicators.includes(entry.kind)}
-                    aria-label={t(favourites.indicators.includes(entry.kind) ? "removeFavourite" : "addFavourite", { name: entry.name })}
+                    aria-label={t(favourites.indicators.includes(entry.kind) ? "removeFavourite" : "addFavourite", { name: indicatorName(entry.kind, entry.name) })}
                     onClick={() => updateFavourites((f) => ({ ...f, indicators: toggleFavourite(f.indicators, entry.kind) }))}>
                     <Icon name={favourites.indicators.includes(entry.kind) ? "starFilled" : "star"} size={16} />
                   </button>
@@ -3900,8 +3892,9 @@ export function App() {
                   </label>
                 )}
                 {inst.kind === "formula" && (
-                  <label>{t("formulaExpression")}
-                    <input className="formula-input" dir="ltr" value={inst.params.expression ?? ""}
+                  <label className="formula-field">{t("formulaExpression")}
+                    <textarea className="formula-input" dir="ltr" rows={3}
+                      value={inst.params.expression ?? ""}
                       aria-label={t("formulaExpression")}
                       onChange={(e) => updateIndicators((prev) => patchIndicatorInstance(prev, inst.id,
                         { params: { expression: e.target.value } }))} />
@@ -4026,7 +4019,8 @@ export function App() {
               onDrawingsChange={updateDrawings}
               selectedId={selectedId}
               selectedIds={selectedIds}
-              onSelectMany={(ids) => { setSelectedIds(ids); setSelectedId(ids[ids.length - 1] ?? null); }}
+              multiSelectActive={multiSelect}
+              onSelectMany={(ids) => { setSelectedIds(ids); setSelectedId(ids[ids.length - 1] ?? null); setMultiSelect(ids.length > 0); }}
               magnet={magnet}
               onSelect={handleSelect}
               indicators={indicators}
@@ -4107,14 +4101,14 @@ export function App() {
               } : undefined}
             />
           )}
-          {selectedIds.length > 1 && (
+          {multiSelect && selectedIds.length >= 1 && (
             <div className="multi-select-bar" role="status">
               <span>{t("selectedCount", { n: selectedIds.length })}</span>
               <button type="button" className="option" onClick={deleteSelectedMany}>
                 {t("deleteSelectedMany", { n: selectedIds.length })}
               </button>
               <button type="button" className="option"
-                onClick={() => { setSelectedIds([]); setSelectedId(null); }}>
+                onClick={() => { setSelectedIds([]); setSelectedId(null); setMultiSelect(false); }}>
                 {t("clearSelection")}
               </button>
             </div>
@@ -4142,12 +4136,8 @@ export function App() {
             <div className="undo-toast" role="status">
               <span>{t("removedWatchlist", { label: symbolInfo(watchUndo.sym).label })}</span>
               <button onClick={() => {
-                setWatchlist((prev) => {
-                  if (prev.includes(watchUndo.sym)) return prev;
-                  const next = [...prev];
-                  next.splice(Math.min(watchUndo.index, next.length), 0, watchUndo.sym);
-                  return next;
-                });
+                setWatchlists((prev) => insertSymbolInList(
+                  prev, watchUndo.listId, watchUndo.sym, watchUndo.index));
                 setWatchUndo(null);
               }}>{t("undo")}</button>
               <button aria-label={t("dismiss")} onClick={() => setWatchUndo(null)}><Icon name="close" size={16} /></button>
@@ -4678,14 +4668,9 @@ export function App() {
                           if (!tick || !(tick.price > 0)) {
                             showNotice(t("alertQuickNoPrice", { label: s2.label })); return;
                           }
-                          const alert: PriceAlert = {
-                            id: crypto.randomUUID(), symbol: sym, condition: "cross",
-                            price: tick.price, note: t("alertFromRow", { label: s2.label }),
-                            state: "active", createdAt: Date.now(),
-                          };
-                          setAlerts((prev) => [alert, ...prev]);
-                          showNotice(t("alertQuickSet", {
-                            label: s2.label, price: formatAlertPrice(tick.price) }));
+                          setQuickAlert({ sym, label: s2.label, current: tick.price,
+                            target: String(quickAlertTarget(tick.price, 0.5)),
+                            direction: "above", done: false });
                         }}>
                         <Icon name="bell" size={17} />
                       </button>
@@ -4696,7 +4681,7 @@ export function App() {
                             setWatchlists((prev) => moveSymbolToList(
                               prev, sym, prev.activeId, e.target.value));
                           }}>
-                          <option value="">{t("moveToList")}</option>
+                          <option value="">{t("moveToListShort")}</option>
                           {watchlists.lists.filter((l) => l.id !== watchlists.activeId)
                             .map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                         </select>
@@ -4705,7 +4690,7 @@ export function App() {
                         className="icon-btn"
                         aria-label={t("removeFromWatchlist", { label: s2.label })}
                         onClick={() => {
-                          setWatchUndo({ sym, index: watchlist.indexOf(sym) });
+                          setWatchUndo({ sym, index: watchlist.indexOf(sym), listId: watchlists.activeId });
                           toggleWatchlist(sym);
                         }}
                       >
@@ -4746,6 +4731,65 @@ export function App() {
             </div>
             {objectTree(false)}
           </aside>
+        )}
+        {quickAlert && (
+          <div className="quick-alert-backdrop" role="presentation"
+            onClick={() => setQuickAlert(null)}>
+            <div className="quick-alert-sheet" role="dialog" aria-modal="true"
+              aria-label={t("alertFromRow", { label: quickAlert.label })}
+              onClick={(e) => e.stopPropagation()}>
+              {quickAlert.done ? (<>
+                <strong>{t("alertQuickDone", { label: quickAlert.label,
+                  price: formatAlertPrice(Number(quickAlert.target)) })}</strong>
+                <p className="plan-note">{t("alertQuickTabOpen")}</p>
+                <button type="button" className="option selected"
+                  onClick={() => setQuickAlert(null)}>{t("done")}</button>
+              </>) : (<>
+                <strong>{t("alertFromRow", { label: quickAlert.label })}</strong>
+                <p className="plan-note">{t("alertQuickCurrent", {
+                  price: formatAlertPrice(quickAlert.current) })}</p>
+                <div className="quick-alert-presets">
+                  <button type="button" className={quickAlert.direction === "above" ? "option selected" : "option"}
+                    onClick={() => setQuickAlert({ ...quickAlert, direction: "above",
+                      target: String(quickAlertTarget(quickAlert.current, 0.5)) })}>
+                    {t("alertQuickAbove")}</button>
+                  <button type="button" className={quickAlert.direction === "below" ? "option selected" : "option"}
+                    onClick={() => setQuickAlert({ ...quickAlert, direction: "below",
+                      target: String(quickAlertTarget(quickAlert.current, -0.5)) })}>
+                    {t("alertQuickBelow")}</button>
+                </div>
+                <label className="quick-alert-price">{t("alertPrice")}
+                  <input type="number" inputMode="decimal" dir="ltr" step="any" min="0"
+                    value={quickAlert.target} aria-label={t("alertPrice")}
+                    onChange={(e) => setQuickAlert({ ...quickAlert, target: e.target.value })} />
+                </label>
+                {(() => {
+                  const target = Number(quickAlert.target);
+                  const valid = Number.isFinite(target) && target > 0 &&
+                    (quickAlert.direction === "above"
+                      ? target > quickAlert.current : target < quickAlert.current);
+                  return (<>
+                    {!valid && <p className="plan-note">{t("alertQuickInvalid")}</p>}
+                    <div className="quick-alert-actions">
+                      <button type="button" className="option"
+                        onClick={() => setQuickAlert(null)}>{t("cancel")}</button>
+                      <button type="button" className="option selected" disabled={!valid}
+                        onClick={() => {
+                          const alert: PriceAlert = {
+                            id: crypto.randomUUID(), symbol: quickAlert.sym,
+                            condition: quickAlert.direction, price: target,
+                            note: t("alertFromRow", { label: quickAlert.label }),
+                            state: "active", createdAt: Date.now(),
+                          };
+                          setAlerts((prev) => [alert, ...prev]);
+                          setQuickAlert({ ...quickAlert, done: true });
+                        }}>{t("alertQuickCreate")}</button>
+                    </div>
+                  </>);
+                })()}
+              </>)}
+            </div>
+          </div>
         )}
         {alertsOpen && (
           <AlertsPanel

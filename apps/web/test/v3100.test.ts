@@ -20,10 +20,10 @@ const alert = (over: Partial<PriceAlert>): PriceAlert => ({
   state: "active", createdAt: 1, ...over,
 });
 
-describe("v0.32.0 server alerts beta setup", () => {
+describe("v0.32.1 server alerts beta setup", () => {
   it("version guards EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.32.0");
-    expect(makeT("ar")("appVersion")).toContain("v0.32.0");
+    expect(makeT("en")("appVersion")).toContain("v0.32.1");
+    expect(makeT("ar")("appVersion")).toContain("v0.32.1");
   });
 
   it("flag off is honest coming-soon, never live claim", () => {

@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.32.1 — R2-A audit repairs (2026-12-22)
+- Multi-select: long-press (touch + mouse) reliably enters sticky
+  multi-select (live selection mirror, pressed drawing always
+  included); plain taps then toggle, count bar shows from 1,
+  group delete/move kept.
+- Watchlist row rebuilt as one grid row (symbol | price/change
+  nowrap | spark | bell | move | remove) phone + desktop EN/AR;
+  no vertical price wrap or giant icon columns.
+- Alert-from-row opens a quick sheet prefilled +0.5% above with
+  -0.5% below option, editable price/direction validation, and
+  in-sheet confirmation. No instant cross at current price.
+- Formula expression is a full-width textarea.
+- Watchlists single source of truth: active list derived, adding
+  to a custom list never touches the main list, counts consistent.
+- Arabic indicator catalog names.
+
 ## v0.32.0 — R2-A improvement batch (2026-12-22)
 - Drawings 16 -> 17 tools: arc (3-point quadratic curve; parallel
   channel + ellipse already existed and were verified, not re-claimed).

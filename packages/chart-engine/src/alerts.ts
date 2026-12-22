@@ -64,6 +64,13 @@ export function trendlineValueAt(
 }
 
 /** Level an alert fires at (pct resolves against its reference price). */
+/** Quick alert-from-row target: ±pct from current price, never the
+ *  current price itself (an instant cross fires within seconds). */
+export function quickAlertTarget(price: number, pct: number): number {
+  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(pct)) return NaN;
+  return price * (1 + pct / 100);
+}
+
 export function alertLevel(a: Pick<PriceAlert, "condition" | "price" | "pct">): number {
   return a.condition === "pct" && a.pct ? a.price * (1 + a.pct / 100) : a.price;
 }

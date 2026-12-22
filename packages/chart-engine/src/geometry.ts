@@ -556,6 +556,23 @@ export function toggleSelectedId(ids: readonly string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
 }
 
+/** v0.32.1 long-press entry into multi-select: the pressed drawing is
+ *  always included (long-pressing the already single-selected drawing
+ *  must not toggle it off and exit before a second tap can add).
+ *  Long-pressing a member of an existing multi-selection toggles it. */
+export function multiSelectLongPress(
+  ids: readonly string[], selectedId: string | null, id: string,
+): string[] {
+  if (ids.length > 1) return toggleSelectedId(ids, id);
+  const base = ids.length ? [...ids] : selectedId ? [selectedId] : [];
+  return base.includes(id) ? base : [...base, id];
+}
+
+/** Tap while multi-select mode is active toggles membership. */
+export function multiSelectTap(ids: readonly string[], id: string): string[] {
+  return toggleSelectedId(ids, id);
+}
+
 /** Marquee bounds in market coordinates; either corner order works. */
 export interface DrawingSelectionBox {
   timeMin: number;

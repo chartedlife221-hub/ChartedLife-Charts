@@ -8,7 +8,7 @@ import {
   triangleVertices, yToPrice, zoomView,
   extendedLineSegmentPx, fibExtensionLines, measureReadout,
   ichimokuSeries, supertrendSeries, williamsRSeries, obvSeries,
-  anchoredVwapSeries, volumeProfileVisible, arcPoints, distanceToArc, vwapBandsSeries, rsiDivergenceSeries, smcLite, formulaSeries, formulaParseError, defaultArcControl, magnetSnapAnchor, toggleSelectedId, drawingsInBox, moveDrawings, vpLinePrices, renkoCandles, renkoBrickFromPct, baselineSeries, baselineScale, compareSeries, compareVisibleValues, compareScaleTicks, compareTickLabels, candleTimeRemainingMs, type CompareMode,
+  anchoredVwapSeries, volumeProfileVisible, arcPoints, distanceToArc, vwapBandsSeries, rsiDivergenceSeries, smcLite, formulaSeries, formulaParseError, defaultArcControl, magnetSnapAnchor, toggleSelectedId, multiSelectLongPress, multiSelectTap, drawingsInBox, moveDrawings, vpLinePrices, renkoCandles, renkoBrickFromPct, baselineSeries, baselineScale, compareSeries, compareVisibleValues, compareScaleTicks, compareTickLabels, candleTimeRemainingMs, type CompareMode,
   visibleBarsForRange, endOffsetForTime, type RangePresetId,
   timeAxisLabelKind, measureLabelLayout, measurePillHitBox,
   chartContextActions, contextMenuPlacement, crosshairPriceTagY,
@@ -37,6 +37,9 @@ interface Props {
   selectedId: string | null;
   selectedIds?: string[];
   onSelectMany?: (ids: string[]) => void;
+  /** Sticky multi-select mode (entered by long-press/Shift/box):
+   *  plain taps toggle membership until cleared. */
+  multiSelectActive?: boolean;
   magnet?: boolean | undefined;
   onSelect: (id: string | null) => void;
   indicators: IndicatorInstance[];
@@ -121,7 +124,10 @@ type Drag =
       /** Deferred selection applied only on a true tap (CLATS/empty). */
       startT: number; pendingSelect?: string | null | undefined;
       /** Tap started on an alert line: opens alerts, drag still pans. */
-      pendingAlert?: boolean }
+      pendingAlert?: boolean;
+      /** Multi-select tap candidate: toggles on release if unmoved;
+       *  a moved drag on a member becomes a group drag instead. */
+      pendingToggle?: string | undefined; toggleAnchor?: Anchor }
   | { type: "price-axis"; y: number; range: { min: number; max: number };
       startT: number; alertTap?: boolean }
   | { type: "time-axis"; x: number; view: ChartView }
@@ -234,6 +240,14 @@ export function ChartCanvas(p: Props) {
   }, []);
   const [selectBox, setSelectBox] = useState<{ x: number; y: number; curX: number; curY: number } | null>(null);
   const longPressRef = useRef<{ timer: number; id: string; x: number; y: number } | null>(null);
+  // Live selection mirror: the long-press timer fires ~500ms after
+  // pointerdown, by which time onSelect has replaced the selection —
+  // reading the pointerdown closure toggled against stale state and
+  // the next tap replaced instead of adding (v0.32.0 audit FAIL).
+  const selectionRef = useRef({ ids: p.selectedIds ?? [], id: p.selectedId,
+    multi: p.multiSelectActive ?? false });
+  selectionRef.current = { ids: p.selectedIds ?? [], id: p.selectedId,
+    multi: p.multiSelectActive ?? false };
   const [manualRange, setManualRange] = useState<{ min: number; max: number } | null>(null);
   // v0.21.1: no pill, no chevrons. Counts go to the CLATS panel only;
   // nothing on-chart can be hit accidentally during analysis.
@@ -2146,6 +2160,14 @@ export function ChartCanvas(p: Props) {
     }
     // Cursor: endpoint drag > body drag > pan.
     const hit = hitEndpoint(x, y);
+    if (hit && p.multiSelectActive && p.onSelectMany) {
+      // Endpoint tap in multi mode toggles, never replaces selection.
+      const drag = startPan(x, y);
+      drag.pendingToggle = hit.id;
+      drag.toggleAnchor = anchorAt(x, y, false);
+      dragRef.current = drag;
+      return;
+    }
     if (hit) {
       p.onSelect(hit.id);
       const hitDrawing = p.drawings.find((d) => d.id === hit.id);
@@ -2173,15 +2195,26 @@ export function ChartCanvas(p: Props) {
       return;
     }
     if (picked && picked.source !== "clats") {
-      if (p.onSelectMany && e.pointerType === "touch") {
+      // Sticky multi-select: plain tap toggles membership (deferred
+      // to release so a drag on a member still group-moves).
+      if (p.multiSelectActive && p.onSelectMany) {
+        const drag = startPan(x, y);
+        drag.pendingToggle = picked.id;
+        drag.toggleAnchor = anchorAt(x, y, false);
+        dragRef.current = drag;
+        return;
+      }
+      // Long-press (touch AND mouse) enters multi-select. Timer
+      // reads the live selection mirror, never the stale closure.
+      if (p.onSelectMany && (e.pointerType === "touch" || e.pointerType === "mouse")) {
         const id = picked.id;
         const timer = window.setTimeout(() => {
-          const base = p.selectedIds?.length ? p.selectedIds
-            : p.selectedId ? [p.selectedId] : [];
-          p.onSelectMany?.(toggleSelectedId(base, id));
+          const cur = selectionRef.current;
+          p.onSelectMany?.(multiSelectLongPress(cur.ids, cur.id, id));
           dragRef.current = null;
           longPressRef.current = null;
-        }, 550);
+          p.onDraggingChange?.(false);
+        }, 500);
         longPressRef.current = { timer, id, x, y };
       }
       // Group drag when grabbing a member of a multi-selection.
@@ -2276,7 +2309,22 @@ export function ChartCanvas(p: Props) {
       const cur = anchorAt(x, y, false);
       p.onDrawingsChange(moveDrawings(drag.orig, drag.ids,
         cur.time - drag.start.time, cur.price - drag.start.price));
+    } else if (drag.type === "pan" && drag.pendingToggle &&
+        Math.hypot(x - drag.x, y - drag.y) > 10 &&
+        (p.selectedIds?.length ?? 0) > 1 &&
+        p.selectedIds!.includes(drag.pendingToggle)) {
+      // Moved drag on a multi-selected member: group move, no toggle.
+      const member = p.drawings.find((d) => d.id === drag.pendingToggle);
+      if (member && !member.locked && drag.toggleAnchor) {
+        dragRef.current = { type: "group", ids: [...p.selectedIds!],
+          start: drag.toggleAnchor, orig: p.drawings };
+        p.onDraggingChange?.(true);
+        return;
+      }
+      drag.pendingToggle = undefined;
     } else if (drag.type === "pan") {
+      if (drag.pendingToggle && Math.hypot(x - drag.x, y - drag.y) > 10)
+        drag.pendingToggle = undefined;
       // Free 2D pan: hold the middle of the chart and move it up/down/
       // left/right — content follows the finger in both axes.
       const dx = x - drag.x;
@@ -2401,7 +2449,10 @@ export function ChartCanvas(p: Props) {
       setHover({ x, y, index: Math.round(g.indexForX(x)),
         price: yToPrice(g.scale, y) });
     }
-    if (drag?.type === "pan" && drag.pendingAlert &&
+    if (drag?.type === "pan" && drag.pendingToggle &&
+        isTapGesture(x - drag.x, y - drag.y, performance.now() - drag.startT)) {
+      p.onSelectMany?.(multiSelectTap(selectionRef.current.ids, drag.pendingToggle));
+    } else if (drag?.type === "pan" && drag.pendingAlert &&
         isTapGesture(x - drag.x, y - drag.y, performance.now() - drag.startT)) {
       p.onAlertLineClick?.();
     } else if (drag?.type === "price-axis" && drag.alertTap &&

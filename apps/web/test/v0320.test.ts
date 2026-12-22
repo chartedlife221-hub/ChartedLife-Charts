@@ -11,14 +11,14 @@ const sw = read("../public/sw.js");
 const readme = read("../../../README.md");
 const changelog = read("../../../CHANGELOG.md");
 
-describe("v0.32.0 R2-A improvement batch", () => {
+describe("v0.32.1 R2-A improvement batch", () => {
   it("version EN/AR + docs + SW cache bump", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.32.0");
-    expect(makeT("ar")("appVersion")).toContain("v0.32.0");
-    expect(readme).toContain("v0.32.0 beta");
-    expect(changelog).toContain("## v0.32.0");
-    expect(PWA_VERSION).toBe("v0.32.0");
-    expect(sw).toContain('const VERSION = "v0.32.0"');
+    expect(makeT("en")("appVersion")).toContain("v0.32.1");
+    expect(makeT("ar")("appVersion")).toContain("v0.32.1");
+    expect(readme).toContain("v0.32.1 beta");
+    expect(changelog).toContain("## v0.32.1");
+    expect(PWA_VERSION).toBe("v0.32.1");
+    expect(sw).toContain('const VERSION = "v0.32.1"');
   });
   it("honest counts: 17 tools, 20 indicator kinds, cap 500", () => {
     expect(INDICATOR_CATALOG).toHaveLength(20);

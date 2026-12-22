@@ -2724,3 +2724,61 @@ header .symbol-btn span.brand-lockup .brand-logo{display:block;width:18px;height
 .watch-move{max-width:118px;min-height:38px;border-radius:10px}
 .formula-input{width:100%;min-height:42px;border-radius:10px;padding:8px 10px;font-family:ui-monospace,Menlo,Consolas,monospace}
 @media (max-width:640px){.multi-select-bar{bottom:86px}.watch-move{max-width:96px}}
+
+/* v0.32.1 audit repairs.
+   Watch row: the v0.32.0 bell + move-select joined a flex row whose
+   search-main duplicated price/change in a subline AND columns, so
+   portrait wrapped price vertically and icon columns stretched to
+   ~40% of the panel. Now: one grid row, symbol | price/change
+   stacked nowrap | spark | bell | move | remove, fixed heights. */
+.watch-row{display:grid;grid-template-columns:minmax(0,1fr) 40px 36px auto 36px;
+  align-items:center;gap:4px;padding:4px 2px;min-height:52px;height:auto}
+.watch-row .search-main{display:grid;grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;gap:2px 8px;min-width:0;padding:2px 4px;text-align:start}
+.watch-row .search-main>span:first-child{white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;font-weight:650}
+.watch-row .search-main>small:not(.proxy-note){display:none}
+.watch-row .search-main>.proxy-note{grid-column:1;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.watch-row .watch-cols{display:flex;flex-direction:column;align-items:flex-end;
+  gap:0;flex-wrap:nowrap;white-space:nowrap;font-variant-numeric:tabular-nums}
+.watch-row .watch-last,.watch-row .watch-chg{white-space:nowrap;line-height:1.25}
+.watch-row .watch-vol{display:none}
+.watch-row .sparkline{width:40px;height:18px;justify-self:center}
+.watch-row .icon-btn{width:36px;min-width:36px;height:40px;min-height:40px;
+  padding:0;align-self:center;justify-self:center}
+.watch-row .watch-move{width:58px;max-width:58px;height:36px;min-height:36px;
+  padding:0 2px;font-size:12px;align-self:center}
+@media(max-width:640px){
+  .watch-row{grid-template-columns:minmax(0,1fr) 32px 36px auto 36px;min-height:54px}
+  .watch-row .sparkline{width:32px}
+  .watch-row .watch-move{width:52px;max-width:52px}
+}
+/* Desktop dock: single-line columns, volume returns, compact height.
+   Overrides the layered dock budgets above (source order wins). */
+.app.dock-open .watch-row{grid-template-columns:minmax(0,1fr) 36px auto 24px;
+  min-height:36px;height:auto;padding:2px}
+.app.dock-open .watch-row .search-main{display:grid;
+  grid-template-columns:minmax(56px,1fr) auto;gap:2px 8px;padding:0 4px;font-size:12.5px}
+.app.dock-open .watch-row .watch-cols{flex-direction:row;gap:8px;align-items:center}
+.app.dock-open .watch-row .watch-vol{display:inline;min-width:40px;text-align:end}
+.app.dock-open .watch-row .sparkline{display:none}
+.app.dock-open .watch-row .icon-btn{width:24px;min-width:24px;height:28px;min-height:28px}
+.app.dock-open .watch-row .watch-move{width:52px;max-width:52px;height:28px;min-height:28px}
+/* Formula: .ind-row input{width:58px} crushed it; textarea full width. */
+.ind-settings label.formula-field{flex:1 1 100%;width:100%}
+.ind-row textarea.formula-input{width:100%;min-height:64px;resize:vertical;
+  box-sizing:border-box;text-align:start;font-size:14px;line-height:1.45}
+/* Quick alert sheet above drawer; toast above panels. */
+.quick-alert-backdrop{position:fixed;inset:0;z-index:160;background:rgba(4,8,16,.55);
+  display:flex;align-items:flex-end;justify-content:center}
+.quick-alert-sheet{background:#121a28;border:1px solid rgba(201,162,75,.5);
+  border-radius:16px 16px 0 0;padding:16px;width:min(440px,100vw);
+  box-sizing:border-box;display:flex;flex-direction:column;gap:10px}
+@media(min-width:641px){.quick-alert-backdrop{align-items:center}
+  .quick-alert-sheet{border-radius:16px}}
+.quick-alert-presets,.quick-alert-actions{display:flex;gap:8px;flex-wrap:wrap}
+.quick-alert-presets .option,.quick-alert-actions .option{flex:1;min-height:44px}
+.quick-alert-price{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.quick-alert-price input{min-height:44px;border-radius:10px;padding:8px 10px;font-size:16px}
+.toast-stack{z-index:200}

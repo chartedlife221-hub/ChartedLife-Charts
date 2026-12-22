@@ -926,3 +926,30 @@ export function toggleSymbolInActive(
         ? { ...l, symbols: l.symbols.filter((x) => x !== sym) } : l),
   };
 }
+
+/** Replace only the active list's symbols (import/cloud legacy). */
+export function replaceActiveWatchlistSymbols(
+  state: WatchlistsState, symbols: readonly string[],
+): WatchlistsState {
+  const s = normalizeWatchlists(state);
+  const clean = cleanWatchSymbols([...symbols]);
+  return { ...s, lists: s.lists.map((l) =>
+    l.id === s.activeId ? { ...l, symbols: clean } : l) };
+}
+
+/** Insert into a named list at an index (undo remove); other lists
+ *  are never touched. Duplicate/full/unknown is a no-op. */
+export function insertSymbolInList(
+  state: WatchlistsState, listId: string, symbol: string, index: number,
+): WatchlistsState {
+  const s = normalizeWatchlists(state);
+  const sym = cleanWatchSymbol(symbol);
+  if (!sym) return s;
+  return { ...s, lists: s.lists.map((l) => {
+    if (l.id !== listId || l.symbols.includes(sym) ||
+        l.symbols.length >= MAX_WATCHLIST_SYMBOLS) return l;
+    const next = [...l.symbols];
+    next.splice(Math.max(0, Math.min(index, next.length)), 0, sym);
+    return { ...l, symbols: next };
+  }) };
+}
