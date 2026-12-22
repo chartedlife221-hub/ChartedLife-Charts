@@ -16,7 +16,7 @@ function pngSize(p: string): [number, number] {
   return [b.readUInt32BE(16), b.readUInt32BE(20)];
 }
 
-describe("v0.30.10 two-tier logo system", () => {
+describe("v0.30.11 two-tier logo system", () => {
   it("changelog records the two-tier system", () => {
     expect(changelog).toContain("## v0.30.8");
     expect(changelog).toContain("Tier 1 luxury");

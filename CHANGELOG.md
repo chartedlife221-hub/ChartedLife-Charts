@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.30.11 — symbol/timeframe persistence (2026-12-22)
+- Founder repro: change BTC→GOLD, refresh, chart back to BTC.
+  Root cause: main symbol/interval state was never persisted
+  (only pane-2 symbol was); init always defaulted BTCUSDT/15m.
+- Last symbol + timeframe now save to localStorage on every
+  change and restore on load (validated; GOLD=XAUUSDT perp
+  restores). Share link still wins for that landing.
+
 ## v0.30.10 — phone header logo repair (2026-12-22)
 - Root cause: the <=480px span-hide rule outranked the brand-lockup
   rule (the :not argument counts toward specificity), hiding the

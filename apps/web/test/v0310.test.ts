@@ -5,10 +5,10 @@ import { makeT } from "../src/i18n";
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
 
-describe("v0.30.10 phone header logo", () => {
+describe("v0.30.11 phone header logo", () => {
   it("version guards EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.30.10");
-    expect(makeT("ar")("appVersion")).toContain("v0.30.10");
+    expect(makeT("en")("appVersion")).toContain("v0.30.11");
+    expect(makeT("ar")("appVersion")).toContain("v0.30.11");
   });
   it("lockup selector outranks the <=480px span hide", () => {
     const hide = css.indexOf("header .symbol-btn span:not(.brand-mark){display:none}");

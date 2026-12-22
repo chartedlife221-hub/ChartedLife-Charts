@@ -303,8 +303,23 @@ function ExtraPane(props: {
 }
 
 export function App() {
-  const [symbol, setSymbol] = useState(initialSymbol);
-  const [interval, setInterval] = useState<Interval>(INITIAL_SHARE?.interval ?? "15m");
+  // v0.30.11: last symbol/timeframe persist across refresh (guest
+  // localStorage). Share link still wins for that landing; the
+  // effect below then saves it as the new last view.
+  const [symbol, setSymbol] = useState<string>(() => {
+    if (INITIAL_SHARE) return initialSymbol;
+    const v = loadStored("chartedlife.symbol");
+    return typeof v === "string" && (/^[A-Z0-9]{2,20}(USDT|USDC)$/.test(v) || v === "DXY")
+      ? (v as string) : initialSymbol;
+  });
+  const [interval, setInterval] = useState<Interval>(() => {
+    if (INITIAL_SHARE) return INITIAL_SHARE.interval;
+    const v = loadStored("chartedlife.interval");
+    return typeof v === "string" && ["1m","3m","5m","15m","30m","1h","2h","4h","6h","12h","1d","1w","1M"].includes(v)
+      ? (v as Interval) : "15m";
+  });
+  useEffect(() => { saveJson("chartedlife.symbol", symbol); }, [symbol]);
+  useEffect(() => { saveJson("chartedlife.interval", interval); }, [interval]);
   // UI language EN/AR: persisted on device, synced additively under
   // settings.language. Arabic flips chrome to RTL; chart canvas,
   // rail, price axis, symbols and numbers stay LTR (see styles).
