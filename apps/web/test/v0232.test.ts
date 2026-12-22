@@ -19,8 +19,8 @@ describe("v0.23.2 R:R label + desktop minors", () => {
     expect(makeT("ar")("clickAgainDeselect", { label: "x" })).toContain("انقر");
   });
   it("version v0.23.2 EN/AR + changelog", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.1");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.1");
+    expect(makeT("en")("appVersion")).toContain("v0.36.2");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.2");
     expect(changelog).toContain("## v0.23.2");
   });
 });

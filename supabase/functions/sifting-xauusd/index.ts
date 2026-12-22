@@ -1,5 +1,5 @@
 /**
- * sifting-xauusd proxy (v0.36.0, PERSONAL-USE ONLY).
+ * sifting-xauusd proxy (v0.36.2, PERSONAL-USE ONLY).
  * Founder Free Sifting key = individual/internal use, NOT public
  * display. Every request must pass ALL gates, in order, before any
  * cached or upstream data is returned:
@@ -86,10 +86,19 @@ Deno.serve(async (req: Request) => {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL[kind])
     return new Response(hit.body, { status: hit.status, headers: { ...CORS, "content-type": "application/json", "x-cache": "hit" } });
-  const start = new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10);
+  // Recent window sized to ~1100 bars at this interval (start is
+  // required upstream) + order=desc so limit=1000 returns the NEWEST
+  // bars, not the oldest 1000 of a 90-day asc window.
+  const INTERVAL_MS: Record<string, number> = {
+    "1m": 60_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000,
+    "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
+    "1w": 604_800_000, "1mo": 2_592_000_000,
+  };
+  const start = new Date(Date.now() - (INTERVAL_MS[interval] ?? 900_000) * 1100)
+    .toISOString().slice(0, 10);
   const upstream = kind === "quote"
     ? "https://api.sifting.io/v1/last/quote/commodities/XAUUSD"
-    : `https://api.sifting.io/v1/hist/commodities/XAUUSD/bars?start=${start}&interval=${interval}&limit=1000`;
+    : `https://api.sifting.io/v1/hist/commodities/XAUUSD/bars?start=${start}&interval=${interval}&limit=1000&order=desc`;
   const res = await fetch(upstream, { headers: { "X-API-Key": env("SIFTING_API_KEY"), "Accept-Encoding": "gzip" } });
   const body = await res.text();
   if (res.ok) cache.set(key, { at: Date.now(), body, status: res.status });

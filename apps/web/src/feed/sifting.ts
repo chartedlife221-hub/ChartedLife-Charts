@@ -1,5 +1,5 @@
 /**
- * v0.36.1 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
+ * v0.36.2 XAUUSD spot (Sifting) — PERSONAL-USE ONLY mode.
  * Founder Free key: individual/internal use, NOT public display.
  * Client gate is UX only: spot loads only when the personal flag is
  * on AND the signed-in identity matches the configured owner
@@ -56,23 +56,28 @@ export function siftingInterval(interval: Interval): string {
   return "15m";
 }
 export interface SiftingBar { t:number;o:number;h:number;l:number;c:number;v?:number }
+const normMs = (t: number) => (t > 0 && t < 1e12 ? t * 1000 : t);
 export function parseSiftingBars(payload: unknown): Candle[] {
-  const rows = (payload as {data?:unknown})?.data;
+  const rows = (payload as {data?:unknown})?.data ?? payload;
   if (!Array.isArray(rows)) return [];
-  const out: Candle[] = [];
+  const byTime = new Map<number, Candle>();
   for (const r of rows as SiftingBar[]) {
-    const t=Number(r?.t),o=Number(r?.o),h=Number(r?.h),l=Number(r?.l),c=Number(r?.c),v=Number(r?.v??0);
-    if ([t,o,h,l,c].every(Number.isFinite) && h>=Math.max(o,c) && l<=Math.min(o,c))
-      out.push({time:t,open:o,high:h,low:l,close:c,volume:Number.isFinite(v)?v:0} as Candle);
+    const t=normMs(Number(r?.t)),o=Number(r?.o),h=Number(r?.h),l=Number(r?.l),c=Number(r?.c),v=Number(r?.v??0);
+    if ([t,o,h,l,c].every(Number.isFinite) && t>0 && h>=Math.max(o,c) && l<=Math.min(o,c))
+      byTime.set(t, {time:t,open:o,high:h,low:l,close:c,volume:Number.isFinite(v)?v:0} as Candle);
   }
-  return out.sort((a,b)=>(a as any).time-(b as any).time);
+  // Upstream order=desc (newest first); chart needs ascending.
+  return [...byTime.values()].sort((a,b)=>(a as any).time-(b as any).time);
 }
 export function parseSiftingQuote(payload: unknown): {price:number;bid?:number|undefined;ask?:number|undefined;time?:number|undefined}|null {
-  const d:any=(payload as any)?.data ?? payload;
-  const bid=Number(d?.bid),ask=Number(d?.ask),last=Number(d?.price??d?.last??d?.c);
-  const price=Number.isFinite(last)?last:(Number.isFinite(bid)&&Number.isFinite(ask)?(bid+ask)/2:NaN);
-  if(!Number.isFinite(price)) return null;
-  return {price,bid:Number.isFinite(bid)?bid:undefined,ask:Number.isFinite(ask)?ask:undefined,time:Number(d?.t??d?.timestamp)||undefined};
+  const raw:any=(payload as any)?.data ?? payload;
+  const d:any=Array.isArray(raw) ? raw[0] : raw;
+  // Sifting quote fields: s=symbol, b=bid, a=ask, t=time (long names kept).
+  const bid=Number(d?.b??d?.bid),ask=Number(d?.a??d?.ask),last=Number(d?.p??d?.price??d?.last??d?.c);
+  const price=Number.isFinite(last)&&last>0?last:(Number.isFinite(bid)&&Number.isFinite(ask)?(bid+ask)/2:NaN);
+  if(!Number.isFinite(price)||price<=0) return null;
+  const t=Number(d?.t??d?.timestamp);
+  return {price,bid:Number.isFinite(bid)?bid:undefined,ask:Number.isFinite(ask)?ask:undefined,time:t>0?normMs(t):undefined};
 }
 export interface XauusdFetchOptions {
   accessToken?: string | null;

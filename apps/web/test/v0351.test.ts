@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { makeT } from "../src/i18n.js";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
-describe("v0.36.1 XAUUSD setup-state repair",()=>{
- it("version everywhere",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.1");expect(makeT("ar")("appVersion")).toContain("v0.36.1");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.1");});
+describe("v0.36.2 XAUUSD setup-state repair",()=>{
+ it("version everywhere",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.2");expect(makeT("ar")("appVersion")).toContain("v0.36.2");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.2");});
  it("search note setup-required EN/AR, never Binance-check",()=>{
    const app=read("../src/App.tsx");
    expect(app).toContain('s.symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdPersonal" : "xauusdSetup")');
@@ -24,7 +24,7 @@ describe("v0.36.1 XAUUSD setup-state repair",()=>{
    expect(css).toContain("@media(max-width:640px){.empty{padding:32px 16px 32px 64px}");
    expect(makeT("en")("pulseSetup")).toBe("Setup required");
    expect(makeT("ar")("pulseSetup")).toBe("الإعداد مطلوب");
-   expect(read("../src/App.tsx")).toContain('symbol === "XAUUSD" ? t("pulseSetup")');
+   expect(read("../src/App.tsx")).toContain('xauusdPersonalAccess ? "xauusdError" : "pulseSetup"');
  });
  it("GOLD perp unchanged labels",()=>{
    expect(makeT("en")("noteGoldPerp")).toContain("not spot XAUUSD");

@@ -717,7 +717,7 @@ export function App() {
   }, [legalDocFromHash]);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudAccessToken, setCloudAccessToken] = useState<string | null>(null);
-  // v0.36.1 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
+  // v0.36.2 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
   const xauusdPersonalAccess = canAccessXauusdPersonal(cloudUser);
   const [authEmail, setAuthEmail] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
@@ -1329,6 +1329,7 @@ export function App() {
       let stopPoll: (() => void) | undefined;
       fetchXauusdHistory(interval, { accessToken: cloudAccessToken, user: cloudUser }).then((history) => {
         if (seqRef.current !== seq) return;
+        if (!history.length) { setCandles([]); setStatus("error"); return; }
         setCandles(history); setStatus("live");
         stopPoll = pollXauusdQuote((q) => {
           if (seqRef.current !== seq) return;
@@ -3350,10 +3351,10 @@ export function App() {
       ) : (
       <section className={pulseExpanded ? "pulse-strip expanded" : "pulse-strip collapsed"} aria-label={t("pulse")}>
         <span className="pulse-tag">{t("pulse")}</span>
-        <strong dir={last || symbol !== "XAUUSD" ? "ltr" : undefined} className={statusView === "reconnecting" ? "price-stale" : undefined} /* v0.30.4 sustained-only */>{last ? fmtTick(last.close, info.tickSize) : symbol === "XAUUSD" ? t("pulseSetup") : "—"}</strong>{lowLiqBadge(info)}
+        <strong dir={last || symbol !== "XAUUSD" ? "ltr" : undefined} className={statusView === "reconnecting" ? "price-stale" : undefined} /* v0.30.4 sustained-only */>{last ? fmtTick(last.close, info.tickSize) : symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdError" : "pulseSetup") : "—"}</strong>{lowLiqBadge(info)}
         {currentTicker && <span dir="ltr" className={currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}>{currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%</span>}
         <button type="button" className="pulse-toggle" aria-expanded={pulseExpanded} aria-label={t(pulseExpanded ? "pulseCollapse" : "pulseExpand")} onClick={() => setPulseExpanded((v) => !v)}>{pulseExpanded ? "▴" : "▾"}</button>
-        <span className="pulse-live">{statusView === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : symbol === "XAUUSD" ? t("xauusdPersonalLive") : t("liveBinance")) : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected")) : statusView === "reconnecting" ? t("staleFeed") : t("loading")}</span>
+        <span className="pulse-live">{statusView === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : symbol === "XAUUSD" ? t("xauusdPersonalLive") : t("liveBinance")) : statusView === "error" && symbol === "XAUUSD" && xauusdPersonalAccess ? t("xauusdError") : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected")) : statusView === "reconnecting" ? t("staleFeed") : t("loading")}</span>
         <span
           className={pulseAvg === null ? "pulse-mood" : pulseAvg >= 0 ? "chg-up" : "chg-down"}
           title={t("avgTitle")}
@@ -4249,7 +4250,7 @@ export function App() {
               <span className={`status status-${status}`}><span className="dot" /> {t(status === "live" ? "statusLive" : status === "loading" ? "statusLoading" : status === "reconnecting" ? "statusReconnecting" : status === "error" ? "statusError" : "statusNotConnected")}</span>
             </div>
           )}
-          {info.pair ? (
+          {info.pair || (symbol === "XAUUSD" && xauusdPersonalAccess && status !== "error") ? (
             <ChartCanvas
               lang={lang}
               key={`${symbol}-${interval}`}
@@ -4308,8 +4309,8 @@ export function App() {
             />
           ) : (
             <div className="empty">
-              <h2>{info.symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnectedYet", { label: info.label })}</h2>
-<p>{info.symbol === "XAUUSD" ? t("xauusdSetupBody") : t("noFakeData")}</p>
+              <h2>{info.symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdError" : "xauusdSetup") : t("feedNotConnectedYet", { label: info.label })}</h2>
+<p>{info.symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdErrorBody" : "xauusdSetupBody") : t("noFakeData")}</p>
             </div>
           )}
           {overlay.length > 0 && (() => {
@@ -5094,7 +5095,7 @@ export function App() {
           <span className="dot" />
           {replay ? "REPLAY" : statusView === "live"
             ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : symbol === "XAUUSD" ? t("xauusdPersonalLive") : t("liveBinance"))
-            : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected"))
+            : statusView === "error" && symbol === "XAUUSD" && xauusdPersonalAccess ? t("xauusdError") : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected"))
             : statusView === "reconnecting" ? t("staleFeed") : t("loading")}
         </span>
         <span className="status-ohlc">

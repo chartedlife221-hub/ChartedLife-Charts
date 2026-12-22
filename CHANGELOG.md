@@ -1,4 +1,16 @@
-## v0.36.1 — PWA stale-bundle fix
+## v0.36.2 — XAUUSD personal feed repair
+
+- Root cause: XAUUSD pair is null, so main chart always rendered
+  setup panel even when owner fetch returned 200. Canvas now renders
+  for allowlisted owner; owner feed failure shows distinct EN/AR
+  error (not setup), empty bars are error not live.
+- Proxy bars: order=desc + interval-sized recent start window so
+  limit=1000 returns newest bars (was oldest of 90d asc).
+- Client: parse Sifting quote b/a (bid/ask), normalize s/ms time,
+  dedupe + sort desc bars ascending. GOLD perp unchanged.
+- NOTE: redeploy sifting-xauusd Edge Function for proxy change.
+
+## v0.36.2 — PWA stale-bundle fix
 
 - Env-only redeploy of v0.36.0 left installed PWA on cached JS
   without the personal-gate env, so owner sign-in still showed
