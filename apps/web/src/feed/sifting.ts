@@ -207,10 +207,19 @@ export async function fetchXauusdQuote(opts: XauusdFetchOptions = {}) {
 export function pollXauusdQuote(
   onQuote: (q: NonNullable<ReturnType<typeof parseSiftingQuote>>) => void,
   opts: XauusdFetchOptions = {}, ms = 5000,
+  onLive?: (ok: boolean) => void,
 ) {
   if (!canAccessXauusdPersonal(opts.user, opts.config) || !opts.accessToken) return () => {};
   let stop = false;
-  const tick = async () => { try { const q = await fetchXauusdQuote(opts); if (q && !stop) onQuote(q); } catch {} };
+  // v0.36.8: spot liveness comes from this poll, never Binance ticker.
+  const tick = async () => {
+    try {
+      const q = await fetchXauusdQuote(opts);
+      if (stop) return;
+      onLive?.(Boolean(q));
+      if (q) onQuote(q);
+    } catch { if (!stop) onLive?.(false); }
+  };
   void tick(); const id=setInterval(tick,Math.max(2000,ms));
   return ()=>{stop=true;clearInterval(id);};
 }

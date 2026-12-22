@@ -45,7 +45,7 @@ import { AskPanel, type ChatMessage } from "./chat/AskPanel.js";
 import { askClats } from "./chat/askData.js";
 import {
   INTERVALS, POPULAR_COUNT, SYMBOLS, connectKlines, connectWatchlist,
-  fetchKlines, fetchSpotCatalog, fetchTickerSnapshots, fetchScreenerTickers, isGoldProxySymbol, needsValidation, symbolDisplayName, symbolInfo,
+  fetchKlines, fetchSpotCatalog, fetchTickerSnapshots, fetchScreenerTickers, isGoldProxySymbol, marketOf, needsValidation, symbolDisplayName, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
 import { canAccessXauusdPersonal, fetchXauusdHistory, pollXauusdQuote } from "./feed/sifting.js";
@@ -65,7 +65,7 @@ import { ScreenerPanel } from "./screener/ScreenerPanel.js";
 import { CalendarPanel } from "./calendar/CalendarPanel.js";
 import { makeT, type StringKey } from "./i18n.js";
 import { installEntryState, isIosDevice, isStandaloneDisplay, registerServiceWorker, type BeforeInstallPromptEvent } from "./pwa.js";
-import { compareHelperKey, displayStatusView, feedStatusView, formatBidiDateTime, nextPhonePanels, priceIsStale, STALE_SHOW_AFTER_MS, type PhonePanel } from "./ui/personaFixes.js";
+import { compareHelperKey, displayStatusView, feedStatusView, formatBidiDateTime, nextPhonePanels, priceIsStale, STALE_SHOW_AFTER_MS, tickerLiveForMarket, type PhonePanel, type TickerMarketState } from "./ui/personaFixes.js";
 
 const TOOL_GROUPS: { label: StringKey; tools: { id: Tool; label: StringKey }[] }[] = [
   {
@@ -563,7 +563,9 @@ export function App() {
   // Visible sync state (outside profile) + ticker-stream honesty.
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced" | "error" | "paused">("idle");
   const [syncRetryNonce, setSyncRetryNonce] = useState(0);
-  const [tickerLive, setTickerLive] = useState(true);
+  // v0.36.8: per-market ticker liveness (spot/futures), scoped to
+  // the open symbol below — never one global flag for every feed.
+  const [tickerMarkets, setTickerMarkets] = useState<TickerMarketState>({ spot: true, futures: true });
   const [backfilling, setBackfilling] = useState(false);
   const [firstRunHint, setFirstRunHint] = useState<boolean>(() =>
     loadStored("chartedlife.firstRunHintSeen") !== true);
@@ -898,6 +900,7 @@ export function App() {
   // v0.36.7: owner XAUUSD personal feed is a connected feed (pair null
   // only means no Binance pair). Guests/non-owners unchanged.
   const hasConnectedFeed = Boolean(info.pair) || (symbol === "XAUUSD" && xauusdPersonalAccess);
+  const tickerLive = tickerLiveForMarket(info.pair ? marketOf(info.pair) : null, tickerMarkets);
   const info2 = useMemo(() => symbolInfo(symbol2, catalogBySymbol.get(symbol2)), [symbol2, catalogBySymbol]);
   const splitActive = splitOn && wideViewport;
   const gridPanesAll: LayoutPane[] = [
@@ -1303,9 +1306,33 @@ export function App() {
   const watchPairsKey = watchPairs.join(",");
   useEffect(
     () => connectWatchlist(watchPairsKey ? watchPairsKey.split(",") : [], (pair, t) =>
-      setTickers((prev) => ({ ...prev, [pair]: t })), setTickerLive),
+      setTickers((prev) => ({ ...prev, [pair]: t })),
+      (connected, market) => setTickerMarkets((prev) =>
+        prev[market] === connected ? prev : { ...prev, [market]: connected })),
     [watchPairsKey],
   );
+  // v0.36.8: mini-tickers only push on change, so an illiquid pair
+  // (GOLD perp after refresh) sat at "--" while BTC/ETH populated.
+  // Seed missing watchlist/alert pairs from REST 24h snapshots
+  // (futures included); WS ticks overwrite. Re-seed still-missing
+  // pairs every 60s; existing tickers are never overwritten by REST.
+  const tickersRef = useRef(tickers);
+  tickersRef.current = tickers;
+  useEffect(() => {
+    if (!watchPairsKey) return;
+    let live = true;
+    const seedMissing = () => {
+      const missing = watchPairsKey.split(",").filter((p) => !tickersRef.current[p]);
+      if (!missing.length) return;
+      void fetchTickerSnapshots(missing).then((snap) => {
+        if (live && Object.keys(snap).length)
+          setTickers((prev) => ({ ...snap, ...prev }));
+      });
+    };
+    seedMissing();
+    const id = window.setInterval(seedMissing, 60_000);
+    return () => { live = false; window.clearInterval(id); };
+  }, [watchPairsKey]);
   // Palette LAST/% snapshot (v0.26.1): REST 24h tickers populate the
   // columns immediately on open/results change; WS keeps them live.
   const palettePairsKey = searchOpen
@@ -1334,6 +1361,7 @@ export function App() {
         if (seqRef.current !== seq) return;
         if (!history.length) { setCandles([]); setStatus("error"); return; }
         setCandles(history); setStatus("live");
+        let pollFailures = 0;
         stopPoll = pollXauusdQuote((q) => {
           if (seqRef.current !== seq) return;
           setCandles((prev) => {
@@ -1349,7 +1377,13 @@ export function App() {
               ? [...prev.slice(-999).map((c, i, a) => i === a.length - 1 ? { ...c, closed: true } : c), updated]
               : [...prev.slice(0, -1), updated];
           });
-        }, { accessToken: cloudAccessToken, user: cloudUser });
+        }, { accessToken: cloudAccessToken, user: cloudUser }, 5000, (ok) => {
+          if (seqRef.current !== seq) return;
+          // Spot STALE only when its own quote poll keeps failing.
+          pollFailures = ok ? 0 : pollFailures + 1;
+          if (ok) setStatus("live");
+          else if (pollFailures >= 2) setStatus("reconnecting");
+        });
       }).catch((e: unknown) => {
         if (seqRef.current !== seq) return;
         setStatus("error");
@@ -2296,7 +2330,12 @@ export function App() {
     const priceBySymbol: Record<string, number | undefined> = {};
     for (const a of alerts) {
       const pair = symbolInfo(a.symbol).pair;
-      if (pair && tickers[pair]) priceBySymbol[a.symbol] = tickers[pair].price;
+      // v0.36.8: open symbol evaluates on its own live chart feed
+      // (kline/spot poll), so a dead mini-ticker stream for another
+      // market cannot pause its alerts; others use their tickers.
+      if (a.symbol === symbol && status === "live" && liveLast)
+        priceBySymbol[a.symbol] = liveLast.close;
+      else if (pair && tickers[pair]) priceBySymbol[a.symbol] = tickers[pair].price;
       else if (a.symbol === "XAUUSD" && symbol === "XAUUSD" && xauusdPersonalAccess && liveLast)
         priceBySymbol[a.symbol] = liveLast.close;
     }
@@ -2341,7 +2380,7 @@ export function App() {
         try { new Notification("ChartedLife Charts", { body: line }); } catch { /* blocked */ }
       }
     }
-  }, [alerts, tickers, liveLast, symbol, replay, t, candles]);
+  }, [alerts, tickers, liveLast, symbol, replay, t, candles, status]);
 
   const createAlert = useCallback((input: NewAlertInput) => {
     const alert: PriceAlert = {

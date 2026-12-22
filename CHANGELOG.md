@@ -1,3 +1,19 @@
+## v0.36.8 — STALE scope fix + GOLD watchlist seed
+
+- Persistent "STALE — reconnecting" + paused alerts while prices
+  updated: the watchlist ticker connection reported one global
+  flag, and a disposed socket's async onclose could fire after its
+  replacement opened, latching it false forever. Ticker liveness
+  is now per Binance market (spot/futures), scoped to the open
+  symbol; owner XAUUSD spot is governed only by its own quote poll
+  (2 consecutive poll failures -> reconnecting, success -> live).
+  Open-symbol alerts evaluate on their own live chart feed.
+- GOLD perp watchlist "--" after refresh: mini-tickers only push
+  on change, so illiquid pairs never populated. Missing
+  watchlist/alert pairs are seeded from REST 24h snapshots
+  (futures included), re-seeded every 60s while still missing;
+  live WS ticks always win.
+
 ## v0.36.7 — XAUUSD market-break gaps + CLATS labels visible
 
 - Spot gold closures are not missing data: gap detection for

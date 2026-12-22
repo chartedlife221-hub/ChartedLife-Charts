@@ -499,29 +499,33 @@ export async function fetchScreenerTickers(
   } catch { return {}; }
 }
 
-/** Watchlist mini-tickers for the given Binance pairs. Returns a closer. */
+/** Watchlist mini-tickers for the given Binance pairs. Returns a closer.
+ *  v0.36.8: status is reported per market (spot/futures separately)
+ *  and a disposed connection can never report again — previously the
+ *  old socket's async onclose fired after the replacement stream had
+ *  opened and latched tickerLive=false forever (persistent STALE +
+ *  paused alerts while prices kept updating). */
 export function connectWatchlist(
   pairsIn: string[],
   onTick: (pair: string, t: Ticker) => void,
-  onStatus?: (connected: boolean) => void,
+  onStatus?: (connected: boolean, market: Market) => void,
 ): () => void {
   const unique = [...new Set(pairsIn)];
-  // Connected only when every non-empty stream is open, so the alerts
-  // panel can honestly say checking is paused while reconnecting.
-  const groups = [
-    unique.filter((p) => marketOf(p) === "spot"),
-    unique.filter((p) => marketOf(p) === "futures"),
-  ].filter((g) => g.length > 0);
-  if (groups.length === 0) { onStatus?.(true); return () => {}; }
-  const openState = groups.map(() => false);
-  const report = () => onStatus?.(openState.every(Boolean));
-  const closers = groups.map((group, i) => openTickerStream(
-    group,
-    marketOf(group[0]!) === "futures" ? FUTURES_STREAM : "wss://data-stream.binance.vision/stream",
-    onTick,
-    (open) => { openState[i] = open; report(); },
+  const groups = (["spot", "futures"] as const)
+    .map((market) => ({ market, pairs: unique.filter((p) => marketOf(p) === market) }))
+    .filter((g) => g.pairs.length > 0);
+  if (groups.length === 0) {
+    onStatus?.(true, "spot"); onStatus?.(true, "futures");
+    return () => {};
+  }
+  let disposed = false;
+  const closers = groups.map(({ market, pairs }) => openTickerStream(
+    pairs,
+    market === "futures" ? FUTURES_STREAM : "wss://data-stream.binance.vision/stream",
+    (pair, t) => { if (!disposed) onTick(pair, t); },
+    (open) => { if (!disposed) onStatus?.(open, market); },
   ));
-  return () => closers.forEach((close) => close());
+  return () => { disposed = true; closers.forEach((close) => close()); };
 }
 
 function openTickerStream(
@@ -538,7 +542,7 @@ function openTickerStream(
   let timer: ReturnType<typeof setTimeout> | undefined;
   const open = () => {
     ws = new WebSocket(`${baseUrl}?streams=${streams}`);
-    ws.onopen = () => onStatus?.(true);
+    ws.onopen = () => { if (!closed) onStatus?.(true); };
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(String(ev.data)) as {
@@ -558,8 +562,9 @@ function openTickerStream(
       }
     };
     ws.onclose = () => {
+      if (closed) return; // intentional close: never report stale
       onStatus?.(false);
-      if (!closed) timer = setTimeout(open, 3000);
+      timer = setTimeout(open, 3000);
     };
     ws.onerror = () => ws?.close();
   };

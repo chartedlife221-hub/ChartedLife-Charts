@@ -46,6 +46,17 @@ export function priceIsStale(status: FeedStatusView, tickerLive: boolean): boole
   return feedStatusView(status, tickerLive) === "reconnecting";
 }
 
+/** v0.36.8: ticker liveness is per Binance market, never global.
+ *  A dead futures mini-ticker stream must not stale a live spot
+ *  chart (BTC) and vice versa; a non-Binance feed (owner XAUUSD
+ *  spot, market null) is governed by its own poll status only. */
+export interface TickerMarketState { spot: boolean; futures: boolean }
+export function tickerLiveForMarket(
+  market: "spot" | "futures" | null, state: TickerMarketState,
+): boolean {
+  return market === null ? true : state[market];
+}
+
 /** Compare helper copy must match the active mode. */
 export function compareHelperKey(mode: "percent" | "ratio"): "compareNote" | "compareNoteRatio" {
   return mode === "ratio" ? "compareNoteRatio" : "compareNote";
