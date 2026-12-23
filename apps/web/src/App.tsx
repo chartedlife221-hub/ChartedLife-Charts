@@ -3467,7 +3467,7 @@ export function App() {
         </button>
       )}
       </div>
-      {firstRunHint && !replay && !selected && (
+      {firstRunHint && !replay && !selected && !watchlistOpen && !profileOpen && !openPanel && !alertsOpen && !shareOpen && !layoutOpen && !helpOpen && !searchOpen && !askOpen && !dockTab && !screenerOpen && !calendarOpen && !importOpen && !gridMenuOpen && !sortMenuOpen && !installHelpOpen && !legalDoc && (
         <div className="first-run-hint" role="note" aria-label={t("firstRunHint")}>
           <button className="hint-chip" onClick={() => { dismissFirstRunHint(); setOpenPanel("tools"); }}>
             {t("hintDraw")}

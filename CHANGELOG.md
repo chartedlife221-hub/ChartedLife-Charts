@@ -1,3 +1,13 @@
+## v0.36.10 — Quick-start no longer overlays chart/watchlist
+
+- Guest quick-start (Draw / CLATS marks / Sign in to sync) was a
+  fixed bottom bar over the lower chart, obscuring watchlist rows
+  (ETH) and Add symbol. It is now one compact in-flow strip under
+  Pulse that reserves its own space, and it hides whenever any
+  panel, drawer, dock, search, profile or dialog is open — so it
+  can never cover chart, watchlist or controls on phone/desktop.
+  Dismiss persistence and chip actions unchanged.
+
 ## v0.36.9 — Footer OHLC readout keyed by symbol+interval
 
 - Footer status-strip / data-window OHLC retained the prior

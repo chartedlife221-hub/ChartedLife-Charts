@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
-describe("v0.36.9 R2-B guards",()=>{
+describe("v0.36.10 R2-B guards",()=>{
  it("version + grid6 + links + screener + tools wired",()=>{
   const app=read("../src/App.tsx"), css=read("../src/styles.css"), i18n=read("../src/i18n.ts");
-  expect(i18n).toContain("v0.36.9");
+  expect(i18n).toContain("v0.36.10");
   expect(app).toContain("[1, 2, 4, 6]");
   expect(app).toContain("applyLinkedSymbol");
   expect(app).toContain("ScreenerPanel");

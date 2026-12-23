@@ -2902,3 +2902,11 @@ header{overflow:visible}
 .empty h2{overflow-wrap:break-word;text-wrap:balance;line-height:1.25}
 .empty p{line-height:1.55;text-wrap:balance}
 @media(max-width:640px){.empty{padding:32px 16px 32px 64px}.empty h2{font-size:20px}}
+
+/* v0.36.10 quick-start: in-flow, never an overlay. Reserves its own
+   row under Pulse; App hides it while any panel/drawer is open. */
+.first-run-hint{position:static;inset:auto;z-index:auto;flex:none;align-self:center;width:fit-content;max-width:calc(100dvw - 24px);margin:6px auto 0;padding:5px 7px;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start;border-radius:999px;background:rgba(13,18,28,.92);box-shadow:none}
+.first-run-hint::-webkit-scrollbar{display:none}
+.first-run-hint .hint-chip{flex:none;min-height:44px;padding:6px 13px;white-space:nowrap}
+.first-run-hint .icon-btn{flex:none;min-width:44px;min-height:44px}
+@media(max-width:640px){.first-run-hint{max-width:calc(100dvw - 16px);margin-top:5px}}

@@ -12,8 +12,8 @@ const bars=(n:number,stepMs:number)=>Array.from({length:n},(_,i)=>{
   const base=3600+Math.sin(i/9)*25+(i%37);const t=1700000000000+i*stepMs;
   return {t,o:base,h:base+3,l:base-3,c:base+1,v:10};});
 describe("v0.36.6 XAUUSD history depth",()=>{
- it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.9");
-  expect(makeT("ar")("appVersion")).toContain("v0.36.9");});
+ it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.10");
+  expect(makeT("ar")("appVersion")).toContain("v0.36.10");});
  it("request limits: 1000 direct, aggregates scaled, capped",()=>{
   expect(XAUUSD_HISTORY_BARS).toBe(1000);
   for(const i of ["1m","5m","15m","30m","1h","4h","1d","1w","1M"] as const)
