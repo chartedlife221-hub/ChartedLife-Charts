@@ -4,7 +4,7 @@ import { makeT } from "../src/i18n.js";
 import { PWA_VERSION } from "../src/pwa.js";
 const read = (r: string) => readFileSync(new URL(r, import.meta.url), "utf8");
 
-// v0.36.13: desktop watchlist/Pulse overlap (morning check
+// v0.36.14: desktop watchlist/Pulse overlap (morning check
 // 2026-12-24). One scroller + sticky header + sticky Add footer
 // hid BTC/ETH under Add symbol at the initial position (false
 // end of list) and let Pulse scroll under the transparent sticky
@@ -12,14 +12,14 @@ const read = (r: string) => readFileSync(new URL(r, import.meta.url), "utf8");
 // management chrome so the default rows show first on phone and
 // desktop, fresh or returning, EN or Arabic. Rendered pixels are
 // NOT proven here — live audit after deploy decides.
-describe("v0.36.13 watchlist zones, no sticky overlap", () => {
+describe("v0.36.14 watchlist zones, no sticky overlap", () => {
   it("version everywhere EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.13");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.13");
-    expect(PWA_VERSION).toBe("v0.36.13");
-    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.13"');
-    expect(read("../../../README.md")).toContain("v0.36.13 beta");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.13");
+    expect(makeT("en")("appVersion")).toContain("v0.36.14");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.14");
+    expect(PWA_VERSION).toBe("v0.36.14");
+    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.14"');
+    expect(read("../../../README.md")).toContain("v0.36.14 beta");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.14");
   });
   it("structure: head(title+Pulse) -> scroll(tabs, rows, tools) -> footer", () => {
     const app = read("../src/App.tsx");

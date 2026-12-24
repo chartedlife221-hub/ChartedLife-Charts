@@ -11,10 +11,10 @@ const sw = read("../public/sw.js");
 
 describe("v0.32.1 audit repairs", () => {
   it("version bumped everywhere current", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.13");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.13");
-    expect(PWA_VERSION).toBe("v0.36.13");
-    expect(sw).toContain('const VERSION = "v0.36.13"');
+    expect(makeT("en")("appVersion")).toContain("v0.36.14");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.14");
+    expect(PWA_VERSION).toBe("v0.36.14");
+    expect(sw).toContain('const VERSION = "v0.36.14"');
     expect(read("../../../CHANGELOG.md")).toContain("## v0.32.1");
   });
   it("multi-select sticky: long-press touch+mouse, tap toggles, bar from 1", () => {

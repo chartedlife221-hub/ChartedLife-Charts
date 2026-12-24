@@ -16,14 +16,14 @@ const btc: Candle = { time: 1_700_000_000_000, open: 97000, high: 97500,
 const gold: Candle = { time: 1_700_000_000_000, open: 3610, high: 3618,
   low: 3605, close: 3616, volume: 3 };
 
-describe("v0.36.13 footer OHLC readout keyed by symbol+interval", () => {
+describe("v0.36.14 footer OHLC readout keyed by symbol+interval", () => {
   it("version everywhere", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.13");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.13");
-    expect(PWA_VERSION).toBe("v0.36.13");
-    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.13"');
-    expect(read("../../../README.md")).toContain("v0.36.13 beta");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.13");
+    expect(makeT("en")("appVersion")).toContain("v0.36.14");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.14");
+    expect(PWA_VERSION).toBe("v0.36.14");
+    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.14"');
+    expect(read("../../../README.md")).toContain("v0.36.14 beta");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.14");
   });
 
   it("root cause: unkeyed pin persistence keeps prior candle on null", () => {

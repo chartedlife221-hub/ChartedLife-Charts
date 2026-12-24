@@ -4,18 +4,18 @@ import { PWA_CACHE_NAME, PWA_VERSION } from "../src/pwa.js";
 import { makeT } from "../src/i18n.js";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
-describe("v0.36.13 PWA stale-bundle fix", () => {
+describe("v0.36.14 PWA stale-bundle fix", () => {
   it("version everywhere", () => {
-    expect(PWA_VERSION).toBe("v0.36.13");
-    expect(PWA_CACHE_NAME).toBe("chartedlife-shell-v0.36.13");
-    expect(makeT("en")("appVersion")).toContain("v0.36.13");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.13");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.13");
-    expect(read("../../../README.md")).toContain("v0.36.13 beta");
+    expect(PWA_VERSION).toBe("v0.36.14");
+    expect(PWA_CACHE_NAME).toBe("chartedlife-shell-v0.36.14");
+    expect(makeT("en")("appVersion")).toContain("v0.36.14");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.14");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.14");
+    expect(read("../../../README.md")).toContain("v0.36.14 beta");
   });
   it("sw auto-activates, purges old caches, no-store navigations", () => {
     const sw = read("../public/sw.js");
-    expect(sw).toContain('const VERSION = "v0.36.13"');
+    expect(sw).toContain('const VERSION = "v0.36.14"');
     const install = sw.split('addEventListener("install"')[1]!.split("});")[0]!;
     expect(install).toContain("skipWaiting");
     expect(sw).toContain("clients.claim()");

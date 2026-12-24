@@ -3426,11 +3426,11 @@ export function App() {
       <section className={pulseExpanded ? "pulse-strip expanded" : "pulse-strip collapsed"} aria-label={t("pulse")}>
         <span className="pulse-tag">{t("pulse")}</span>
         <strong dir={last || symbol !== "XAUUSD" ? "ltr" : undefined} className={statusView === "reconnecting" ? "price-stale" : undefined} /* v0.30.4 sustained-only */>{last ? fmtTick(last.close, info.tickSize) : symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdError" : "pulseSetup") : "—"}</strong>{lowLiqBadge(info)}
-        {currentTicker && <span dir="ltr" className={currentTicker.changePct >= 0 ? "chg-up" : "chg-down"}>{currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%</span>}
+        {currentTicker && <span dir="ltr" className={currentTicker.changePct >= 0 ? "pulse-change chg-up" : "pulse-change chg-down"}>{currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%</span>}
         <button type="button" className="pulse-toggle" aria-expanded={pulseExpanded} aria-label={t(pulseExpanded ? "pulseCollapse" : "pulseExpand")} onClick={() => setPulseExpanded((v) => !v)}>{pulseExpanded ? "▴" : "▾"}</button>
         <span className="pulse-live">{statusView === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : symbol === "XAUUSD" ? t("xauusdPersonalLive") : t("liveBinance")) : statusView === "error" && symbol === "XAUUSD" && xauusdPersonalAccess ? t("xauusdError") : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected")) : statusView === "reconnecting" ? t("staleFeed") : t("loading")}</span>
         <span
-          className={pulseAvg === null ? "pulse-mood" : pulseAvg >= 0 ? "chg-up" : "chg-down"}
+          className={pulseAvg === null ? "pulse-mood pulse-mood-text" : pulseAvg >= 0 ? "pulse-mood-text chg-up" : "pulse-mood-text chg-down"}
           title={t("avgTitle")}
         >
           {pulseAvg === null ? pulseMood : <>{pulseMood}<span className="pulse-avg"> · {t("watchlistAvg")} <bdi dir="ltr">{pulseAvg >= 0 ? "+" : ""}{pulseAvg.toFixed(2)}% 24h</bdi></span></>}

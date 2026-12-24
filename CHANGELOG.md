@@ -1,3 +1,29 @@
+## v0.36.14 — Phone whole labels: Pulse, watchlist bottom, GOLD note
+
+- Live guest audit 2026-12-24 (v0.36.13, phone portrait, EN+AR)
+  found three truncations; desktop was not the defect surface and
+  is unchanged (all new rules are phone-width only).
+- (a) Pulse percent, Risk-on/إقبال على المخاطرة mood and the
+  Nearest-level chip ellipsized: the collapsed strip was
+  nowrap+hidden and each label could shrink with ellipsis.
+  Percent and mood now size to their whole text, the strip wraps,
+  and the nearest-level chip reserves its own full-width row with
+  a wrapping label — whole meaning in English and Arabic, no
+  ellipsis hiding it.
+- (b) Watchlist Heatmap/Tint controls could rest partially
+  clipped at the Add-symbol footer edge when scrolled. The
+  footer stays static in-flow; the scroll region now reserves
+  real end space (in-flow spacer + scroll-padding) so the last
+  controls can always scroll fully clear above it.
+- (c) The Arabic GOLD watchlist subtitle truncated
+  ("…يتّبع ا"): the proxy note was confined to one grid column
+  with nowrap+ellipsis. It now spans the row width and wraps
+  whole in EN and AR.
+- DXY "—" feed-not-connected remains known and honest, not a
+  defect. Rendered proof pending live audit after deploy; fresh
+  first-visit quick-start and desktop remain unverified by this
+  batch.
+
 ## v0.36.13 — Watchlist zones: no sticky header/footer overlap
 
 - Desktop defect (morning live check 2026-12-24, returning

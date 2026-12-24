@@ -21,10 +21,10 @@ function goldBars(step: number): Candle[] {
   return out;
 }
 
-describe("v0.36.13 XAUUSD market breaks + CLATS labels", () => {
+describe("v0.36.14 XAUUSD market breaks + CLATS labels", () => {
   it("version", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.13");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.13");
+    expect(makeT("en")("appVersion")).toContain("v0.36.14");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.14");
   });
   it("gold closures: daily break + weekend, DST-aware ET", () => {
     // Mon 2026-12-21 22:30 UTC = 17:30 ET daily break; 20:30 UTC open.
@@ -64,7 +64,7 @@ describe("v0.36.13 XAUUSD market breaks + CLATS labels", () => {
     expect(usableCandles(holed, H1, isExpectedGoldMissing).length)
       .toBeLessThan(bars.length - 1);
   });
-  it("CLATS label anchored: off-plot origin excluded, in-plot placed (v0.36.13 supersedes v0.36.7 clamp)", () => {
+  it("CLATS label anchored: off-plot origin excluded, in-plot placed (v0.36.14 supersedes v0.36.7 clamp)", () => {
     for (const plotW of [320, 1440]) {
       const sel = selectAnchoredLabels(
         [{ id: "r", x: 200, y: 100, width: 110, height: 12, priority: 3 }],

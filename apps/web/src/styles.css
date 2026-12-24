@@ -2980,3 +2980,59 @@ header{overflow:visible}
   .watchlist-panel{height:100dvh;max-height:100dvh;
     box-sizing:border-box;overflow:hidden;padding-bottom:0}
 }
+
+/* v0.36.14 phone whole-label repairs (live guest audit 2026-12-24,
+   v0.36.13 phone portrait EN+AR). Desktop untouched: every rule
+   below is inside max-width:640px.
+   (a) Pulse: the collapsed strip was nowrap+overflow:hidden while
+   percent, mood (Risk-on / إقبال على المخاطرة) and the nearest-
+   level chip were all flex:0 1 auto + ellipsis, so at phone width
+   each shrank and ellipsized. Now percent and mood size to their
+   whole text (never shrink, never ellipsis), the strip wraps, and
+   the nearest-level chip reserves its own full-width row with a
+   wrapping label. Order keeps price/percent/mood/toggle on row 1
+   when they fit (EN) and wraps whole when they do not (AR/narrow)
+   instead of truncating meaning. The measured top stack grows
+   with the strip, so pills stay below it. */
+@media(max-width:640px){
+  .pulse-strip.collapsed,.pulse-strip.expanded{flex-wrap:wrap;
+    overflow:visible;row-gap:4px}
+  .pulse-strip>strong,.pulse-strip .low-liq-badge{order:1}
+  .pulse-strip .pulse-change{order:2}
+  .pulse-strip .pulse-mood-text{order:3}
+  .pulse-strip .pulse-toggle{order:4}
+  .pulse-strip .pulse-session{order:5}
+  .pulse-strip .pulse-distance{order:6}
+  .pulse-strip .pulse-chip{order:7}
+  .pulse-strip .pulse-fx{order:8}
+  .pulse-strip .pulse-change,.pulse-strip .pulse-mood-text{
+    flex:0 0 auto;min-width:fit-content;white-space:nowrap;
+    overflow:visible;text-overflow:clip}
+  .pulse-strip .pulse-distance{flex:1 1 100%;max-width:100%;
+    min-width:0;white-space:normal;overflow:visible;
+    text-overflow:clip;justify-content:flex-start}
+  .pulse-strip .pulse-distance-label{white-space:normal;
+    overflow:visible;text-overflow:clip;min-width:0}
+  .pulse-strip .pulse-session{flex:0 1 auto;max-width:100%;
+    white-space:normal;overflow:visible;text-overflow:clip}
+  /* (b) Watchlist bottom: Heatmap/Tint (last .best-row in the
+     scroll region) could rest partially clipped at the static
+     Add-symbol footer edge when scrolled. The footer stays static
+     in-flow (v0.36.13 zones); the scroll region now reserves real
+     end space via an in-flow spacer (scroll-container bottom
+     padding alone is not reliably scrollable space) plus
+     scroll-padding, so the last controls can always scroll fully
+     clear above the footer. */
+  .watch-scroll{scroll-padding-bottom:32px;padding-bottom:8px}
+  .watch-scroll::after{content:"";display:block;
+    height:calc(24px + env(safe-area-inset-bottom))}
+  .watch-scroll .best-row{margin-bottom:2px}
+  .watch-scroll .best-row .option{min-height:44px}
+  /* (c) GOLD subtitle: the watch-row proxy note was confined to
+     grid column 1 with nowrap+ellipsis, truncating the Arabic
+     note ("…يتّبع ا"). It now spans the full search-main width
+     and wraps whole, EN and AR; the row grows, nothing hides. */
+  .watch-row .search-main>.proxy-note{grid-column:1/-1;
+    white-space:normal;overflow:visible;text-overflow:clip;
+    line-height:1.4;overflow-wrap:break-word}
+}
