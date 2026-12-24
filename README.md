@@ -22,7 +22,7 @@ TradingView ahead on data breadth, Pine/community and server
 alerts. Basic figures checked Dec 2026; plans change. No ads on
 Charts; not a complete TradingView replacement.
 
-## What works today (v0.36.12 beta)
+## What works today (v0.36.13 beta)
 - XAUUSD spot personal-use only: Sifting Free key behind owner gate
   (personal flag + signed-in allowlisted owner; proxy verifies
   Supabase JWT + allowlist secret, key server-side only). Guests and

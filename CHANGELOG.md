@@ -1,3 +1,22 @@
+## v0.36.13 — Watchlist zones: no sticky header/footer overlap
+
+- Desktop defect (morning live check 2026-12-24, returning
+  profile): at the watchlist's initial scroll position only GOLD
+  perp and DXY showed, with the sticky Add symbol footer sitting
+  under the CRYPTO heading hiding BTC/ETH — reading as the end
+  of the list; after scrolling, the sticky Watchlist header
+  overlapped the Pulse line. Root cause: one scroller with a
+  sticky header (transparent on desktop) and a sticky footer
+  covering the rows beneath it.
+- The watchlist is now three in-flow zones that cannot overlap:
+  fixed head (title + Pulse), one scroll region (list tabs, rows
+  first, list/screener/calendar/sort/heatmap tools below), and a
+  static Add/Import footer. No sticky element remains in the
+  watchlist, so nothing covers rows or Pulse at any scroll
+  position; default rows render before management chrome on
+  phone and desktop, English and Arabic. Rendered proof pending
+  live audit after deploy.
+
 ## v0.36.12 — CLATS labels anchored to origin; quick-start reserved
 
 - CLATS labels (levels, zones, BOS/CHoCH trendlines, channels) are

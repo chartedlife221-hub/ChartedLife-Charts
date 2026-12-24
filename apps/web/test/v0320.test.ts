@@ -13,12 +13,12 @@ const changelog = read("../../../CHANGELOG.md");
 
 describe("v0.32.1 R2-A improvement batch", () => {
   it("version EN/AR + docs + SW cache bump", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.12");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.12");
-    expect(readme).toContain("v0.36.12 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.13");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.13");
+    expect(readme).toContain("v0.36.13 beta");
     expect(changelog).toContain("## v0.32.1");
-    expect(PWA_VERSION).toBe("v0.36.12");
-    expect(sw).toContain('const VERSION = "v0.36.12"');
+    expect(PWA_VERSION).toBe("v0.36.13");
+    expect(sw).toContain('const VERSION = "v0.36.13"');
   });
   it("honest counts: 19 tools, 20 indicator kinds, cap 500", () => {
     expect(INDICATOR_CATALOG).toHaveLength(20);

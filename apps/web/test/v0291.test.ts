@@ -13,9 +13,9 @@ const v0291 = css.slice(css.indexOf("v0.29.1 crosshair"));
 
 describe("v0.29.2 crosshair + import entry wiring", () => {
   it("version v0.29.2 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.12");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.12");
-    expect(readme).toContain("v0.36.12 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.13");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.13");
+    expect(readme).toContain("v0.36.13 beta");
     expect(changelog).toContain("## v0.29.2");
   });
 

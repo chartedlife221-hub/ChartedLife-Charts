@@ -1127,7 +1127,7 @@ export function ChartCanvas(p: Props) {
         ctx.beginPath(); ctx.moveTo(span.x1, A.y); ctx.lineTo(span.x2, A.y); ctx.stroke();
         if (clatsLabel) {
           const label = `${clatsLabel} · ${fmt(d.a.price)}`;
-          // v0.36.12 Founder rule: label data-anchored at the
+          // v0.36.13 Founder rule: label data-anchored at the
           // mark's origin candle, travels with pan/zoom on both
           // axes, y on the line. No left-edge pinning/clamp: when
           // the origin is off-screen the label hides with it
@@ -1333,7 +1333,7 @@ export function ChartCanvas(p: Props) {
         ctx.font = "600 11px system-ui, sans-serif";
         const rawLx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : A.x + 4; // origin candle
         queueLabel({
-          text: clatsLabel, x: rawLx, // v0.36.12 anchored, no clamp; hides off-screen
+          text: clatsLabel, x: rawLx, // v0.36.13 anchored, no clamp; hides off-screen
           y: d.kind === "rectangle" ? Math.min(A.y, B.y) + 11 : Math.min(A.y, rawB.y) - 4,
           color: st.color, font: "600 11px system-ui, sans-serif",
           priority: 2,

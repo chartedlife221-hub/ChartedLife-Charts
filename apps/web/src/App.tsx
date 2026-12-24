@@ -4860,7 +4860,8 @@ export function App() {
           {!wideViewport && (
             <button className="drawer-backdrop" aria-label={t("closeWatchlist")} onClick={() => setWatchlistOpen(false)} />
           )}
-          <aside className={wideViewport ? "watchlist-drawer docked" : "watchlist-drawer"} aria-label={t("watchlist")}>
+          <aside className={wideViewport ? "watchlist-drawer docked watchlist-panel" : "watchlist-drawer watchlist-panel"} aria-label={t("watchlist")}>
+            <div className="watch-head">
             <div className="drawer-head">
               <strong>{t("watchlist")} ({watchlist.length}/50) · 24h</strong>
               <button className="icon-btn drawer-close" aria-label={t("closeWatchlist")} onClick={() => { if (wideViewport) closeDock(); else { setWatchlistOpen(false); setDockWatch(false); saveJson("chartedlife.dockWatch", false); } }}><Icon name="close" size={18} /></button>
@@ -4872,6 +4873,8 @@ export function App() {
               {pulseWorst && pulseWorst.sym !== pulseBest?.sym && <> · {t("weakest")} <bdi dir="ltr">{pulseWorst.info.label}</bdi></>}
               {sessionLabel && <> · {sessionLabel}</>}
             </div>
+            </div>
+            <div className="watch-scroll">
             <div className="watch-lists" role="tablist" aria-label={t("watchlists")}>
               {watchlists.lists.map((list) => (
                 <button key={list.id} type="button" role="tab"
@@ -4881,74 +4884,6 @@ export function App() {
                   {list.name} ({list.symbols.length})
                 </button>
               ))}
-            </div>
-            <div className="watch-list-actions">
-              <input value={watchlistNameDraft} maxLength={40}
-                placeholder={t("watchlistName")} aria-label={t("watchlistName")}
-                onChange={(e) => setWatchlistNameDraft(e.target.value)} />
-              <button type="button" className="option" onClick={() => {
-                const next = createWatchlist(watchlists,
-                  watchlistNameDraft.trim() || `${t("watchlist")} ${watchlists.lists.length + 1}`,
-                  crypto.randomUUID());
-                if (!next) { showNotice(t("indicatorLimit")); return; }
-                setWatchlists(next); setWatchlistNameDraft("");
-              }}>{t("newWatchlist")}</button>
-              <button type="button" className="option" disabled={!watchlistNameDraft.trim()}
-                onClick={() => { setWatchlists((prev) =>
-                  renameWatchlist(prev, prev.activeId, watchlistNameDraft.trim()));
-                  setWatchlistNameDraft(""); }}>
-                {t("renameWatchlist")}</button>
-              <button type="button" className="option" disabled={watchlists.lists.length <= 1}
-                onClick={() => setWatchlists((prev) => deleteWatchlist(prev, prev.activeId))}>
-                {t("deleteWatchlist")}</button>
-            </div>
-            <button type="button" className="option screener-entry"
-              onClick={() => setScreenerOpen(true)}>{t("screenerOpen")}</button>
-            <button type="button" className="option screener-entry"
-              onClick={() => setCalendarOpen(true)}>{t("calendarOpen")}</button>
-            <div className="watch-tools">
-              <div className="sort-menu-wrap">
-                <button type="button" className="sort-menu-btn" aria-haspopup="menu"
-                  aria-expanded={sortMenuOpen} aria-label={t("watchSort")}
-                  onClick={() => setSortMenuOpen((o) => !o)}>
-                  {t(watchSort === "changeDesc" ? "sortChangeDesc" : watchSort === "changeAsc" ? "sortChangeAsc" : watchSort === "priceDesc" ? "sortPriceDesc" : watchSort === "priceAsc" ? "sortPriceAsc" : watchSort === "name" ? "sortName" : "sortDefault")} ▾
-                </button>
-                {sortMenuOpen && (
-                  <div className="sort-menu" role="menu">
-                    {([["default", "sortDefault"], ["changeDesc", "sortChangeDesc"],
-                      ["changeAsc", "sortChangeAsc"], ["priceDesc", "sortPriceDesc"],
-                      ["priceAsc", "sortPriceAsc"], ["name", "sortName"]] as const).map(([v, label]) => (
-                      <button key={v} type="button" role="menuitemradio" aria-checked={watchSort === v}
-                        className={watchSort === v ? "sort-item active" : "sort-item"}
-                        onClick={() => { setWatchSort(v); saveJson("chartedlife.watchSort", v); setSortMenuOpen(false); }}>
-                        {t(label)}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <select className="watch-sort-native" aria-label={t("watchSort")} value={watchSort}
-                onChange={(e) => {
-                  const v = validateWatchSort(e.target.value);
-                  setWatchSort(v);
-                  saveJson("chartedlife.watchSort", v);
-                }}>
-                <option value="default">{t("sortDefault")}</option>
-                <option value="changeDesc">{t("sortChangeDesc")}</option>
-                <option value="changeAsc">{t("sortChangeAsc")}</option>
-                <option value="priceDesc">{t("sortPriceDesc")}</option>
-                <option value="priceAsc">{t("sortPriceAsc")}</option>
-                <option value="name">{t("sortName")}</option>
-              </select>
-            </div>
-            <p className="plan-note">{t("watchCapNote")} {t("watchSortScope")}</p>
-            <div className="best-row">
-              <button type="button" className={heatmapOn ? "option selected" : "option"}
-                aria-pressed={heatmapOn}
-                onClick={() => { setHeatmapOn(!heatmapOn); saveJson("chartedlife.heatmap", !heatmapOn); }}>
-                {t("heatmap")}
-              </button>
-              {heatmapOn && <span className="plan-note">{t("heatmapLegend")}</span>}
             </div>
             {groupWatchRows(sortWatchRows(
               watchlist.map((sym) => {
@@ -5034,6 +4969,75 @@ export function App() {
             {watchlist.length === 0 && (
               <p className="search-note">{t("watchlistEmpty")}</p>
             )}
+            <div className="watch-list-actions">
+              <input value={watchlistNameDraft} maxLength={40}
+                placeholder={t("watchlistName")} aria-label={t("watchlistName")}
+                onChange={(e) => setWatchlistNameDraft(e.target.value)} />
+              <button type="button" className="option" onClick={() => {
+                const next = createWatchlist(watchlists,
+                  watchlistNameDraft.trim() || `${t("watchlist")} ${watchlists.lists.length + 1}`,
+                  crypto.randomUUID());
+                if (!next) { showNotice(t("indicatorLimit")); return; }
+                setWatchlists(next); setWatchlistNameDraft("");
+              }}>{t("newWatchlist")}</button>
+              <button type="button" className="option" disabled={!watchlistNameDraft.trim()}
+                onClick={() => { setWatchlists((prev) =>
+                  renameWatchlist(prev, prev.activeId, watchlistNameDraft.trim()));
+                  setWatchlistNameDraft(""); }}>
+                {t("renameWatchlist")}</button>
+              <button type="button" className="option" disabled={watchlists.lists.length <= 1}
+                onClick={() => setWatchlists((prev) => deleteWatchlist(prev, prev.activeId))}>
+                {t("deleteWatchlist")}</button>
+            </div>
+            <button type="button" className="option screener-entry"
+              onClick={() => setScreenerOpen(true)}>{t("screenerOpen")}</button>
+            <button type="button" className="option screener-entry"
+              onClick={() => setCalendarOpen(true)}>{t("calendarOpen")}</button>
+            <div className="watch-tools">
+              <div className="sort-menu-wrap">
+                <button type="button" className="sort-menu-btn" aria-haspopup="menu"
+                  aria-expanded={sortMenuOpen} aria-label={t("watchSort")}
+                  onClick={() => setSortMenuOpen((o) => !o)}>
+                  {t(watchSort === "changeDesc" ? "sortChangeDesc" : watchSort === "changeAsc" ? "sortChangeAsc" : watchSort === "priceDesc" ? "sortPriceDesc" : watchSort === "priceAsc" ? "sortPriceAsc" : watchSort === "name" ? "sortName" : "sortDefault")} ▾
+                </button>
+                {sortMenuOpen && (
+                  <div className="sort-menu" role="menu">
+                    {([["default", "sortDefault"], ["changeDesc", "sortChangeDesc"],
+                      ["changeAsc", "sortChangeAsc"], ["priceDesc", "sortPriceDesc"],
+                      ["priceAsc", "sortPriceAsc"], ["name", "sortName"]] as const).map(([v, label]) => (
+                      <button key={v} type="button" role="menuitemradio" aria-checked={watchSort === v}
+                        className={watchSort === v ? "sort-item active" : "sort-item"}
+                        onClick={() => { setWatchSort(v); saveJson("chartedlife.watchSort", v); setSortMenuOpen(false); }}>
+                        {t(label)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <select className="watch-sort-native" aria-label={t("watchSort")} value={watchSort}
+                onChange={(e) => {
+                  const v = validateWatchSort(e.target.value);
+                  setWatchSort(v);
+                  saveJson("chartedlife.watchSort", v);
+                }}>
+                <option value="default">{t("sortDefault")}</option>
+                <option value="changeDesc">{t("sortChangeDesc")}</option>
+                <option value="changeAsc">{t("sortChangeAsc")}</option>
+                <option value="priceDesc">{t("sortPriceDesc")}</option>
+                <option value="priceAsc">{t("sortPriceAsc")}</option>
+                <option value="name">{t("sortName")}</option>
+              </select>
+            </div>
+            <p className="plan-note">{t("watchCapNote")} {t("watchSortScope")}</p>
+            <div className="best-row">
+              <button type="button" className={heatmapOn ? "option selected" : "option"}
+                aria-pressed={heatmapOn}
+                onClick={() => { setHeatmapOn(!heatmapOn); saveJson("chartedlife.heatmap", !heatmapOn); }}>
+                {t("heatmap")}
+              </button>
+              {heatmapOn && <span className="plan-note">{t("heatmapLegend")}</span>}
+            </div>
+            </div>
             <div className="watchlist-footer">
             <button
               className="option watchlist-add"
