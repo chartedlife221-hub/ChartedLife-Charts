@@ -14,12 +14,12 @@ const read = (r: string) => readFileSync(new URL(r, import.meta.url), "utf8");
 // NOT proven here — live audit after deploy decides.
 describe("v0.36.14 watchlist zones, no sticky overlap", () => {
   it("version everywhere EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.14");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.14");
-    expect(PWA_VERSION).toBe("v0.36.14");
-    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.14"');
-    expect(read("../../../README.md")).toContain("v0.36.14 beta");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.14");
+    expect(makeT("en")("appVersion")).toContain("v0.36.15");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.15");
+    expect(PWA_VERSION).toBe("v0.36.15");
+    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.15"');
+    expect(read("../../../README.md")).toContain("v0.36.15 beta");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.15");
   });
   it("structure: head(title+Pulse) -> scroll(tabs, rows, tools) -> footer", () => {
     const app = read("../src/App.tsx");

@@ -42,9 +42,9 @@ describe("v0.24.2 close-button + Arabic header fix", () => {
     );
   });
   it("version v0.24.2 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.14");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.14");
-    expect(readme).toContain("v0.36.14 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.15");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.15");
+    expect(readme).toContain("v0.36.15 beta");
     expect(changelog).toContain("## v0.24.2");
   });
 });

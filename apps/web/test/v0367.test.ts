@@ -23,8 +23,8 @@ function goldBars(step: number): Candle[] {
 
 describe("v0.36.14 XAUUSD market breaks + CLATS labels", () => {
   it("version", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.14");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.14");
+    expect(makeT("en")("appVersion")).toContain("v0.36.15");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.15");
   });
   it("gold closures: daily break + weekend, DST-aware ET", () => {
     // Mon 2026-12-21 22:30 UTC = 17:30 ET daily break; 20:30 UTC open.

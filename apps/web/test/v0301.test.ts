@@ -10,9 +10,9 @@ const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url)
 
 describe("v0.30.3 repair wiring", () => {
   it("version EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.14");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.14");
-    expect(readme).toContain("v0.36.14 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.15");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.15");
+    expect(readme).toContain("v0.36.15 beta");
     expect(changelog).toContain("## v0.30.3");
   });
   it("ratio/compare, custom interval, persistent data window", () => {

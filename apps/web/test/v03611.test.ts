@@ -4,7 +4,7 @@ import { makeT } from "../src/i18n.js";
 import { PWA_VERSION } from "../src/pwa.js";
 const read=(r:string)=>readFileSync(new URL(r,import.meta.url),"utf8");
 describe("v0.36.14 phone quick-start + watchlist footer",()=>{
- it("version everywhere",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.14");expect(makeT("ar")("appVersion")).toContain("v0.36.14");expect(PWA_VERSION).toBe("v0.36.14");expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.14"');expect(read("../../../README.md")).toContain("v0.36.14 beta");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.14");});
+ it("version everywhere",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.15");expect(makeT("ar")("appVersion")).toContain("v0.36.15");expect(PWA_VERSION).toBe("v0.36.15");expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.15"');expect(read("../../../README.md")).toContain("v0.36.15 beta");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.15");});
  it("quick-start inside measured top-stack, before its close",()=>{
    const app=read("../src/App.tsx");
    const stack=app.indexOf('className="top-stack"');

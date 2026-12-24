@@ -1,3 +1,29 @@
+## v0.36.15 — Arabic Pulse nearest-level full row
+
+- Live guest audit 2026-12-24 (v0.36.14, phone portrait):
+  English Pulse PASS (nearest-level whole in its own full-width
+  row), Arabic percent + mood whole in RTL, but the Arabic
+  nearest-level chip squeezed into a narrow pill at the far-left
+  edge, text wrapping into overlapping lines clipped off screen,
+  distance unreadable.
+- Root cause: specificity. The legacy RTL collapsed-strip
+  nowrap rule (attribute + two classes) outranked the v0.36.14
+  phone wrap rule (two classes; media queries add no
+  specificity), so the Arabic collapsed strip never wrapped and
+  the full-row chip shrank into leftover row space. Phone-only
+  RTL rules at winning specificity now wrap the strip and
+  reserve the nearest-level chip its own full-width row with a
+  wrapping label and whole distance, identical to English;
+  desktop untouched. Pulse stays in the measured top stack, so
+  the extra row pushes pills down instead of overlapping.
+- Class audit (RTL phone): session/chips/FX hidden in collapsed
+  and wrap whole in expanded; live/tag/avg hidden at phone
+  width; percent/mood already whole; toggle mirrors via
+  margin-inline-start. Only nearest-level had this pattern.
+- Rendered Arabic proof pending live audit after deploy; fresh
+  first-visit quick-start and desktop remain unverified by this
+  batch.
+
 ## v0.36.14 — Phone whole labels: Pulse, watchlist bottom, GOLD note
 
 - Live guest audit 2026-12-24 (v0.36.13, phone portrait, EN+AR)

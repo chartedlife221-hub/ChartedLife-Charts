@@ -3036,3 +3036,36 @@ header{overflow:visible}
     white-space:normal;overflow:visible;text-overflow:clip;
     line-height:1.4;overflow-wrap:break-word}
 }
+
+/* v0.36.15 Arabic Pulse nearest-level repair (live guest audit
+   2026-12-24, v0.36.14 phone portrait): English nearest-level got
+   its full-width row, Arabic was squeezed into a narrow pill at
+   the far-left edge with overlapping wrapped lines clipped off
+   screen. Root cause is specificity, not direction logic: the
+   legacy RTL collapsed-strip nowrap rule
+   (attribute + two classes) outranks the v0.36.14 phone rule
+   .pulse-strip.collapsed{flex-wrap:wrap} (two classes; the media
+   query adds no specificity), so the Arabic collapsed strip
+   never wrapped and the flex:1 1 100% nearest-level chip shrank
+   into whatever row space percent + mood + toggle left over.
+   The rules below match or beat that specificity inside the
+   phone media query only; desktop RTL collapsed stays one row.
+   Class audit (RTL phone): session/chips/FX are display:none in
+   collapsed and wrap whole in expanded; live/tag/avg are hidden
+   at phone width; percent/mood already size to whole text;
+   toggle margin-inline-start:auto mirrors correctly. Only the
+   nearest-level chip had this defect pattern. */
+@media(max-width:640px){
+  [dir="rtl"] .pulse-strip.collapsed,
+  [dir="rtl"] .pulse-strip.expanded{flex-wrap:wrap;
+    overflow:visible;row-gap:4px}
+  [dir="rtl"] .pulse-strip .pulse-distance{flex:1 1 100%;
+    max-width:100%;min-width:0;box-sizing:border-box;
+    white-space:normal;overflow:visible;text-overflow:clip;
+    justify-content:flex-start;line-height:1.5}
+  [dir="rtl"] .pulse-strip .pulse-distance-label{
+    white-space:normal;overflow:visible;text-overflow:clip;
+    min-width:0;line-height:1.5}
+  [dir="rtl"] .pulse-strip .pulse-distance bdi{flex:none;
+    white-space:nowrap}
+}
