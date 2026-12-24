@@ -114,21 +114,3 @@ export function selectAnchoredLabels(
 export function axisTagRect(plotW: number, axisW: number, inset = 4): { x: number; w: number } {
   return { x: plotW + inset, w: Math.max(24, axisW - inset * 2) };
 }
-
-/**
- * CLATS system-label x (v0.36.7): a mark whose line/zone is visible
- * in the plot must show its label in the plot. Level anchors are
- * often hundreds of bars old, so anchoring the label at the mark's
- * origin time left visible lines unlabeled in the default viewport
- * (owner XAUUSD spot audit). The label stays on its line (same y,
- * zero vertical displacement); only x is brought inside the visible
- * plot, clear of the tool rail and price axis. User labels keep the
- * v0.20.3 exact-anchor rule — this is CLATS-only.
- */
-export function clatsLabelX(
-  anchorX: number, labelWidth: number, plotW: number, visibleLeft = 54,
-): number {
-  const lo = visibleLeft + 6;
-  const hi = Math.max(lo, plotW - labelWidth - 6);
-  return Math.min(Math.max(anchorX, lo), hi);
-}

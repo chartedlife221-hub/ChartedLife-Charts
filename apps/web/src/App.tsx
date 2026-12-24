@@ -3466,7 +3466,6 @@ export function App() {
           {t("syncErrorRetry")}
         </button>
       )}
-      </div>
       {firstRunHint && !replay && !selected && !watchlistOpen && !profileOpen && !openPanel && !alertsOpen && !shareOpen && !layoutOpen && !helpOpen && !searchOpen && !askOpen && !dockTab && !screenerOpen && !calendarOpen && !importOpen && !gridMenuOpen && !sortMenuOpen && !installHelpOpen && !legalDoc && (
         <div className="first-run-hint" role="note" aria-label={t("firstRunHint")}>
           <button className="hint-chip" onClick={() => { dismissFirstRunHint(); setOpenPanel("tools"); }}>
@@ -3483,6 +3482,7 @@ export function App() {
           </button>
         </div>
       )}
+      </div>
       {profileOpen && (
         <div className="profile-panel" role="dialog" aria-label={t("profile")}>
           <button
@@ -5034,6 +5034,7 @@ export function App() {
             {watchlist.length === 0 && (
               <p className="search-note">{t("watchlistEmpty")}</p>
             )}
+            <div className="watchlist-footer">
             <button
               className="option watchlist-add"
               onClick={() => { setWatchlistOpen(false); setSearchExpanded(true); setSearchOpen(true); window.setTimeout(() => searchRef.current?.focus(), 60); }}
@@ -5049,6 +5050,7 @@ export function App() {
             >
               {t("importData")}
             </button>
+            </div>
           </aside>
           </>
         )}

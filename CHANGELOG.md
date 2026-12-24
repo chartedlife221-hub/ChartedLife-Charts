@@ -1,3 +1,27 @@
+## v0.36.12 — CLATS labels anchored to origin; quick-start reserved
+
+- CLATS labels (levels, zones, BOS/CHoCH trendlines, channels) are
+  data-anchored at the mark's origin candle/zone and travel with
+  pan/zoom on both axes, y on the line. The v0.36.7 left-edge
+  clamp that pinned labels while the chart moved underneath is
+  removed: when the origin is off-screen the label hides with it,
+  never pins. User drawing labels unchanged.
+- Includes the unpushed v0.36.11 quick-start/watchlist work below.
+
+### Quick-start rows reserved; watchlist Add always visible
+
+- Phone portrait: the v0.36.10 in-flow quick-start sat outside the
+  measured top stack, so the absolute 15m/Indicators pill row landed
+  on it and truncated its labels. Quick-start now lives inside the
+  measured top stack (pills start below it) and reserves two full
+  rows on phone — Draw / CLATS marks, then Sign in to sync + dismiss
+  — so every label renders whole in English and Arabic. Desktop
+  keeps one compact row; dismiss persistence and actions unchanged.
+- Watchlist drawer on phone is an explicit full-height scroller and
+  Add symbol / Import now sit in a sticky footer above the bottom
+  edge and safe area, always fully visible with the default rows
+  instead of clipped at the fold; rows scroll beneath it.
+
 ## v0.36.10 — Quick-start no longer overlays chart/watchlist
 
 - Guest quick-start (Draw / CLATS marks / Sign in to sync) was a

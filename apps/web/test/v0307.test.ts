@@ -14,12 +14,12 @@ const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url)
 
 describe("v0.30.7 approved v7 logo, superseded by v0.32.1 two-tier", () => {
   it("version v0.32.1 EN/AR + docs + SW cache bump", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.10");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.10");
-    expect(readme).toContain("v0.36.10 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.12");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.12");
+    expect(readme).toContain("v0.36.12 beta");
     expect(changelog).toContain("## v0.30.7");
-    expect(PWA_VERSION).toBe("v0.36.10");
-    expect(sw).toContain('const VERSION = "v0.36.10"');
+    expect(PWA_VERSION).toBe("v0.36.12");
+    expect(sw).toContain('const VERSION = "v0.36.12"');
     // Precache keeps the real root icon paths so new icons refresh.
     for (const f of ["favicon.svg", "icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png"]) {
       expect(sw).toContain(`"./${f}"`);

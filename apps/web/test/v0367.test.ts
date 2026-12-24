@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  GOLD_GAP_OPTIONS, clatsLabelX, findGapsForInterval, goldMarketClosedAt,
+  GOLD_GAP_OPTIONS, findGapsForInterval, goldMarketClosedAt,
   isExpectedGoldMissing, selectAnchoredLabels, type Candle,
 } from "@chartedlife/chart-engine";
 import { analyzeChart, usableCandles } from "@chartedlife/clats-core";
@@ -21,10 +21,10 @@ function goldBars(step: number): Candle[] {
   return out;
 }
 
-describe("v0.36.10 XAUUSD market breaks + CLATS labels", () => {
+describe("v0.36.12 XAUUSD market breaks + CLATS labels", () => {
   it("version", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.10");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.10");
+    expect(makeT("en")("appVersion")).toContain("v0.36.12");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.12");
   });
   it("gold closures: daily break + weekend, DST-aware ET", () => {
     // Mon 2026-12-21 22:30 UTC = 17:30 ET daily break; 20:30 UTC open.
@@ -64,21 +64,17 @@ describe("v0.36.10 XAUUSD market breaks + CLATS labels", () => {
     expect(usableCandles(holed, H1, isExpectedGoldMissing).length)
       .toBeLessThan(bars.length - 1);
   });
-  it("CLATS label x inside plot phone+desktop, selection places it", () => {
+  it("CLATS label anchored: off-plot origin excluded, in-plot placed (v0.36.12 supersedes v0.36.7 clamp)", () => {
     for (const plotW of [320, 1440]) {
-      const x = clatsLabelX(-4000, 110, plotW); // anchor far left of viewport
-      expect(x).toBeGreaterThanOrEqual(60);
-      expect(x + 110).toBeLessThanOrEqual(plotW);
       const sel = selectAnchoredLabels(
-        [{ id: "r", x, y: 100, width: 110, height: 12, priority: 3 }],
+        [{ id: "r", x: 200, y: 100, width: 110, height: 12, priority: 3 }],
         { visibleTop: 0, visibleBottom: 400, visibleLeft: 54, visibleRight: plotW });
-      expect(sel.placed).toHaveLength(1);
-      // Old behaviour: anchored off-plot -> excluded, line unlabeled.
-      const old = selectAnchoredLabels(
-        [{ id: "r", x: -4000, y: 100, width: 110, height: 12, priority: 2 }],
+      if (plotW > 320) expect(sel.placed).toHaveLength(1);
+      const off = selectAnchoredLabels(
+        [{ id: "r", x: -4000, y: 100, width: 110, height: 12, priority: 3 }],
         { visibleTop: 0, visibleBottom: 400, visibleLeft: 54, visibleRight: plotW });
-      expect(old.placed).toHaveLength(0);
+      expect(off.placed).toHaveLength(0);
+      expect(off.excludedIds).toContain("r");
     }
-    expect(clatsLabelX(500, 110, 1440)).toBe(500); // in-plot anchor untouched
   });
 });

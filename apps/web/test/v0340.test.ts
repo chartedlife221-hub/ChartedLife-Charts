@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
-describe("v0.36.10 guards", () => {
+describe("v0.36.12 guards", () => {
   it("version everywhere", () => {
-    expect(read("../src/i18n.ts")).toContain("v0.36.10");
-    expect(read("../src/pwa.ts")).toContain('PWA_VERSION = "v0.36.10"');
-    expect(read("../public/sw.js")).toContain('VERSION = "v0.36.10"');
-    expect(read("../../../README.md")).toContain("v0.36.10 beta");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.10");
+    expect(read("../src/i18n.ts")).toContain("v0.36.12");
+    expect(read("../src/pwa.ts")).toContain('PWA_VERSION = "v0.36.12"');
+    expect(read("../public/sw.js")).toContain('VERSION = "v0.36.12"');
+    expect(read("../../../README.md")).toContain("v0.36.12 beta");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.12");
   });
   it("screener RSI portrait: fixed layout, column shares, nowrap numerics", () => {
     const css = read("../src/styles.css");

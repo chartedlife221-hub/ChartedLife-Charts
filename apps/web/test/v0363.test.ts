@@ -8,10 +8,10 @@ import { makeT } from "../src/i18n.js";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
 const owner={accessToken:"t",user:{email:"owner@example.com"},
   config:{personalFlag:true,proxyUrl:"https://proxy.example",allowlist:"owner@example.com"}};
-describe("v0.36.10 XAUUSD no usable bars",()=>{
- it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.10");
-   expect(makeT("ar")("appVersion")).toContain("v0.36.10");
-   expect(read("../../../CHANGELOG.md")).toContain("## v0.36.10");});
+describe("v0.36.12 XAUUSD no usable bars",()=>{
+ it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.12");
+   expect(makeT("ar")("appVersion")).toContain("v0.36.12");
+   expect(read("../../../CHANGELOG.md")).toContain("## v0.36.12");});
  it("proxy: no manual gzip, 4h maps 1h, safe diag only",()=>{
    const edge=read("../../../supabase/functions/sifting-xauusd/index.ts");
    expect(edge).not.toContain('"Accept-Encoding"');

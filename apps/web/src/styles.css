@@ -2903,10 +2903,44 @@ header{overflow:visible}
 .empty p{line-height:1.55;text-wrap:balance}
 @media(max-width:640px){.empty{padding:32px 16px 32px 64px}.empty h2{font-size:20px}}
 
-/* v0.36.10 quick-start: in-flow, never an overlay. Reserves its own
+/* v0.36.12 quick-start: in-flow, never an overlay. Reserves its own
    row under Pulse; App hides it while any panel/drawer is open. */
 .first-run-hint{position:static;inset:auto;z-index:auto;flex:none;align-self:center;width:fit-content;max-width:calc(100dvw - 24px);margin:6px auto 0;padding:5px 7px;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start;border-radius:999px;background:rgba(13,18,28,.92);box-shadow:none}
 .first-run-hint::-webkit-scrollbar{display:none}
 .first-run-hint .hint-chip{flex:none;min-height:44px;padding:6px 13px;white-space:nowrap}
 .first-run-hint .icon-btn{flex:none;min-width:44px;min-height:44px}
 @media(max-width:640px){.first-run-hint{max-width:calc(100dvw - 16px);margin-top:5px}}
+
+/* v0.36.12 phone layout reserve: quick-start lives INSIDE the
+   measured .top-stack (App.tsx), so --top-stack-h includes its
+   height and the absolute 15m/Indicators pill row starts below it
+   instead of overlapping/truncating its labels. Phone portrait it
+   reserves two full rows (Draw/CLATS, then Sign in + dismiss) so
+   every label renders whole in EN and AR; desktop stays one row. */
+.first-run-hint{width:fit-content;max-width:calc(100dvw - 24px);flex-wrap:nowrap;overflow:visible}
+.first-run-hint .hint-chip{white-space:nowrap}
+@media(max-width:640px){
+  .first-run-hint{width:calc(100% - 16px);max-width:calc(100% - 16px);
+    margin:6px 8px 2px;padding:6px;gap:6px;flex-wrap:wrap;
+    justify-content:stretch;border-radius:18px;box-sizing:border-box}
+  .first-run-hint .hint-chip{flex:1 1 42%;min-width:0;min-height:44px;
+    padding:6px 8px;white-space:normal;line-height:1.2;text-align:center}
+  .first-run-hint .hint-chip:nth-child(3){flex:1 1 60%}
+  .first-run-hint .icon-btn{flex:0 0 44px;min-width:44px;min-height:44px}
+}
+/* Watchlist: drawer is an explicit full-height scroller on phone,
+   and Add symbol / Import sit in a sticky footer that is always
+   fully visible above the bottom edge + safe area, however many
+   rows or however much list chrome sits above them. Rows scroll
+   underneath the solid footer, never half-clipped at the fold. */
+.watchlist-footer{position:sticky;bottom:0;z-index:3;display:flex;
+  flex-direction:column;gap:8px;margin-top:12px;padding:10px 0
+  calc(10px + env(safe-area-inset-bottom));
+  background:#10151d;border-top:1px solid rgba(255,255,255,.10)}
+.watchlist-footer .watchlist-add{margin-top:0;min-height:48px}
+.watchlist-footer .watchlist-import{width:100%;min-height:44px}
+@media(max-width:640px){
+  .watchlist-drawer{height:100dvh;max-height:100dvh;box-sizing:border-box;
+    overflow-y:auto;overscroll-behavior:contain;
+    scroll-padding-bottom:24px;padding-bottom:0}
+}

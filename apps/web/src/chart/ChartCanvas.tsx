@@ -3,7 +3,7 @@ import {
   adxSeries, arrowHeadPoints, atrSeries, axisWidthPx, bollingerSeries, candleTimeRemaining, cciSeries, channelParallel,
   defaultVisibleBars,
   defaultPositionStop, distanceToSegment, ensurePositionSpan, drawingStyle, ellipseParams, emaSeries, extendSegmentToRight, isPositionKind, positionMath, positionSummaryLayout,
-  formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels, clatsLabelX,
+  formatCountdown, hexToRgba, indexToTime, selectAnchoredLabels,
   axisTagRect, decayVelocity, sessionBandsForRange, filterSpacedLabels, isTapGesture, labelAnchor, labelHitBox, pointInBox, textFontString, clampTextSize, fibLevelLines, heikinAshi, hlineExtentOf, hlineSpanPx, indicatorInstanceLabel, INTERVAL_MS, isPaneKind, macdSeries, MAX_INDICATOR_PANES, panPriceRange, panView, pickThresholdPx, placementOnRelease, pointInQuad, pointInTriangle, polylineBandPaths, priceToY, replayPlotHeightPx, rsiSeries, smaSeries, stochasticSeries, timeAxisBaselineY, timeToIndex, vwapSeries,
   triangleVertices, yToPrice, zoomView,
   extendedLineSegmentPx, fibExtensionLines, measureReadout,
@@ -1127,14 +1127,13 @@ export function ChartCanvas(p: Props) {
         ctx.beginPath(); ctx.moveTo(span.x1, A.y); ctx.lineTo(span.x2, A.y); ctx.stroke();
         if (clatsLabel) {
           const label = `${clatsLabel} · ${fmt(d.a.price)}`;
-          // v0.36.7: line spans the plot but its anchor time is
-          // often far left of the viewport, so the label was
-          // excluded and visible lines sat unlabeled (XAUUSD spot).
-          // Keep label on the line, x inside the visible plot.
-          ctx.save(); ctx.font = "11.5px system-ui, sans-serif";
-          const lw = ctx.measureText(label).width; ctx.restore();
+          // v0.36.12 Founder rule: label data-anchored at the
+          // mark's origin candle, travels with pan/zoom on both
+          // axes, y on the line. No left-edge pinning/clamp: when
+          // the origin is off-screen the label hides with it
+          // (selectAnchoredLabels visibleLeft/Right exclusion).
           queueLabel({
-            text: label, x: clatsLabelX(A.x + 6, lw, g.plotW), y: A.y - 4,
+            text: label, x: A.x + 6, y: A.y - 4,
             color: st.color, font: "11.5px system-ui, sans-serif", priority: 3,
           });
         } else {
@@ -1332,10 +1331,9 @@ export function ChartCanvas(p: Props) {
       if (clatsLabel && (d.kind === "rectangle" || d.kind === "trendline" || d.kind === "channel")) {
         ctx.save(); ctx.setLineDash([]);
         ctx.font = "600 11px system-ui, sans-serif";
-        const w = ctx.measureText(clatsLabel).width;
-        const rawLx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : (A.x + rawB.x) / 2 - w / 2;
+        const rawLx = d.kind === "rectangle" ? Math.min(A.x, B.x) + 4 : A.x + 4; // origin candle
         queueLabel({
-          text: clatsLabel, x: clatsLabelX(rawLx, w, g.plotW),
+          text: clatsLabel, x: rawLx, // v0.36.12 anchored, no clamp; hides off-screen
           y: d.kind === "rectangle" ? Math.min(A.y, B.y) + 11 : Math.min(A.y, rawB.y) - 4,
           color: st.color, font: "600 11px system-ui, sans-serif",
           priority: 2,
