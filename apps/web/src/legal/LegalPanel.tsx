@@ -95,7 +95,7 @@ const TRUST_ROWS = [
   "trustRowPhone", "trustRowData", "trustRowPine",
 ] as const;
 
-/** v0.36.17 measured 2026-12-24 via `npm run perf` on the
+/** v0.36.18 measured 2026-12-24 via `npm run perf` on the
  *  production build (PERFORMANCE.json). Rounded KB/ms only;
  *  exact bytes in the changelog. No FPS/memory claim. */
 const TRUST_PERF = { js: "287", css: "24", total: "311", ms500: "0.3", ms5000: "1.4" };

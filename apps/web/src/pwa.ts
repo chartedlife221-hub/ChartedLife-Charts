@@ -1,6 +1,6 @@
-/** v0.36.17 PWA: install prompt, auto-activating updates, offline honesty. */
+/** v0.36.18 PWA: install prompt, auto-activating updates, offline honesty. */
 
-export const PWA_VERSION = "v0.36.17";
+export const PWA_VERSION = "v0.36.18";
 export const PWA_CACHE_NAME = `chartedlife-shell-${PWA_VERSION}`;
 
 export interface BeforeInstallPromptEvent extends Event {

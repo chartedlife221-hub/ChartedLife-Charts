@@ -13,20 +13,20 @@ const app = read("../src/App.tsx");
 const css = read("../src/styles.css");
 const legal = read("../src/legal/LegalPanel.tsx");
 
-// v0.36.17: alert-from-watchlist-row polish (bell existed since
+// v0.36.18: alert-from-watchlist-row polish (bell existed since
 // v0.32; this batch adds dedupe, disabled no-price bell, 44px
 // target, Escape cancel), Trust comparison refresh to dated
 // 2026-12-24 facts, and a measured performance section. Rendered
 // pixels are NOT proven here — live audit after Founder-approved
 // push/deploy decides.
-describe("v0.36.17 watchlist-row alert + trust + perf", () => {
+describe("v0.36.18 watchlist-row alert + trust + perf", () => {
   it("version everywhere EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.17");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
-    expect(PWA_VERSION).toBe("v0.36.17");
-    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.17"');
-    expect(read("../../../README.md")).toContain("v0.36.17 beta");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.17");
+    expect(makeT("en")("appVersion")).toContain("v0.36.18");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.18");
+    expect(PWA_VERSION).toBe("v0.36.18");
+    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.18"');
+    expect(read("../../../README.md")).toContain("v0.36.18 beta");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.18");
   });
 
   it("prefill: row symbol + live price, +0.5% above, no symbol switch", () => {
@@ -36,7 +36,7 @@ describe("v0.36.17 watchlist-row alert + trust + perf", () => {
     expect(Number(quickAlertTargetFor(200, "below"))).toBeCloseTo(199);
     // Bell opens the sheet for the row only; switching stays on the
     // row's main button.
-    expect(app).toContain("quickAlertPrefill(sym, s2.label, tick?.price)");
+    expect(app).toContain("quickAlertPrefill(sym, s2.label, tick?.price, s2.tickSize ? Number(s2.tickSize) : undefined)");
     expect(app).toContain("symbol: quickAlert.sym");
   });
 
@@ -91,7 +91,7 @@ describe("v0.36.17 watchlist-row alert + trust + perf", () => {
   });
 
   it("bell is a 44px target phone + desktop dock; columns kept whole", () => {
-    const tail = css.slice(css.lastIndexOf("v0.36.17 alert-from-watchlist-row"));
+    const tail = css.slice(css.lastIndexOf("v0.36.18 alert-from-watchlist-row"));
     expect(tail).toContain(".watch-row .watch-alert-btn{width:44px;min-width:44px;height:44px;min-height:44px}");
     expect(tail).toContain(".app.dock-open .watch-row .watch-alert-btn{width:44px");
     expect(tail).toContain(".watch-row .watch-alert-btn:disabled{opacity:.38");

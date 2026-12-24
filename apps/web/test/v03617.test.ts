@@ -21,18 +21,18 @@ const okPayload = {
 };
 const noSleep = async () => {};
 
-// v0.36.17: spot first-open transient error flash + stale footer
+// v0.36.18: spot first-open transient error flash + stale footer
 // label (live owner audit 2026-12-24). Rendered pixels are NOT
 // proven here — live owner audit after Founder-approved
 // push/deploy decides.
-describe("v0.36.17 spot calm loading + dynamic footer", () => {
+describe("v0.36.18 spot calm loading + dynamic footer", () => {
   it("version everywhere EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.17");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
-    expect(PWA_VERSION).toBe("v0.36.17");
-    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.17"');
-    expect(read("../../../README.md")).toContain("v0.36.17 beta");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.17");
+    expect(makeT("en")("appVersion")).toContain("v0.36.18");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.18");
+    expect(PWA_VERSION).toBe("v0.36.18");
+    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.18"');
+    expect(read("../../../README.md")).toContain("v0.36.18 beta");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.18");
     // History preserved, not rewritten.
     expect(read("../../../CHANGELOG.md")).toContain("## v0.36.16");
   });

@@ -725,7 +725,7 @@ export function App() {
   const [cloudAccessToken, setCloudAccessToken] = useState<string | null>(null);
   // v0.36.7 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
   const xauusdPersonalAccess = canAccessXauusdPersonal(cloudUser);
-  // v0.36.17: stable identity for the feed effect. Supabase auth
+  // v0.36.18: stable identity for the feed effect. Supabase auth
   // events hand back a fresh user object (and refreshed token) on
   // focus/refresh; depending on object identity re-ran the feed
   // effect, cleared candles and re-fetched — part of the spot
@@ -4947,7 +4947,7 @@ export function App() {
                           ? t("alertFromRow", { label: s2.label })
                           : t("alertQuickNoPrice", { label: s2.label })}
                         onClick={() => {
-                          const draft = quickAlertPrefill(sym, s2.label, tick?.price);
+                          const draft = quickAlertPrefill(sym, s2.label, tick?.price, s2.tickSize ? Number(s2.tickSize) : undefined);
                           if (draft) setQuickAlert(draft);
                         }}>
                         <Icon name="bell" size={17} />
@@ -5104,11 +5104,11 @@ export function App() {
                 <div className="quick-alert-presets">
                   <button type="button" className={quickAlert.direction === "above" ? "option selected" : "option"}
                     onClick={() => setQuickAlert({ ...quickAlert, direction: "above",
-                      target: quickAlertTargetFor(quickAlert.current, "above") })}>
+                      target: quickAlertTargetFor(quickAlert.current, "above", quickAlert.tickSize) })}>
                     {t("alertQuickAbove")}</button>
                   <button type="button" className={quickAlert.direction === "below" ? "option selected" : "option"}
                     onClick={() => setQuickAlert({ ...quickAlert, direction: "below",
-                      target: quickAlertTargetFor(quickAlert.current, "below") })}>
+                      target: quickAlertTargetFor(quickAlert.current, "below", quickAlert.tickSize) })}>
                     {t("alertQuickBelow")}</button>
                 </div>
                 <label className="quick-alert-price">{t("alertPrice")}

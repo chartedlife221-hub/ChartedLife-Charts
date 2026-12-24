@@ -15,10 +15,10 @@ const okFetcher = (payload: unknown) =>
 
 describe("v0.36.14 XAUUSD spot personal-use only", () => {
   it("version everywhere", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.17");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.17");
-    expect(read("../../../README.md")).toContain("v0.36.17 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.18");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.18");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.18");
+    expect(read("../../../README.md")).toContain("v0.36.18 beta");
   });
   it("allowlist parse + identity match (id or email, case-insensitive)", () => {
     expect(parseOwnerAllowlist(" a, B ;c ")).toEqual(new Set(["a", "b", "c"]));

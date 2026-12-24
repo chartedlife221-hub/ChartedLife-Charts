@@ -75,9 +75,9 @@ describe("v0.23.0 overlay discipline + indicator settings", () => {
     expect(makeT("en")("indReset")).toContain("Reset");
   });
   it("version v0.23.0 EN/AR + README + CHANGELOG, honest claims", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.17");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
-    expect(readme).toContain("v0.36.17 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.18");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.18");
+    expect(readme).toContain("v0.36.18 beta");
     expect(readme).toContain("tab open only");
     expect(changelog).toContain("## v0.23.0");
     expect(changelog).toContain("no server/push alerts");

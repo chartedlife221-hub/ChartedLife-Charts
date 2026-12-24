@@ -1,3 +1,6 @@
+## v0.36.18
+- Desktop watchlist percent reserved whole EN/AR; bell/remove never overlay; formatted alert prefill.
+
 ## v0.36.17 — Spot first-open calm loading, dynamic footer label
 
 - Founder-approved fix after live owner audit 2026-12-24 (Sifting

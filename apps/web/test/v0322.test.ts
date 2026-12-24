@@ -10,12 +10,12 @@ const sw = read("../public/sw.js");
 
 describe("v0.36.14 watchlist row + RTL panel repairs", () => {
   it("version bumped everywhere current", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.17");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
-    expect(PWA_VERSION).toBe("v0.36.17");
-    expect(sw).toContain('const VERSION = "v0.36.17"');
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.17");
-    expect(read("../../../README.md")).toContain("v0.36.17 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.18");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.18");
+    expect(PWA_VERSION).toBe("v0.36.18");
+    expect(sw).toContain('const VERSION = "v0.36.18"');
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.18");
+    expect(read("../../../README.md")).toContain("v0.36.18 beta");
   });
   it("move control is icon-only overflow on phone, labelled for AT", () => {
     expect(app).toContain('className="watch-move-wrap"');

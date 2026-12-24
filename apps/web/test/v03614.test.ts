@@ -12,12 +12,12 @@ const read = (r: string) => readFileSync(new URL(r, import.meta.url), "utf8");
 // are NOT proven here — live audit after deploy decides.
 describe("v0.36.14 phone whole labels", () => {
   it("version everywhere EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.17");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
-    expect(PWA_VERSION).toBe("v0.36.17");
-    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.17"');
-    expect(read("../../../README.md")).toContain("v0.36.17 beta");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.17");
+    expect(makeT("en")("appVersion")).toContain("v0.36.18");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.18");
+    expect(PWA_VERSION).toBe("v0.36.18");
+    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.18"');
+    expect(read("../../../README.md")).toContain("v0.36.18 beta");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.18");
   });
   it("Pulse percent/mood are explicitly classed in App", () => {
     const app = read("../src/App.tsx");

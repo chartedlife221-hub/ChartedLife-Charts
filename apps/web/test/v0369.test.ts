@@ -18,12 +18,12 @@ const gold: Candle = { time: 1_700_000_000_000, open: 3610, high: 3618,
 
 describe("v0.36.14 footer OHLC readout keyed by symbol+interval", () => {
   it("version everywhere", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.17");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
-    expect(PWA_VERSION).toBe("v0.36.17");
-    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.17"');
-    expect(read("../../../README.md")).toContain("v0.36.17 beta");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.17");
+    expect(makeT("en")("appVersion")).toContain("v0.36.18");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.18");
+    expect(PWA_VERSION).toBe("v0.36.18");
+    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.18"');
+    expect(read("../../../README.md")).toContain("v0.36.18 beta");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.18");
   });
 
   it("root cause: unkeyed pin persistence keeps prior candle on null", () => {

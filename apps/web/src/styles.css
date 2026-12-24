@@ -3070,7 +3070,7 @@ header{overflow:visible}
     white-space:nowrap}
 }
 
-/* v0.36.17 alert-from-watchlist-row polish + columns check.
+/* v0.36.18 alert-from-watchlist-row polish + columns check.
    Phone columns (code audit): price/% stack nowrap in watch-cols,
    volume + sparkline yield (hidden) so symbol/price never clip —
    kept. Real defect: the bell target was 36x40 phone / 32x28
@@ -3092,3 +3092,16 @@ header{overflow:visible}
 .app.dock-open .watch-row{grid-template-columns:minmax(0,1fr) 44px 52px 24px}
 .app.dock-open .watch-row:not(:has(.watch-move-wrap)){grid-template-columns:minmax(0,1fr) 44px 24px}
 .app.dock-open .watch-row .watch-alert-btn{width:44px;min-width:44px;height:44px;min-height:44px}
+
+/* v0.36.18 desktop watchlist row: percent reserved first.
+   Dock rows stack price/% in a fixed 68px column, volume yields,
+   symbol ellipsizes; bell/remove are separate grid columns and
+   can never overlay percent in EN or RTL. Phone keeps same reserve. */
+.watch-row .search-main{overflow:visible}
+.watch-row .watch-cols{min-width:68px;flex:none}
+.watch-row .watch-chg{min-width:62px;text-align:end;overflow:visible}
+.app.dock-open .watch-row .search-main{grid-template-columns:minmax(48px,1fr) 68px;overflow:visible}
+.app.dock-open .watch-row .watch-cols{flex-direction:column;gap:0;align-items:flex-end;min-width:68px}
+.app.dock-open .watch-row .watch-vol{display:none}
+.app.dock-open .watch-row .watch-last,.app.dock-open .watch-row .watch-chg{white-space:nowrap;overflow:visible}
+.app.dock-open .watch-row .icon-btn{flex:none}

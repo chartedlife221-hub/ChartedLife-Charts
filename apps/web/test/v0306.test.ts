@@ -12,11 +12,11 @@ const changelog = readFileSync(new URL("../../../CHANGELOG.md", import.meta.url)
 
 describe("v0.30.6 PWA/trust audit repairs", () => {
   it("version v0.32.1 EN/AR + changelog + cache bump", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.17");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
+    expect(makeT("en")("appVersion")).toContain("v0.36.18");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.18");
     expect(changelog).toContain("## v0.30.6");
-    expect(PWA_VERSION).toBe("v0.36.17");
-    expect(sw).toContain('const VERSION = "v0.36.17"');
+    expect(PWA_VERSION).toBe("v0.36.18");
+    expect(sw).toContain('const VERSION = "v0.36.18"');
   });
 
   it("every SW precache path exists in public/ (root icons, no icons/)", () => {

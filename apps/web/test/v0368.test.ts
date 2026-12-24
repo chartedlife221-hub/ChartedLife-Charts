@@ -20,8 +20,8 @@ class FakeWs {
 
 describe("v0.36.14 STALE scope + GOLD watchlist seed", () => {
   it("version", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.17");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
+    expect(makeT("en")("appVersion")).toContain("v0.36.18");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.18");
   });
 
   it("ticker liveness is per-market; non-Binance feed ignores it", () => {

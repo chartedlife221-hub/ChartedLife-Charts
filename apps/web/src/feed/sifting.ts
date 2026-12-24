@@ -206,7 +206,7 @@ export interface XauusdRetryOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 /**
- * v0.36.17: first-open history retries transient proxy/upstream
+ * v0.36.18: first-open history retries transient proxy/upstream
  * failures (cold start, key rotation propagation) with backoff, so
  * the UI can stay in a calm loading state and only surface the
  * error panel after retries are exhausted. Gate denial
@@ -235,7 +235,7 @@ export async function fetchXauusdHistoryWithRetry(
   throw lastError;
 }
 /**
- * v0.36.17: Pulse price cell while spot has no bar yet. Loading
+ * v0.36.18: Pulse price cell while spot has no bar yet. Loading
  * (including history retries) reads as loading — never the error
  * text; error only after sustained failure; setup for non-owners.
  */
@@ -246,7 +246,7 @@ export function xauusdPulsePriceKey(
   return statusView === "error" ? "xauusdError" : "loading";
 }
 /**
- * v0.36.17: footer copy follows the displayed symbol. GOLD perp
+ * v0.36.18: footer copy follows the displayed symbol. GOLD perp
  * wording only on GOLD; spot carries personal-use wording; every
  * other symbol gets the generic charting-only line.
  */
