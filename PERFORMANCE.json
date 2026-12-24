@@ -1,103 +1,103 @@
 {
-  "generatedAt": "2026-12-22T05:00:39.929Z",
+  "generatedAt": "2026-12-24T07:43:30.184Z",
   "node": "v24.22.1",
   "note": "Engine compute + bundle size only. No browser FPS/render claim.",
   "bundle": [
     {
-      "file": "index-6EKajSlH.js",
-      "bytes": 894273,
-      "gzipBytes": 266931
+      "file": "index-D4a8FAnP.js",
+      "bytes": 957974,
+      "gzipBytes": 286585
     },
     {
-      "file": "index-BfA0euJk.css",
-      "bytes": 119210,
-      "gzipBytes": 21748
+      "file": "index-bu3xZXI3.css",
+      "bytes": 133686,
+      "gzipBytes": 24072
     }
   ],
-  "bundleGzipTotal": 288679,
+  "bundleGzipTotal": 310657,
   "results": [
     {
       "candles": 500,
       "name": "EMA20+RSI14+MACD+VWAP",
-      "msPerRun": 0.384,
+      "msPerRun": 0.415,
       "iterations": 20
     },
     {
       "candles": 500,
       "name": "VWAP bands",
-      "msPerRun": 0.145,
+      "msPerRun": 0.203,
       "iterations": 20
     },
     {
       "candles": 500,
       "name": "SMC-lite",
-      "msPerRun": 0.267,
+      "msPerRun": 0.346,
       "iterations": 20
     },
     {
       "candles": 500,
       "name": "Formula EMA-RSI",
-      "msPerRun": 0.136,
+      "msPerRun": 0.096,
       "iterations": 20
     },
     {
       "candles": 500,
       "name": "500-drawing box select",
-      "msPerRun": 0.04,
+      "msPerRun": 0.033,
       "iterations": 20
     },
     {
       "candles": 2000,
       "name": "EMA20+RSI14+MACD+VWAP",
-      "msPerRun": 0.396,
+      "msPerRun": 0.432,
       "iterations": 20
     },
     {
       "candles": 2000,
       "name": "VWAP bands",
-      "msPerRun": 0.181,
+      "msPerRun": 0.127,
       "iterations": 20
     },
     {
       "candles": 2000,
       "name": "SMC-lite",
-      "msPerRun": 0.521,
+      "msPerRun": 1.439,
       "iterations": 20
     },
     {
       "candles": 2000,
       "name": "Formula EMA-RSI",
-      "msPerRun": 0.206,
+      "msPerRun": 0.207,
       "iterations": 20
     },
     {
       "candles": 2000,
       "name": "500-drawing box select",
-      "msPerRun": 0.023,
+      "msPerRun": 0.016,
       "iterations": 20
     },
     {
       "candles": 5000,
       "name": "EMA20+RSI14+MACD+VWAP",
-      "msPerRun": 0.925,
+      "msPerRun": 1.483,
       "iterations": 20
     },
     {
       "candles": 5000,
       "name": "VWAP bands",
-      "msPerRun": 0.295,
+      "msPerRun": 0.217,
       "iterations": 20
     },
     {
       "candles": 5000,
       "name": "SMC-lite",
-      "msPerRun": 4.379,
+      "msPerRun": 3.95,
       "iterations": 20
     },
     {
       "candles": 5000,
       "name": "Formula EMA-RSI",
-      "msPerRun": 0.442,
+      "msPerRun": 0.415,
       "iterations": 20
     },
     {

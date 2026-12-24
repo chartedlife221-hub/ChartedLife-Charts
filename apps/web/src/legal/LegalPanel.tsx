@@ -90,9 +90,15 @@ function Terms({ t }: { t: TFunc }) {
 
 const TRUST_ROWS = [
   "trustRowDrawings", "trustRowTools", "trustRowIndicators",
+  "trustRowLayout", "trustRowWatchlist",
   "trustRowVolumeProfile", "trustRowAlerts", "trustRowAds",
   "trustRowPhone", "trustRowData", "trustRowPine",
 ] as const;
+
+/** v0.36.16 measured 2026-12-24 via `npm run perf` on the
+ *  production build (PERFORMANCE.json). Rounded KB/ms only;
+ *  exact bytes in the changelog. No FPS/memory claim. */
+const TRUST_PERF = { js: "287", css: "24", total: "311", ms500: "0.3", ms5000: "1.4" };
 
 /** v0.30.4 Trust & data sources: interface-translated (EN/AR) unlike
  *  the legal body; honest sources, beta terms and comparison. Row
@@ -131,6 +137,9 @@ function Trust({ t }: { t: TFunc }) {
           </tbody>
         </table>
       </div>
+      <h4>{t("trustPerfH")}</h4>
+      <p>{t("trustPerf", TRUST_PERF)}</p>
+      <p>{t("trustPerfMethod")}</p>
     </div>
   );
 }

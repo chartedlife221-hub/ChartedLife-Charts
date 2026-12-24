@@ -9,9 +9,9 @@ const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
 const owner={accessToken:"t",user:{email:"owner@example.com"},
   config:{personalFlag:true,proxyUrl:"https://proxy.example/sifting-xauusd",allowlist:"owner@example.com"}};
 describe("v0.36.14 XAUUSD deployed contract alignment",()=>{
- it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.15");
-   expect(makeT("ar")("appVersion")).toContain("v0.36.15");
-   expect(read("../../../CHANGELOG.md")).toContain("## v0.36.15");});
+ it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.16");
+   expect(makeT("ar")("appVersion")).toContain("v0.36.16");
+   expect(read("../../../CHANGELOG.md")).toContain("## v0.36.16");});
  it("tf mapping exact",()=>{
    expect(["1m","5m","15m","30m","1h","4h","1d","1w","1M"].map(i=>siftingTf(i as any)))
      .toEqual(["M1","M5","M15","M30","H1","H4","D1","W1","MN1"]);

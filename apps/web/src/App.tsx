@@ -34,7 +34,6 @@ import {
   validateWatchlists, createWatchlist, renameWatchlist, deleteWatchlist,
   setActiveWatchlist, moveSymbolToList, activeWatchlistSymbols,
   toggleSymbolInActive, replaceActiveWatchlistSymbols, insertSymbolInList,
-  quickAlertTarget,
   deleteDrawings, type WatchlistsState,
   type IndicatorTemplate, type DrawingStyleTemplate, type JournalEntry, type SavedFormula,
 } from "@chartedlife/chart-engine";
@@ -57,6 +56,10 @@ import {
 } from "./auth/sync.js";
 import { LegalPanel, type LegalDoc } from "./legal/LegalPanel.js";
 import { AlertsPanel, formatAlertPrice, type NewAlertInput } from "./alerts/AlertsPanel.js";
+import {
+  findIdenticalActiveAlert, quickAlertPrefill, quickAlertTargetFor,
+  validQuickAlertTarget, type QuickAlertDraft,
+} from "./alerts/quickAlert.js";
 import {
   disableServerAlerts, enableServerAlerts, isPushSubscribed, pushSupported,
   serverAlertUiState, serverAlertsEnabled, syncServerAlerts,
@@ -782,10 +785,7 @@ export function App() {
   const [alertsOpen, setAlertsOpen] = useState(false);
   // v0.32.1 alert-from-row quick sheet: never an instant cross at
   // the current price (fired within seconds, toast behind panel).
-  const [quickAlert, setQuickAlert] = useState<{
-    sym: string; label: string; current: number;
-    target: string; direction: "above" | "below"; done: boolean;
-  } | null>(null);
+  const [quickAlert, setQuickAlert] = useState<QuickAlertDraft | null>(null);
   const [alertToast, setAlertToast] = useState<string | null>(null);
   const alertToastTimer = useRef<number | undefined>(undefined);
   const alertPrevPrices = useRef<Map<string, number>>(new Map());
@@ -1589,6 +1589,10 @@ export function App() {
   useEffect(() => {
     const onKeyCapture = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (quickAlert) {
+        e.preventDefault(); e.stopPropagation();
+        setQuickAlert(null); return;
+      }
       const layer = escapeTopLayer({
         help: helpOpen, import: importOpen, legal: legalDoc !== null,
         share: shareOpen, profile: profileOpen,
@@ -1623,7 +1627,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyCapture, true);
     return () => window.removeEventListener("keydown", onKeyCapture, true);
-  }, [helpOpen, importOpen, legalDoc, closeLegal, shareOpen,
+  }, [quickAlert, helpOpen, importOpen, legalDoc, closeLegal, shareOpen,
     profileOpen, gridMenuOpen, sortMenuOpen, searchOpen,
     searchExpanded, openPanel, alertsOpen, watchlistOpen, layoutOpen,
     wideViewport, dockTab, focusMode, closeDock, closeImport]);
@@ -4922,16 +4926,18 @@ export function App() {
                             stroke={tick && tick.changePct < 0 ? "#ef5350" : "#26a69a"} />
                         </svg>
                       ) : <span className="sparkline spark-empty" aria-hidden="true" />}
-                      <button type="button" className="icon-btn"
-                        aria-label={t("alertFromRow", { label: s2.label })}
-                        title={t("alertFromRow", { label: s2.label })}
+                      <button type="button" className="icon-btn watch-alert-btn"
+                        disabled={!tick || !(tick.price > 0)}
+                        aria-haspopup="dialog"
+                        aria-label={tick && tick.price > 0
+                          ? t("alertFromRow", { label: s2.label })
+                          : t("alertQuickNoPrice", { label: s2.label })}
+                        title={tick && tick.price > 0
+                          ? t("alertFromRow", { label: s2.label })
+                          : t("alertQuickNoPrice", { label: s2.label })}
                         onClick={() => {
-                          if (!tick || !(tick.price > 0)) {
-                            showNotice(t("alertQuickNoPrice", { label: s2.label })); return;
-                          }
-                          setQuickAlert({ sym, label: s2.label, current: tick.price,
-                            target: String(quickAlertTarget(tick.price, 0.5)),
-                            direction: "above", done: false });
+                          const draft = quickAlertPrefill(sym, s2.label, tick?.price);
+                          if (draft) setQuickAlert(draft);
                         }}>
                         <Icon name="bell" size={17} />
                       </button>
@@ -5087,11 +5093,11 @@ export function App() {
                 <div className="quick-alert-presets">
                   <button type="button" className={quickAlert.direction === "above" ? "option selected" : "option"}
                     onClick={() => setQuickAlert({ ...quickAlert, direction: "above",
-                      target: String(quickAlertTarget(quickAlert.current, 0.5)) })}>
+                      target: quickAlertTargetFor(quickAlert.current, "above") })}>
                     {t("alertQuickAbove")}</button>
                   <button type="button" className={quickAlert.direction === "below" ? "option selected" : "option"}
                     onClick={() => setQuickAlert({ ...quickAlert, direction: "below",
-                      target: String(quickAlertTarget(quickAlert.current, -0.5)) })}>
+                      target: quickAlertTargetFor(quickAlert.current, "below") })}>
                     {t("alertQuickBelow")}</button>
                 </div>
                 <label className="quick-alert-price">{t("alertPrice")}
@@ -5100,24 +5106,38 @@ export function App() {
                     onChange={(e) => setQuickAlert({ ...quickAlert, target: e.target.value })} />
                 </label>
                 {(() => {
-                  const target = Number(quickAlert.target);
-                  const valid = Number.isFinite(target) && target > 0 &&
-                    (quickAlert.direction === "above"
-                      ? target > quickAlert.current : target < quickAlert.current);
+                  const target = validQuickAlertTarget(
+                    quickAlert.current, quickAlert.direction, quickAlert.target);
+                  const duplicate = target !== null && findIdenticalActiveAlert(
+                    alerts, quickAlert.sym, quickAlert.direction, target);
                   return (<>
-                    {!valid && <p className="plan-note">{t("alertQuickInvalid")}</p>}
+                    {target === null && <p className="plan-note">{t("alertQuickInvalid")}</p>}
+                    {duplicate && (
+                      <p className="plan-note" role="status">
+                        {t("alertQuickDuplicate", {
+                          label: quickAlert.label,
+                          price: formatAlertPrice(duplicate.price),
+                        })}
+                      </p>
+                    )}
                     <div className="quick-alert-actions">
                       <button type="button" className="option"
                         onClick={() => setQuickAlert(null)}>{t("cancel")}</button>
-                      <button type="button" className="option selected" disabled={!valid}
+                      <button type="button" className="option selected"
+                        disabled={target === null || Boolean(duplicate)}
                         onClick={() => {
+                          if (target === null) return;
                           const alert: PriceAlert = {
                             id: crypto.randomUUID(), symbol: quickAlert.sym,
                             condition: quickAlert.direction, price: target,
                             note: t("alertFromRow", { label: quickAlert.label }),
                             state: "active", createdAt: Date.now(),
                           };
-                          setAlerts((prev) => [alert, ...prev]);
+                          // Functional guard: a double-tap before the
+                          // done state renders still creates exactly one.
+                          setAlerts((prev) => findIdenticalActiveAlert(
+                            prev, alert.symbol, quickAlert.direction, target)
+                            ? prev : [alert, ...prev]);
                           setQuickAlert({ ...quickAlert, done: true });
                         }}>{t("alertQuickCreate")}</button>
                     </div>

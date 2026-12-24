@@ -3069,3 +3069,26 @@ header{overflow:visible}
   [dir="rtl"] .pulse-strip .pulse-distance bdi{flex:none;
     white-space:nowrap}
 }
+
+/* v0.36.16 alert-from-watchlist-row polish + columns check.
+   Phone columns (code audit): price/% stack nowrap in watch-cols,
+   volume + sparkline yield (hidden) so symbol/price never clip —
+   kept. Real defect: the bell target was 36x40 phone / 32x28
+   desktop dock. Bell column is now 44px and the button 44x44 on
+   both surfaces; the 8-12px comes from the flexible symbol column
+   (84px floor phone / 72px dock kept), price/% stay nowrap whole.
+   No-price rows (DXY "—"): bell disabled, dimmed, honest reason in
+   aria-label/title — no fake-price alert. Grid areas unchanged,
+   so watchlist 3 zones, footer reserve and GOLD subtitle rules
+   above are untouched; RTL mirrors via grid direction. */
+.watch-row{grid-template-columns:minmax(0,1fr) 44px 38px 36px}
+.watch-row:not(:has(.watch-move-wrap)){grid-template-columns:minmax(0,1fr) 44px 36px}
+.watch-row .watch-alert-btn{width:44px;min-width:44px;height:44px;min-height:44px}
+.watch-row .watch-alert-btn:disabled{opacity:.38;cursor:not-allowed}
+@media(max-width:640px){
+  .watch-row{grid-template-columns:minmax(0,1fr) 44px 38px 36px}
+  .watch-row:not(:has(.watch-move-wrap)){grid-template-columns:minmax(0,1fr) 44px 36px}
+}
+.app.dock-open .watch-row{grid-template-columns:minmax(0,1fr) 44px 52px 24px}
+.app.dock-open .watch-row:not(:has(.watch-move-wrap)){grid-template-columns:minmax(0,1fr) 44px 24px}
+.app.dock-open .watch-row .watch-alert-btn{width:44px;min-width:44px;height:44px;min-height:44px}

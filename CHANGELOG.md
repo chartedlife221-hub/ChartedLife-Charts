@@ -1,3 +1,50 @@
+## v0.36.16 — Watchlist-row alert polish, Trust refresh, measured performance
+
+- Founder-approved round-3 suggestions 6+5+3 (2026-12-24). The
+  watchlist-row bell + quick sheet existed since v0.32; this batch
+  closes its gaps: identical active alert (same symbol, direction
+  and price) is named in the sheet EN/AR and create is disabled
+  instead of duplicating, a functional guard keeps a double-tap
+  at exactly one alert, rows without a live price (DXY "—") have
+  the bell disabled with the honest no-live-price reason in
+  aria-label/title (no fake-price alert), Escape cancels cleanly
+  like Cancel/backdrop with no state change, and the bell target
+  is 44x44 phone and desktop dock (was 36x40 / 32x28). Prefill
+  stays the row's live price +0.5% above (below = -0.5%), target
+  editable and validated on the chosen side, chart symbol never
+  switches, tab-open labelling kept EN/AR. Pure logic extracted
+  to apps/web/src/alerts/quickAlert.ts.
+- Watchlist columns checked in code at phone width: price/% stack
+  nowrap whole, volume and sparkline yield (hidden) so symbol and
+  price never clip — kept as designed; the bell column widening
+  comes from the flexible symbol column (84px floor kept). No
+  other column defect found; 3 zones, Heatmap/Tint footer
+  reserve, Arabic GOLD subtitle and Pulse untouched.
+- Trust comparison refreshed to facts checked 2026-12-24:
+  TradingView Basic 30 drawings/chart, 2 indicators/chart,
+  1 chart/1 layout, 3 server price alerts expiring after
+  1 month, ads; Charts 500 drawings/symbol, 20 indicator kinds
+  up to 12 instances, 19 drawing tools, up to 6 panes, up to
+  10 watchlists x 50 symbols (Vela free 10/list vendor-claimed,
+  checked 2026-12-24), Arabic RTL interface audited with legal
+  body + CLATS analysis English, tab-open alerts only.
+  TradingView wins server alerts, data breadth and
+  Pine/community — named in the table. GOLD is the Binance
+  XAUUSDT perpetual, not spot; DXY not connected; Charts is not
+  a complete TradingView replacement; no "unlimited" claim.
+- Measured performance section added to Trust EN/AR from
+  `npm run perf` on the production build, 2026-12-24:
+  JS 286,585 gzip bytes, CSS 24,072 gzip bytes, 310,657 gzip
+  bytes total (rounded in copy: 287/24/311 KB); engine
+  EMA20+RSI14+MACD+VWAP on synthetic candles in Node about
+  0.3 ms/run at 500 candles and about 1.4 ms/run at 5,000
+  (timings vary with machine load; bundle bytes are exact).
+  Method stated in copy; no browser FPS/memory claim and no
+  competitor performance numbers.
+- Rendered pixels unverified until live audit after
+  Founder-approved push/deploy; fresh first-visit and desktop
+  remain unverified by this batch.
+
 ## v0.36.15 — Arabic Pulse nearest-level full row
 
 - Live guest audit 2026-12-24 (v0.36.14, phone portrait):

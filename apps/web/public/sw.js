@@ -1,10 +1,10 @@
-/* ChartedLife Charts service worker v0.36.15.
+/* ChartedLife Charts service worker v0.36.16.
    Shell cache-first; market/API/feed network-only (never cached,
    never fake-live). v0.36.8: updates auto-activate (skipWaiting on
    install + clients.claim) so an env-only redeploy can never leave
    an installed app stuck on a stale bundle; the page reloads once
    on controllerchange. SKIP_WAITING message kept for old clients. */
-const VERSION = "v0.36.15";
+const VERSION = "v0.36.16";
 const CACHE = `chartedlife-shell-${VERSION}`;
 const SHELL = [
   "./",
