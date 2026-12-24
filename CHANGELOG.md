@@ -1,3 +1,24 @@
+## v0.36.17 — Spot first-open calm loading, dynamic footer label
+
+- Founder-approved fix after live owner audit 2026-12-24 (Sifting
+  key rotation; spot itself LIVE and correct). Root causes: the
+  Pulse price cell printed the personal-feed error text whenever
+  spot had no bar yet — including while still loading — and the
+  first history fetch had no retry, so one transient proxy/
+  upstream failure (cold start, key propagation) showed the error
+  panel until an auth-state re-render re-ran the feed effect.
+  Now history retries transient failures with backoff (3 attempts)
+  behind a calm loading state; the error panel appears only after
+  retries are exhausted, EN/AR, and gate denial (guest/non-owner)
+  is never retried and never reaches the network. Feed effect
+  identity is stable across Supabase auth events (no candle clear
+  + refetch on token refresh/focus).
+- Footer copy follows the displayed symbol EN/AR: XAUUSD spot
+  reads personal-use-only, GOLD perp wording only on GOLD, generic
+  charting-only elsewhere; footer tooltip likewise. Header/Pulse/
+  status/search labels audited — already symbol-dynamic.
+- Owner gate, personal-use-only scope and GOLD perp unchanged.
+
 ## v0.36.16 — Watchlist-row alert polish, Trust refresh, measured performance
 
 - Founder-approved round-3 suggestions 6+5+3 (2026-12-24). The

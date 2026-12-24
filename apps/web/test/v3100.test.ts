@@ -22,8 +22,8 @@ const alert = (over: Partial<PriceAlert>): PriceAlert => ({
 
 describe("v0.32.1 server alerts beta setup", () => {
   it("version guards EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.16");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.16");
+    expect(makeT("en")("appVersion")).toContain("v0.36.17");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
   });
 
   it("flag off is honest coming-soon, never live claim", () => {

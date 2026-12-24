@@ -5,7 +5,7 @@ import { makeT } from "../src/i18n.js";
 import { PWA_VERSION } from "../src/pwa.js";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
 describe("v0.36.14 CLATS labels anchored, no pinning",()=>{
- it("version everywhere",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.16");expect(makeT("ar")("appVersion")).toContain("v0.36.16");expect(PWA_VERSION).toBe("v0.36.16");expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.16"');expect(read("../../../README.md")).toContain("v0.36.16 beta");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.16");});
+ it("version everywhere",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.17");expect(makeT("ar")("appVersion")).toContain("v0.36.17");expect(PWA_VERSION).toBe("v0.36.17");expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.17"');expect(read("../../../README.md")).toContain("v0.36.17 beta");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.17");});
  it("pan simulation: label x/y move exactly with origin, both axes",()=>{
   const opts={visibleTop:0,visibleBottom:600,visibleLeft:54,visibleRight:1440};
   const base={id:"r",x:406,y:196,width:110,height:12,priority:3}; // origin 400 +6, line y 200 -4

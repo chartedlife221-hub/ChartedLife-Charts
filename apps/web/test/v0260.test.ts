@@ -43,10 +43,10 @@ describe("v0.29.0 D2 dock + panels", () => {
   });
   it("phone sign-in fit + version/docs", () => {
     expect(d2).toContain("header .watchlist-label{display:none}");
-    expect(makeT("en")("appVersion")).toContain("v0.36.16");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.16");
+    expect(makeT("en")("appVersion")).toContain("v0.36.17");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
     expect(makeT("ar")("scFocus")).not.toBe(makeT("en")("scFocus"));
-    expect(readme).toContain("v0.36.16 beta");
+    expect(readme).toContain("v0.36.17 beta");
     expect(changelog).toContain("## v0.29.0");
   });
 });

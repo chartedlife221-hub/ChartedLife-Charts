@@ -11,9 +11,9 @@ const changelog = readFileSync(
 
 describe("v0.29.2 Esc + import stale state wiring", () => {
   it("version v0.29.2 EN/AR + docs", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.16");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.16");
-    expect(readme).toContain("v0.36.16 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.17");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
+    expect(readme).toContain("v0.36.17 beta");
     expect(changelog).toContain("## v0.29.2");
   });
 

@@ -4,7 +4,7 @@ import { parseSiftingBars, parseSiftingQuote } from "../src/feed/sifting.js";
 import { makeT } from "../src/i18n.js";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
 describe("v0.36.14 XAUUSD personal repair",()=>{
- it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.16");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.16");});
+ it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.17");expect(read("../../../CHANGELOG.md")).toContain("## v0.36.17");});
  it("desc bars sorted asc, deduped, sec normalized",()=>{
   const bars=parseSiftingBars({data:[{t:3000,o:3,h:4,l:2,c:3.5,v:1},{t:1000,o:1,h:2,l:.5,c:1.5},{t:1000,o:1,h:2,l:.5,c:1.6}]});
   expect(bars.map(b=>b.time)).toEqual([1000000,3000000]);expect(bars[0]!.close).toBe(1.6);});

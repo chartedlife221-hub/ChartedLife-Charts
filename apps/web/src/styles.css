@@ -3070,7 +3070,7 @@ header{overflow:visible}
     white-space:nowrap}
 }
 
-/* v0.36.16 alert-from-watchlist-row polish + columns check.
+/* v0.36.17 alert-from-watchlist-row polish + columns check.
    Phone columns (code audit): price/% stack nowrap in watch-cols,
    volume + sparkline yield (hidden) so symbol/price never clip —
    kept. Real defect: the bell target was 36x40 phone / 32x28

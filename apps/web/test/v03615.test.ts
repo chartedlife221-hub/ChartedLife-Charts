@@ -15,11 +15,11 @@ const read = (r: string) => readFileSync(new URL(r, import.meta.url), "utf8");
 // here — live audit after Founder-approved push/deploy decides.
 describe("v0.36.15 Arabic Pulse nearest-level full row", () => {
   it("version everywhere EN/AR", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.16");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.16");
-    expect(PWA_VERSION).toBe("v0.36.16");
-    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.16"');
-    expect(read("../../../README.md")).toContain("v0.36.16 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.17");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
+    expect(PWA_VERSION).toBe("v0.36.17");
+    expect(read("../public/sw.js")).toContain('const VERSION = "v0.36.17"');
+    expect(read("../../../README.md")).toContain("v0.36.17 beta");
     expect(read("../../../CHANGELOG.md")).toContain("## v0.36.15");
   });
   it("RTL phone strip wraps at winning specificity", () => {

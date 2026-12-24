@@ -11,10 +11,10 @@ const sw = read("../public/sw.js");
 
 describe("v0.32.1 audit repairs", () => {
   it("version bumped everywhere current", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.16");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.16");
-    expect(PWA_VERSION).toBe("v0.36.16");
-    expect(sw).toContain('const VERSION = "v0.36.16"');
+    expect(makeT("en")("appVersion")).toContain("v0.36.17");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
+    expect(PWA_VERSION).toBe("v0.36.17");
+    expect(sw).toContain('const VERSION = "v0.36.17"');
     expect(read("../../../CHANGELOG.md")).toContain("## v0.32.1");
   });
   it("multi-select sticky: long-press touch+mouse, tap toggles, bar from 1", () => {
@@ -33,7 +33,7 @@ describe("v0.32.1 audit repairs", () => {
   });
   it("alert-from-row sheet, no instant cross", () => {
     expect(app).toContain("quick-alert-sheet");
-    // v0.36.16: prefill logic extracted to alerts/quickAlert.ts.
+    // v0.36.17: prefill logic extracted to alerts/quickAlert.ts.
     expect(app).toContain("quickAlertPrefill(sym, s2.label, tick?.price)");
     expect(app).toContain('quickAlertTargetFor(quickAlert.current, "below")');
     expect(read("../src/alerts/quickAlert.ts"))

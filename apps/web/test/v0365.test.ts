@@ -3,8 +3,8 @@ import {readFileSync} from "node:fs";
 import {makeT} from "../src/i18n.js";
 const read=(p:string)=>readFileSync(new URL(p,import.meta.url),"utf8");
 describe("v0.36.14 XAUUSD CLATS+Replay owner feed",()=>{
- it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.16");
-  expect(makeT("ar")("appVersion")).toContain("v0.36.16");});
+ it("version",()=>{expect(makeT("en")("appVersion")).toContain("v0.36.17");
+  expect(makeT("ar")("appVersion")).toContain("v0.36.17");});
  it("connected feed gate owner only",()=>{const app=read("../src/App.tsx");
   expect(app).toContain('const hasConnectedFeed = Boolean(info.pair) || (symbol === "XAUUSD" && xauusdPersonalAccess)');
   expect(app).toContain("showClats && hasConnectedFeed ? analyzeChart");

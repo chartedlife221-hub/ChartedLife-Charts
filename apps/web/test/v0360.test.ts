@@ -15,10 +15,10 @@ const okFetcher = (payload: unknown) =>
 
 describe("v0.36.14 XAUUSD spot personal-use only", () => {
   it("version everywhere", () => {
-    expect(makeT("en")("appVersion")).toContain("v0.36.16");
-    expect(makeT("ar")("appVersion")).toContain("v0.36.16");
-    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.16");
-    expect(read("../../../README.md")).toContain("v0.36.16 beta");
+    expect(makeT("en")("appVersion")).toContain("v0.36.17");
+    expect(makeT("ar")("appVersion")).toContain("v0.36.17");
+    expect(read("../../../CHANGELOG.md")).toContain("## v0.36.17");
+    expect(read("../../../README.md")).toContain("v0.36.17 beta");
   });
   it("allowlist parse + identity match (id or email, case-insensitive)", () => {
     expect(parseOwnerAllowlist(" a, B ;c ")).toEqual(new Set(["a", "b", "c"]));
@@ -98,6 +98,6 @@ describe("v0.36.14 XAUUSD spot personal-use only", () => {
     const app = read("../src/App.tsx");
     expect(app).toContain("canAccessXauusdPersonal(cloudUser)");
     expect(app).toContain('t(xauusdPersonalAccess ? "xauusdPersonal" : "xauusdSetup")');
-    expect(app).toContain("accessToken: cloudAccessToken, user: cloudUser");
+    expect(app).toContain("accessToken: cloudAccessTokenRef.current, user: cloudIdentity");
   });
 });

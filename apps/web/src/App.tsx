@@ -48,7 +48,7 @@ import {
   fetchKlines, fetchSpotCatalog, fetchTickerSnapshots, fetchScreenerTickers, isGoldProxySymbol, marketOf, needsValidation, symbolDisplayName, symbolInfo,
   validateSymbol, type FeedStatus, type SymbolInfo, type Ticker,
 } from "./feed/binance.js";
-import { canAccessXauusdPersonal, fetchXauusdHistory, pollXauusdQuote } from "./feed/sifting.js";
+import { canAccessXauusdPersonal, fetchXauusdHistoryWithRetry, footerCopyKey, pollXauusdQuote, xauusdPulsePriceKey } from "./feed/sifting.js";
 import { signInWithEmail, signInWithGoogle, signOutCloud, supabase, type User } from "./auth/supabase.js";
 import {
   applyDrawings, clearCloudDeletedFor, cloudDeletedFor, collectDrawings,
@@ -725,6 +725,17 @@ export function App() {
   const [cloudAccessToken, setCloudAccessToken] = useState<string | null>(null);
   // v0.36.7 XAUUSD spot personal-use gate (UX mirror; proxy re-verifies).
   const xauusdPersonalAccess = canAccessXauusdPersonal(cloudUser);
+  // v0.36.17: stable identity for the feed effect. Supabase auth
+  // events hand back a fresh user object (and refreshed token) on
+  // focus/refresh; depending on object identity re-ran the feed
+  // effect, cleared candles and re-fetched — part of the spot
+  // first-open flash. Identity key + token ref keep one fetch.
+  const cloudIdentity = useMemo(
+    () => cloudUser ? { id: cloudUser.id, email: cloudUser.email ?? null } : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cloudUser?.id, cloudUser?.email]);
+  const cloudAccessTokenRef = useRef<string | null>(null);
+  cloudAccessTokenRef.current = cloudAccessToken;
   const [authEmail, setAuthEmail] = useState("");
   const [authMsg, setAuthMsg] = useState<string | null>(null);
   useEffect(() => {
@@ -1373,7 +1384,7 @@ export function App() {
       if (!xauusdPersonalAccess || !cloudAccessToken) { setCandles([]); setStatus("not-connected"); return; }
       setStatus("loading"); setCandles([]);
       let stopPoll: (() => void) | undefined;
-      fetchXauusdHistory(interval, { accessToken: cloudAccessToken, user: cloudUser }).then((history) => {
+      fetchXauusdHistoryWithRetry(interval, { accessToken: cloudAccessTokenRef.current, user: cloudIdentity }).then((history) => {
         if (seqRef.current !== seq) return;
         if (!history.length) { setCandles([]); setStatus("error"); return; }
         setCandles(history); setStatus("live");
@@ -1393,7 +1404,7 @@ export function App() {
               ? [...prev.slice(-999).map((c, i, a) => i === a.length - 1 ? { ...c, closed: true } : c), updated]
               : [...prev.slice(0, -1), updated];
           });
-        }, { accessToken: cloudAccessToken, user: cloudUser }, 5000, (ok) => {
+        }, { accessToken: cloudAccessTokenRef.current, user: cloudIdentity }, 5000, (ok) => {
           if (seqRef.current !== seq) return;
           // Spot STALE only when its own quote poll keeps failing.
           pollFailures = ok ? 0 : pollFailures + 1;
@@ -1445,7 +1456,7 @@ export function App() {
         setError(e instanceof Error && !/failed to fetch/i.test(e.message) ? e.message : t("marketLoadFailed"));
       });
     return () => closeWs?.();
-  }, [info, interval, xauusdPersonalAccess, cloudAccessToken, cloudUser]);
+  }, [symbol, info.pair, interval, xauusdPersonalAccess, Boolean(cloudAccessToken), cloudIdentity]);
 
   // Older-history backfill: when the visible window nears the oldest
   // loaded bar, fetch the previous page (endTime paging) and merge.
@@ -3429,7 +3440,7 @@ export function App() {
       ) : (
       <section className={pulseExpanded ? "pulse-strip expanded" : "pulse-strip collapsed"} aria-label={t("pulse")}>
         <span className="pulse-tag">{t("pulse")}</span>
-        <strong dir={last || symbol !== "XAUUSD" ? "ltr" : undefined} className={statusView === "reconnecting" ? "price-stale" : undefined} /* v0.30.4 sustained-only */>{last ? fmtTick(last.close, info.tickSize) : symbol === "XAUUSD" ? t(xauusdPersonalAccess ? "xauusdError" : "pulseSetup") : "—"}</strong>{lowLiqBadge(info)}
+        <strong dir={last || symbol !== "XAUUSD" ? "ltr" : undefined} className={statusView === "reconnecting" ? "price-stale" : undefined} /* v0.30.4 sustained-only */>{last ? fmtTick(last.close, info.tickSize) : symbol === "XAUUSD" ? t(xauusdPulsePriceKey(statusView, xauusdPersonalAccess)) : "—"}</strong>{lowLiqBadge(info)}
         {currentTicker && <span dir="ltr" className={currentTicker.changePct >= 0 ? "pulse-change chg-up" : "pulse-change chg-down"}>{currentTicker.changePct >= 0 ? "+" : ""}{currentTicker.changePct.toFixed(2)}%</span>}
         <button type="button" className="pulse-toggle" aria-expanded={pulseExpanded} aria-label={t(pulseExpanded ? "pulseCollapse" : "pulseExpand")} onClick={() => setPulseExpanded((v) => !v)}>{pulseExpanded ? "▴" : "▾"}</button>
         <span className="pulse-live">{statusView === "live" ? (symbol === "XAUUSDT" ? t("liveGoldPerp") : symbol === "XAUUSD" ? t("xauusdPersonalLive") : t("liveBinance")) : statusView === "error" && symbol === "XAUUSD" && xauusdPersonalAccess ? t("xauusdError") : statusView === "not-connected" ? (symbol === "XAUUSD" ? t("xauusdSetup") : t("feedNotConnected")) : statusView === "reconnecting" ? t("staleFeed") : t("loading")}</span>
@@ -5248,8 +5259,8 @@ export function App() {
           <button className="footer-link" onClick={pwaUpdate}>{t("updateNow")}</button>
         </div>
       )}
-      <footer title={t("footerTitle")}>
-        <span className="footer-copy">{t("footerCopy")}</span>
+      <footer title={t(symbol === "XAUUSD" ? "footerTitleSpot" : symbol === "XAUUSDT" ? "footerTitle" : "footerTitleGeneric")}>
+        <span className="footer-copy">{t(footerCopyKey(symbol))}</span>
         {installState !== "installed" && (
           <button className="footer-link install-entry" onClick={runInstall}>{t("installApp")}</button>
         )}

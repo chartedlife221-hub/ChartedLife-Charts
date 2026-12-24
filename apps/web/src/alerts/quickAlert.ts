@@ -1,6 +1,6 @@
 import { quickAlertTarget, type PriceAlert } from "@chartedlife/chart-engine";
 
-/** v0.36.16 alert-from-watchlist-row pure logic (testable without
+/** v0.36.17 alert-from-watchlist-row pure logic (testable without
  *  rendering): prefill from the row's live price, validate the
  *  edited target, and refuse an identical active duplicate instead
  *  of silently stacking a second copy. */

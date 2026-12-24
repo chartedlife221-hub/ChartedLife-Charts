@@ -200,6 +200,63 @@ export async function fetchXauusdHistory(
   historyCache.set(interval, { at: Date.now(), bars: out });
   return [...out];
 }
+export interface XauusdRetryOptions {
+  attempts?: number;
+  delaysMs?: number[];
+  sleep?: (ms: number) => Promise<void>;
+}
+/**
+ * v0.36.17: first-open history retries transient proxy/upstream
+ * failures (cold start, key rotation propagation) with backoff, so
+ * the UI can stay in a calm loading state and only surface the
+ * error panel after retries are exhausted. Gate denial
+ * (guest/non-owner/flag-off/no-token) is never retried and never
+ * reaches the network.
+ */
+export async function fetchXauusdHistoryWithRetry(
+  interval: Interval, opts: XauusdFetchOptions = {},
+  retry: XauusdRetryOptions = {},
+): Promise<Candle[]> {
+  const attempts = Math.max(1, retry.attempts ?? 3);
+  const delays = retry.delaysMs ?? [700, 1800];
+  const sleep = retry.sleep
+    ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      return await fetchXauusdHistory(interval, opts);
+    } catch (e) {
+      lastError = e;
+      if (e instanceof Error && /setup required/.test(e.message)) throw e;
+      if (attempt < attempts - 1)
+        await sleep(delays[Math.min(attempt, delays.length - 1)] ?? 1000);
+    }
+  }
+  throw lastError;
+}
+/**
+ * v0.36.17: Pulse price cell while spot has no bar yet. Loading
+ * (including history retries) reads as loading — never the error
+ * text; error only after sustained failure; setup for non-owners.
+ */
+export function xauusdPulsePriceKey(
+  statusView: string, personalAccess: boolean,
+): "loading" | "xauusdError" | "pulseSetup" {
+  if (!personalAccess) return "pulseSetup";
+  return statusView === "error" ? "xauusdError" : "loading";
+}
+/**
+ * v0.36.17: footer copy follows the displayed symbol. GOLD perp
+ * wording only on GOLD; spot carries personal-use wording; every
+ * other symbol gets the generic charting-only line.
+ */
+export function footerCopyKey(
+  symbol: string,
+): "footerCopy" | "footerCopySpot" | "footerCopyGeneric" {
+  if (symbol === "XAUUSD") return "footerCopySpot";
+  if (symbol === "XAUUSDT") return "footerCopy";
+  return "footerCopyGeneric";
+}
 export async function fetchXauusdQuote(opts: XauusdFetchOptions = {}) {
   return parseSiftingQuote(await proxy(`/quote`, opts));
 }
