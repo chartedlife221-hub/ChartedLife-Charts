@@ -21,12 +21,8 @@ describe("v0.16.2 targeted live-audit regressions", () => {
     expect(web("styles.css")).toContain('[dir="rtl"] .pill{font-weight:500;font-size:15px}');
   });
 
-  it("replay Pulse renders the FX/honesty row, not price only", () => {
-    const app = web("App.tsx");
-    // pulseFx rendered in both replay and normal Pulse sections
-    expect(app.match(/\{pulseFx\}/g)?.length).toBe(2);
-    expect(app).toContain('className="pulse-strip pulse-replay"');
-    expect(web("styles.css")).toContain(".pulse-replay .pulse-fx{flex:1 1 100%}");
+  it("replay keeps its own Pulse strip", () => {
+    expect(web("App.tsx")).toContain('className="pulse-strip pulse-replay"');
   });
 
   it("legal English body is LTR inside Arabic pages", () => {

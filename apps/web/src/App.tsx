@@ -8,12 +8,11 @@ import {
   trendlinePriceAtTime, type LevelRef,
   replayAtEnd, replayCycleSpeed, replayIntervalMs, replayRemaining, replaySeek,
   replaySetPlaying, replaySlice, replayStepBack, replayStepForward, replayTick,
-  basketLevel, frankfurterUrl, fxCacheIsFresh, mergeFxCache, parseFrankfurterRates, validateFxCache,
   addIndicatorInstance, emaSeries, INDICATOR_SOURCES, indicatorInstanceLabel, resetIndicatorParams, rsiSeries, trendlineValueAt, instancesToLegacySettings, mergeDrawingBuckets, mergeHistory, mergeIndicatorInstances, migrateIndicatorSettings, needsBackfill, nextToolSelection, patchIndicatorInstance, removeIndicatorInstance, replayIndexForTime, searchIndicatorCatalog, toggleFavourite, validateAlerts, validateChartType, validateDrawings, validateDrawingStyle, validateFavourites, validateIndicatorInstances, validateIndicatorSettings, validateLanguage, validateWatchlist,
   catalogCacheIsFresh, formatPriceWithTick, searchCatalog, tickSizeDecimals, validateCatalogCache,
   languageDir, languageLocale, type CatalogEntry, type Language,
   type Candle, type ChartType, type Drawing, type DrawingStyle, type Favourites, type Interval, type PriceAlert,
-  type FxCache, type IndicatorInstance, type IndicatorSource, type ReplayState,
+  type IndicatorInstance, type IndicatorSource, type ReplayState,
   MAX_LAYOUTS, createLayout, deleteLayout, groupWatchRows, renameLayout,
   clampPaletteIndex, dedupePalettePopular, defaultDockTab, dockPanelsVisible, movePaletteIndex, paletteVenue, validateDockTab, type DockTab,
   RANGE_PRESETS, rangeBarsNeeded, rangeIntervalForPreset, rangePresetState, type RangePresetId,
@@ -829,31 +828,6 @@ export function App() {
       if (err) setServerAlertError(err);
     });
   }, [alerts, cloudUser, pushSubscribed]);
-  // Frankfurter daily FX reference for Pulse (USD/KWD + USD Basket
-  // proxy, not DXY). Cached 6h in localStorage; stale cache renders
-  // labelled; no cache + fetch failure hides the FX row entirely.
-  const [fxCache, setFxCache] = useState<FxCache | null>(() =>
-    validateFxCache(loadStored("chartedlife.fx.v1")));
-  const [fxStale, setFxStale] = useState(false);
-  useEffect(() => {
-    const cached = validateFxCache(loadStored("chartedlife.fx.v1"));
-    if (cached && fxCacheIsFresh(cached, Date.now())) return;
-    let cancelled = false;
-    void fetch(frankfurterUrl(new Date()))
-      .then(async (res) => {
-        if (!res.ok) throw new Error(`fx ${res.status}`);
-        const ref = parseFrankfurterRates(await res.json() as unknown);
-        if (!ref) throw new Error("fx malformed");
-        if (cancelled) return;
-        const merged = mergeFxCache(cached, ref, Date.now());
-        saveJson("chartedlife.fx.v1", merged);
-        setFxCache(merged);
-        setFxStale(false);
-      })
-      .catch(() => { if (!cancelled && cached) setFxStale(true); });
-    return () => { cancelled = true; };
-  }, []);
-
   const [shareOpen, setShareOpen] = useState(false);
   // Detected when the share sheet opens: some in-app browsers cannot
   // share files, so the button must say Download there, not Share.
@@ -2861,18 +2835,6 @@ export function App() {
   const pulseBest = pulseRows.length ? [...pulseRows].sort((a, b) => b.ticker!.changePct - a.ticker!.changePct)[0] : null;
   const pulseWorst = pulseRows.length ? [...pulseRows].sort((a, b) => a.ticker!.changePct - b.ticker!.changePct)[0] : null;
   const pulseMood = pulseAvg === null ? t("waitingLive") : pulseAvg > 0.5 ? t("riskOn") : pulseAvg < -0.5 ? t("riskOff") : t("balanced");
-  const pulseFx = fxCache ? (
-      
-        <div className="pulse-fx" title={`Daily reference rates from Frankfurter (blended), fixing ${fxCache.reference.date}. Not live quotes. USD Basket is our equal-weight geometric proxy of EUR/JPY/GBP/CAD/SEK/CHF vs USD, rebased to 100 on ${fxCache.basketBaseDate} — not DXY. KWD hint mixes the daily FX reference with the live USD price, so it is approximate. 1 KWD = ${(1 / fxCache.reference.usdKwd).toFixed(3)} USD.`}>
-          <span className="pulse-fx-item"><small>USD/KWD</small><b>{fxCache.reference.usdKwd.toFixed(4)}</b></span>
-          {last && symbol.endsWith("USDT") && (
-            <span className="pulse-fx-item"><small>≈ KWD</small><b>{(last.close * fxCache.reference.usdKwd).toLocaleString(undefined, { maximumFractionDigits: last.close * fxCache.reference.usdKwd >= 100 ? 0 : 2 })}</b></span>
-          )}
-          <span className="pulse-fx-item"><small>{t("usdBasket")}</small><b>{basketLevel(fxCache).toFixed(1)}</b><span className={fxCache.reference.basketChangePct >= 0 ? "chg-up" : "chg-down"}>{fxCache.reference.basketChangePct >= 0 ? "+" : ""}{fxCache.reference.basketChangePct.toFixed(2)}%</span></span>
-          <span className="pulse-fx-note">{t("dailyRef")} · {new Date(`${fxCache.reference.date}T00:00:00Z`).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone: "UTC" })}{fxStale ? ` · ${t("stale")}` : ""} · {t("notDxy")} · Frankfurter</span>
-        </div>
-  ) : null;
-
   // Object tree lite (v0.28): drawings + indicators + alerts for the
   // open symbol in one list — desktop dock tab, phone tools sheet.
   const objectTree = (closeSheet: boolean) => {
@@ -3435,7 +3397,6 @@ export function App() {
               ? `${formatBidiDateTime(last.time, locale)} · ${t("replayAlertsPaused")}`
               : t("replayPickHint")}
           </span>
-          {pulseFx}
         </section>
       ) : (
       <section className={pulseExpanded ? "pulse-strip expanded" : "pulse-strip collapsed"} aria-label={t("pulse")}>
@@ -3473,7 +3434,6 @@ export function App() {
             <span className={pulseWorst.ticker!.changePct >= 0 ? "chg-up" : "chg-down"}>{pulseWorst.ticker!.changePct >= 0 ? "+" : ""}{pulseWorst.ticker!.changePct.toFixed(2)}%</span>
           </button>
         )}
-        {pulseFx}
       </section>
       )}
       {cloudUser && syncStatus === "error" && (

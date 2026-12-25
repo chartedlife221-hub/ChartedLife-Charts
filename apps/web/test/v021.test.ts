@@ -11,7 +11,6 @@ describe("v0.21.0 batched quiet pack", () => {
     expect(app).toContain("pulseExpanded");
     expect(app).toContain("nearestNear");
     expect(css).toContain(".pulse-strip.collapsed{min-height:44px");
-    expect(css).toContain(".pulse-strip.collapsed .pulse-fx{display:none}");
   });
   it("smaller zoom/cursor, OHLC ellipsis, Arabic footer wraps", () => {
     expect(css).toContain(".chart-controls button{width:38px;height:38px");

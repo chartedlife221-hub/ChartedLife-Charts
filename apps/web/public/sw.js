@@ -77,7 +77,7 @@ self.addEventListener("notificationclick", (event) => {
 });
 
 function isNetworkOnly(url) {
-  // Cross-origin (Binance, Supabase, Frankfurter, Google) and any
+  // Cross-origin (Binance, Supabase, Google) and any
   // API/feed path: network-only, responses are never stored.
   if (url.origin !== self.location.origin) return true;
   return /\/(api|feed|rest|auth)\//.test(url.pathname);

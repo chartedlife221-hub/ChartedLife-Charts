@@ -1304,15 +1304,6 @@ footer{color:#9fb0c2}
 .tools-sheet .hidden-row{max-height:52px}
 .tools-sheet .hidden-list{max-height:156px;overflow-y:auto;overscroll-behavior:contain}
 
-/* v0.15.0 Frankfurter Pulse FX row: one compact row group under the
-   Pulse row. Daily reference + date + not-DXY always visible. */
-.pulse-strip{flex-wrap:wrap;row-gap:2px}
-.pulse-fx{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-width:0;padding-top:2px;border-top:1px solid rgba(201,162,75,.18);font-size:11.5px;color:var(--muted)}
-.pulse-fx-item{display:inline-flex;align-items:baseline;gap:4px;flex:none;white-space:nowrap}
-.pulse-fx-item small{color:var(--gold-soft);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:800}
-.pulse-fx-item b{color:#fff;font-variant-numeric:tabular-nums;font-weight:700}
-.pulse-fx-note{margin-left:auto;font-size:10.5px;white-space:nowrap}
-@media(max-width:480px){.pulse-fx{gap:1px 7px;font-size:11px}.pulse-fx-note{flex:1 1 100%;margin-left:0;font-size:10px;line-height:1.35}}
 
 /* v0.15.2 live audit: while a tool was armed, the Draw style pill
    made the control-bar wrap; its transparent flex container grew to
@@ -1337,11 +1328,9 @@ footer{color:#9fb0c2}
 .lang-row .option{min-height:44px;padding:0 16px}
 .lang-toggle{font-weight:800;text-decoration:none;border:1px solid rgba(201,162,75,.55);border-radius:999px;padding:0 14px;color:#e8c877}
 [dir="rtl"]{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
-[dir="rtl"] .pulse-tag,[dir="rtl"] .pulse-fx-item small,[dir="rtl"] .pulse-chip small,[dir="rtl"] .panel-group-label,[dir="rtl"] .search-popular{letter-spacing:normal;text-transform:none}
+[dir="rtl"] .pulse-tag,[dir="rtl"] .pulse-chip small,[dir="rtl"] .panel-group-label,[dir="rtl"] .search-popular{letter-spacing:normal;text-transform:none}
 [dir="rtl"] .search-main,[dir="rtl"] .symbol-btn,[dir="rtl"] .ind-main,[dir="rtl"] .option{text-align:start}
 [dir="rtl"] .control-bar{justify-content:flex-start}
-[dir="rtl"] .pulse-fx-note{margin-left:0;margin-right:auto}
-@media(max-width:480px){[dir="rtl"] .pulse-fx-note{margin-right:0}}
 [dir="rtl"] .mini-btn{margin-left:0;margin-inline-start:10px}
 [dir="rtl"] .symbol-line .note,[dir="rtl"] .symbol-line .gap-note{margin-left:0;margin-inline-start:10px}
 [dir="rtl"] .ask-clear{margin-left:0;margin-right:auto}
@@ -1351,7 +1340,7 @@ footer{color:#9fb0c2}
 [dir="rtl"] .alert-actions .mini-btn{margin-inline-start:0}
 [dir="rtl"] .hidden-row .mini-btn{margin-inline-start:0}
 [dir="rtl"] input[type="number"],[dir="rtl"] .alerts-field input{text-align:center}
-[dir="rtl"] .pulse-strip>strong,[dir="rtl"] .pulse-fx-item b,[dir="rtl"] .ohlc{direction:ltr;unicode-bidi:isolate}
+[dir="rtl"] .pulse-strip>strong,[dir="rtl"] .ohlc{direction:ltr;unicode-bidi:isolate}
 @media(max-width:640px){
   [dir="rtl"] .watchlist-drawer,[dir="rtl"] .alerts-drawer{right:auto;left:0;box-shadow:12px 0 32px rgba(0,0,0,.5)}
 }
@@ -1359,7 +1348,6 @@ footer{color:#9fb0c2}
 /* v0.16.1 live-audit fixes (AR/EN) */
 /* % values are LTR isolates: sign must lead (+3.86%), never trail in RTL */
 .chg-up,.chg-down{direction:ltr;unicode-bidi:isolate}
-.pulse-fx-item b,.pulse-chip b{direction:ltr;unicode-bidi:isolate}
 /* Replay Pulse must not collapse/squeeze: wrap note to its own line, keep height */
 .pulse-replay{flex-wrap:wrap;min-height:64px;align-content:center;row-gap:2px}
 .pulse-replay .pulse-live{flex:1 1 100%;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
@@ -1389,7 +1377,6 @@ footer{padding-inline:10px;box-sizing:border-box}
 /* 2. Ask pill hamza (اسأل): vertical room so the hamza never clips */
 [dir="rtl"] .pill{line-height:1.7;padding-top:2px;padding-bottom:2px;overflow:visible}
 /* 3. Replay Pulse: FX/honesty row stays visible, wraps full-width */
-.pulse-replay .pulse-fx{flex:1 1 100%}
 /* 4. Legal English body inside Arabic pages: LTR punctuation/alignment,
    Arabic headings keep RTL */
 .legal-body p{direction:ltr;text-align:left;unicode-bidi:isolate}
@@ -1480,9 +1467,6 @@ footer{padding-inline:10px;box-sizing:border-box}
 .pulse-chip{border-radius:12px}
 [dir="rtl"] .pulse-strip{flex-wrap:wrap}
 [dir="rtl"] .pulse-chip{flex:1 1 0}
-.pulse-fx{direction:ltr}
-.pulse-fx-note{direction:rtl;unicode-bidi:plaintext}
-[dir="ltr"] .pulse-fx-note{direction:ltr}
 /* Control bar physical placement in RTL (chart chrome stays LTR) */
 [dir="rtl"] .control-bar{direction:ltr;left:58px;right:10px;justify-content:flex-end}
 @media(max-width:640px){[dir="rtl"] .control-bar{left:54px;right:8px}}
@@ -1761,7 +1745,7 @@ footer .lang-toggle{min-height:44px;max-height:none}
    Arabic footer wraps instead of clipping. */
 .pulse-strip.collapsed{min-height:44px;flex-wrap:nowrap;overflow:hidden;align-content:center}
 .pulse-strip.collapsed .pulse-mood,.pulse-strip.collapsed .pulse-session,
-.pulse-strip.collapsed .pulse-chip,.pulse-strip.collapsed .pulse-fx{display:none}
+.pulse-strip.collapsed .pulse-chip{display:none}
 .pulse-strip.expanded{min-height:44px}
 .pulse-toggle{flex:0 0 44px;width:44px;height:44px;min-height:44px;margin-inline-start:auto;border:0;background:transparent;color:var(--muted);font-size:15px;cursor:pointer}
 .pulse-distance{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -3004,7 +2988,6 @@ header{overflow:visible}
   .pulse-strip .pulse-session{order:5}
   .pulse-strip .pulse-distance{order:6}
   .pulse-strip .pulse-chip{order:7}
-  .pulse-strip .pulse-fx{order:8}
   .pulse-strip .pulse-change,.pulse-strip .pulse-mood-text{
     flex:0 0 auto;min-width:fit-content;white-space:nowrap;
     overflow:visible;text-overflow:clip}
