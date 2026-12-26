@@ -2,7 +2,7 @@
   "dependencies": {
     "@chartedlife/chart-engine": "*",
     "@chartedlife/clats-core": "*",
-    "@supabase/supabase-js": "^2.120.1",
+    "@supabase/supabase-js": "^2.121.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
